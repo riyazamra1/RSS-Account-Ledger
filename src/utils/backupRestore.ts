@@ -1,0 +1,340 @@
+import {
+  CompanyProfile,
+  DayBookEntry,
+  SalesEntry,
+  PurchaseEntry,
+  StaffMember,
+  StaffSalaryEntry,
+  StaffLoanEntry,
+  LoanEntry,
+  ChequeEntry,
+  DailyExpenseEntry,
+  ExpenseBudgets,
+  HistoryLogEntry,
+} from '../types';
+import { UserAccount } from './authStore';
+
+export const BACKUP_FORMAT_ID = 'RSS_ACCOUNT_LEDGER_BACKUP';
+export const BACKUP_SCHEMA_VERSION = 2;
+const RECOVERY_POINTS_KEY = 'rss_account_ledger_recovery_points_v2';
+const MAX_RECOVERY_POINTS = 5;
+const MAX_BACKUP_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+
+export interface LedgerSnapshotData {
+  company: CompanyProfile;
+  dayBook: DayBookEntry[];
+  sales: SalesEntry[];
+  purchases: PurchaseEntry[];
+  staffList: StaffMember[];
+  salary: StaffSalaryEntry[];
+  staffLoans: StaffLoanEntry[];
+  loans: LoanEntry[];
+  cheques: ChequeEntry[];
+  expenses: DailyExpenseEntry[];
+  expenseBudgets: ExpenseBudgets;
+  history: HistoryLogEntry[];
+  currency: string;
+  users?: UserAccount[];
+}
+
+export interface LedgerBackupPayload {
+  format: typeof BACKUP_FORMAT_ID;
+  schemaVersion: number;
+  appVersion: string;
+  createdAt: string;
+  createdBy: string;
+  includesUsers: boolean;
+  data: LedgerSnapshotData;
+}
+
+export interface BackupSummary {
+  companyName: string;
+  createdAt: string;
+  createdBy: string;
+  appVersion: string;
+  includesUsers: boolean;
+  counts: {
+    dayBook: number;
+    sales: number;
+    purchases: number;
+    staffList: number;
+    salary: number;
+    staffLoans: number;
+    loans: number;
+    cheques: number;
+    expenses: number;
+    history: number;
+    users: number;
+  };
+}
+
+export interface LocalRecoveryPoint {
+  id: string;
+  label: string;
+  createdAt: string;
+  createdBy: string;
+  summary: BackupSummary;
+  payload: LedgerBackupPayload;
+}
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function safeJsonParse(raw: string): unknown {
+  return JSON.parse(raw, (key, value) => {
+    if (FORBIDDEN_KEYS.has(key)) return undefined;
+    return value;
+  });
+}
+
+export function createBackupPayload(params: {
+  data: LedgerSnapshotData;
+  appVersion: string;
+  createdBy: string;
+  includeUsers: boolean;
+  users?: UserAccount[];
+}): LedgerBackupPayload {
+  const { data, appVersion, createdBy, includeUsers, users } = params;
+  return {
+    format: BACKUP_FORMAT_ID,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    appVersion,
+    createdAt: new Date().toISOString(),
+    createdBy,
+    includesUsers: includeUsers,
+    data: {
+      ...data,
+      users: includeUsers ? users : undefined,
+    },
+  };
+}
+
+export function buildBackupSummary(payload: LedgerBackupPayload): BackupSummary {
+  const d = payload.data;
+  return {
+    companyName: d.company?.name || 'RSS Account Ledger',
+    createdAt: payload.createdAt,
+    createdBy: payload.createdBy || 'Unknown Operator',
+    appVersion: payload.appVersion || '2.0.0',
+    includesUsers: Boolean(payload.includesUsers && Array.isArray(d.users) && d.users.length > 0),
+    counts: {
+      dayBook: Array.isArray(d.dayBook) ? d.dayBook.length : 0,
+      sales: Array.isArray(d.sales) ? d.sales.length : 0,
+      purchases: Array.isArray(d.purchases) ? d.purchases.length : 0,
+      staffList: Array.isArray(d.staffList) ? d.staffList.length : 0,
+      salary: Array.isArray(d.salary) ? d.salary.length : 0,
+      staffLoans: Array.isArray(d.staffLoans) ? d.staffLoans.length : 0,
+      loans: Array.isArray(d.loans) ? d.loans.length : 0,
+      cheques: Array.isArray(d.cheques) ? d.cheques.length : 0,
+      expenses: Array.isArray(d.expenses) ? d.expenses.length : 0,
+      history: Array.isArray(d.history) ? d.history.length : 0,
+      users: Array.isArray(d.users) ? d.users.length : 0,
+    },
+  };
+}
+
+export function validateBackupFileText(
+  rawText: string,
+  fileSizeBytes?: number
+):
+  | { valid: true; payload: LedgerBackupPayload; summary: BackupSummary }
+  | { valid: false; error: string } {
+  if (typeof fileSizeBytes === 'number' && fileSizeBytes > MAX_BACKUP_FILE_BYTES) {
+    return { valid: false, error: 'Backup file exceeds maximum allowed size (15 MB).' };
+  }
+  if (!rawText || !rawText.trim()) {
+    return { valid: false, error: 'Selected backup file is empty.' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = safeJsonParse(rawText);
+  } catch {
+    return { valid: false, error: 'Invalid JSON format. Please choose a valid RSS Account Ledger (.json) backup file.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { valid: false, error: 'Backup file structure is not valid.' };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  // Support both structured envelope and legacy direct snapshot objects
+  const isWrapped = obj.format === BACKUP_FORMAT_ID && obj.data && typeof obj.data === 'object';
+  const rawData = (isWrapped ? obj.data : obj) as Record<string, unknown>;
+
+  if (!rawData.company || typeof rawData.company !== 'object') {
+    return {
+      valid: false,
+      error: 'Missing company profile in backup file. Make sure this is an RSS Account Ledger backup.',
+    };
+  }
+
+  const requiredArrays = [
+    'dayBook',
+    'sales',
+    'purchases',
+    'salary',
+    'loans',
+    'cheques',
+    'expenses',
+  ] as const;
+
+  for (const field of requiredArrays) {
+    if (!Array.isArray(rawData[field])) {
+      return {
+        valid: false,
+        error: `Backup file is missing required ledger table "${field}".`,
+      };
+    }
+  }
+
+  const normalizedCompany = rawData.company as CompanyProfile;
+  if (typeof normalizedCompany.name !== 'string' || !normalizedCompany.name.trim()) {
+    return { valid: false, error: 'Backup company name is invalid.' };
+  }
+
+  const normalizedData: LedgerSnapshotData = {
+    company: {
+      name: normalizedCompany.name,
+      tagline: typeof normalizedCompany.tagline === 'string' ? normalizedCompany.tagline : '',
+      taxId: typeof normalizedCompany.taxId === 'string' ? normalizedCompany.taxId : '',
+      address: typeof normalizedCompany.address === 'string' ? normalizedCompany.address : '',
+      phone: typeof normalizedCompany.phone === 'string' ? normalizedCompany.phone : '',
+      email: typeof normalizedCompany.email === 'string' ? normalizedCompany.email : '',
+      openingCash: Number(normalizedCompany.openingCash) || 0,
+      openingBank: Number(normalizedCompany.openingBank) || 0,
+      currencySymbol:
+        typeof normalizedCompany.currencySymbol === 'string'
+          ? normalizedCompany.currencySymbol
+          : 'Rs.',
+    },
+    dayBook: rawData.dayBook as DayBookEntry[],
+    sales: rawData.sales as SalesEntry[],
+    purchases: rawData.purchases as PurchaseEntry[],
+    staffList: Array.isArray(rawData.staffList) ? (rawData.staffList as StaffMember[]) : [],
+    salary: rawData.salary as StaffSalaryEntry[],
+    staffLoans: Array.isArray(rawData.staffLoans) ? (rawData.staffLoans as StaffLoanEntry[]) : [],
+    loans: rawData.loans as LoanEntry[],
+    cheques: rawData.cheques as ChequeEntry[],
+    expenses: rawData.expenses as DailyExpenseEntry[],
+    expenseBudgets:
+      rawData.expenseBudgets && typeof rawData.expenseBudgets === 'object'
+        ? (rawData.expenseBudgets as ExpenseBudgets)
+        : ({} as ExpenseBudgets),
+    history: Array.isArray(rawData.history) ? (rawData.history as HistoryLogEntry[]) : [],
+    currency:
+      typeof rawData.currency === 'string'
+        ? rawData.currency
+        : normalizedCompany.currencySymbol || 'Rs.',
+    users: Array.isArray(rawData.users) ? (rawData.users as UserAccount[]) : undefined,
+  };
+
+  const payload: LedgerBackupPayload = {
+    format: BACKUP_FORMAT_ID,
+    schemaVersion: typeof obj.schemaVersion === 'number' ? obj.schemaVersion : BACKUP_SCHEMA_VERSION,
+    appVersion: typeof obj.appVersion === 'string' ? obj.appVersion : '2.0.0',
+    createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+    createdBy: typeof obj.createdBy === 'string' ? obj.createdBy : 'RSS Operator',
+    includesUsers: Boolean(normalizedData.users && normalizedData.users.length > 0),
+    data: normalizedData,
+  };
+
+  return {
+    valid: true,
+    payload,
+    summary: buildBackupSummary(payload),
+  };
+}
+
+export async function exportBackupToFile(
+  payload: LedgerBackupPayload
+): Promise<{ fileName: string; downloadUrl: string; isServerUrl: boolean }> {
+  const safeBase = (payload.data.company.name || 'RSS_Account_Ledger')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const fileName = `${safeBase}_Backup_${stamp}.json`;
+  const jsonText = JSON.stringify(payload, null, 2);
+
+  // Try server-backed download endpoint first so sandboxed iframes & desktop apps download reliably
+  try {
+    const res = await fetch('/api/prepare-backup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName, backup: payload }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { downloadUrl: string; fileName: string };
+      const anchor = document.createElement('a');
+      anchor.href = data.downloadUrl;
+      anchor.download = data.fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return { fileName: data.fileName, downloadUrl: data.downloadUrl, isServerUrl: true };
+    }
+  } catch {
+    // Fall back to direct browser Blob download
+  }
+
+  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = blobUrl;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+
+  return { fileName, downloadUrl: blobUrl, isServerUrl: false };
+}
+
+export function getLocalRecoveryPoints(): LocalRecoveryPoint[] {
+  try {
+    const saved = localStorage.getItem(RECOVERY_POINTS_KEY);
+    if (!saved) return [];
+    const parsed = safeJsonParse(saved);
+    if (Array.isArray(parsed)) return parsed as LocalRecoveryPoint[];
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+export function saveLocalRecoveryPoint(
+  label: string,
+  payload: LedgerBackupPayload
+): LocalRecoveryPoint[] {
+  const point: LocalRecoveryPoint = {
+    id: `rp-${Date.now()}`,
+    label,
+    createdAt: new Date().toISOString(),
+    createdBy: payload.createdBy,
+    summary: buildBackupSummary(payload),
+    payload,
+  };
+  const existing = getLocalRecoveryPoints();
+  const next = [point, ...existing].slice(0, MAX_RECOVERY_POINTS);
+  try {
+    localStorage.setItem(RECOVERY_POINTS_KEY, JSON.stringify(next));
+  } catch {
+    // If quota is tight, keep just the newest 2 checkpoints
+    try {
+      const trimmed = next.slice(0, 2);
+      localStorage.setItem(RECOVERY_POINTS_KEY, JSON.stringify(trimmed));
+      return trimmed;
+    } catch {
+      return existing;
+    }
+  }
+  return next;
+}
+
+export function deleteLocalRecoveryPoint(id: string): LocalRecoveryPoint[] {
+  const next = getLocalRecoveryPoints().filter((p) => p.id !== id);
+  try {
+    localStorage.setItem(RECOVERY_POINTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}

@@ -1,0 +1,2083 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  SheetTab,
+  CompanyProfile,
+  DayBookEntry,
+  SalesEntry,
+  PurchaseEntry,
+  StaffMember,
+  StaffSalaryEntry,
+  LoanEntry,
+  StaffLoanEntry,
+  ChequeEntry,
+  DailyExpenseEntry,
+  ExpenseCategory,
+  ExpenseBudgets,
+  HistoryLogEntry,
+} from './types';
+import {
+  initialCompanyProfile,
+  initialDayBookEntries,
+  initialSalesEntries,
+  initialPurchaseEntries,
+  initialStaffList,
+  initialStaffSalaryEntries,
+  initialLoanEntries,
+  initialChequeEntries,
+  initialDailyExpenses,
+  initialExpenseBudgets,
+  initialHistoryEntries,
+} from './data/initialData';
+import { Header } from './components/Header';
+import { WorkbookTabs } from './components/WorkbookTabs';
+import { FormulaBar } from './components/FormulaBar';
+import { SheetTopSummaryBar } from './components/SheetTopSummaryBar';
+import { DashboardView } from './components/DashboardView';
+import { ReportsView } from './components/ReportsView';
+import { DayBookView } from './components/DayBookView';
+import { SalesView } from './components/SalesView';
+import { PurchaseView } from './components/PurchaseView';
+import { SalaryView } from './components/SalaryView';
+import { StaffLoansView } from './components/StaffLoansView';
+import { LoanView } from './components/LoanView';
+import { ChequeView } from './components/ChequeView';
+import { ExpenseView } from './components/ExpenseView';
+import { BudgetingView } from './components/BudgetingView';
+import { HistoryView } from './components/HistoryView';
+import { LinkedProfilesView } from './components/LinkedProfilesView';
+import { RSSLogo } from './components/RSSLogo';
+import { AddTransactionModal } from './components/AddTransactionModal';
+import { FormulaAuditorModal } from './components/FormulaAuditorModal';
+import { CompanySettingsModal } from './components/CompanySettingsModal';
+import { PrintVoucherModal } from './components/PrintVoucherModal';
+import { ExcelPreviewModal } from './components/ExcelPreviewModal';
+import { LoginModal } from './components/LoginModal';
+import { BackupUpdateModal } from './components/BackupUpdateModal';
+import { exportCompleteExcelWorkbook } from './utils/excelExporter';
+import { PrintableDocument } from './utils/pdfExporter';
+import {
+  UserAccount,
+  getCurrentUser,
+  getStoredUsers,
+  saveUsers,
+  setCurrentUser as persistCurrentUser,
+  formatUserAttribution,
+} from './utils/authStore';
+import { backupToGoogleDrive } from './utils/googleDriveBackup';
+import {
+  createBackupPayload,
+  LedgerBackupPayload,
+  saveLocalRecoveryPoint,
+} from './utils/backupRestore';
+import {
+  APP_VERSION,
+  AppUpdateState,
+  checkForAppUpdate,
+  applyUpdateInPlace,
+  isElectronUpdaterAvailable,
+  getAutoCheckPreference,
+  setAutoCheckPreference,
+} from './utils/appUpdater';
+import {
+  buildAllLinkedProfiles,
+  findLinkedProfile,
+  EntityType,
+} from './utils/entityLinkUtils';
+import {
+  buildGlobalSearchResults,
+  matchesDayBook,
+  matchesSales,
+  matchesPurchase,
+  matchesSalary,
+  matchesLoan,
+  matchesCheque,
+  matchesExpense,
+  matchesHistory,
+} from './utils/searchUtils';
+import { GlobalDateRange, EMPTY_DATE_RANGE } from './utils/dateRangeUtils';
+import { History, CheckCircle, Download, X, Copy, Check, RefreshCw, HardDriveDownload } from 'lucide-react';
+
+const STORAGE_KEY = 'rss_account_ledger_v2';
+
+export default function App() {
+  // Load state from localStorage or use initial demo data
+  const [company, setCompany] = useState<CompanyProfile>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_company`);
+      return saved ? JSON.parse(saved) : initialCompanyProfile;
+    } catch {
+      return initialCompanyProfile;
+    }
+  });
+
+  const [dayBook, setDayBook] = useState<DayBookEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_daybook`);
+      return saved ? JSON.parse(saved) : initialDayBookEntries;
+    } catch {
+      return initialDayBookEntries;
+    }
+  });
+
+  const [sales, setSales] = useState<SalesEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_sales`);
+      return saved ? JSON.parse(saved) : initialSalesEntries;
+    } catch {
+      return initialSalesEntries;
+    }
+  });
+
+  const [purchases, setPurchases] = useState<PurchaseEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_purchases`);
+      return saved ? JSON.parse(saved) : initialPurchaseEntries;
+    } catch {
+      return initialPurchaseEntries;
+    }
+  });
+
+  const [salary, setSalary] = useState<StaffSalaryEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_salary`);
+      return saved ? JSON.parse(saved) : initialStaffSalaryEntries;
+    } catch {
+      return initialStaffSalaryEntries;
+    }
+  });
+
+  const [loans, setLoans] = useState<LoanEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_loans`);
+      return saved ? JSON.parse(saved) : initialLoanEntries;
+    } catch {
+      return initialLoanEntries;
+    }
+  });
+
+  const [cheques, setCheques] = useState<ChequeEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_cheques`);
+      return saved ? JSON.parse(saved) : initialChequeEntries;
+    } catch {
+      return initialChequeEntries;
+    }
+  });
+
+  const [expenses, setExpenses] = useState<DailyExpenseEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_expenses`);
+      return saved ? JSON.parse(saved) : initialDailyExpenses;
+    } catch {
+      return initialDailyExpenses;
+    }
+  });
+
+  const [staffList, setStaffList] = useState<StaffMember[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_staffList`);
+      return saved ? JSON.parse(saved) : initialStaffList;
+    } catch {
+      return initialStaffList;
+    }
+  });
+
+  const [history, setHistory] = useState<HistoryLogEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_history`);
+      return saved ? JSON.parse(saved) : initialHistoryEntries;
+    } catch {
+      return initialHistoryEntries;
+    }
+  });
+
+  const [expenseBudgets, setExpenseBudgets] = useState<ExpenseBudgets>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_budgets`);
+      if (saved) {
+        return { ...initialExpenseBudgets, ...JSON.parse(saved) };
+      }
+      return initialExpenseBudgets;
+    } catch {
+      return initialExpenseBudgets;
+    }
+  });
+
+  const [staffLoans, setStaffLoans] = useState<StaffLoanEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_staff_loans`);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [dateRange, setDateRange] = useState<GlobalDateRange>(EMPTY_DATE_RANGE);
+
+  // UI state
+  const [activeTab, setActiveTab] = useState<SheetTab>('dashboard');
+  const [currency, setCurrency] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(`${STORAGE_KEY}_currency_v2`);
+      return saved || 'Rs.';
+    } catch {
+      return 'Rs.';
+    }
+  });
+  const [globalSearch, setGlobalSearch] = useState<string>('');
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addModalTab, setAddModalTab] = useState<SheetTab>('daybook');
+  const [preselectedStaffId, setPreselectedStaffId] = useState<string | undefined>(undefined);
+  const [preselectedExpenseCategory, setPreselectedExpenseCategory] = useState<
+    ExpenseCategory | undefined
+  >(undefined);
+  const [isExcelPreviewOpen, setIsExcelPreviewOpen] = useState(false);
+  const [isFormulaAuditOpen, setIsFormulaAuditOpen] = useState(false);
+  const [isCompanySettingsOpen, setIsCompanySettingsOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getCurrentUser());
+  const currentUserRef = useRef<UserAccount | null>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  const [selectedProfileKey, setSelectedProfileKey] = useState<string | null>(null);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isBackupUpdateOpen, setIsBackupUpdateOpen] = useState(false);
+  const [backupModalTab, setBackupModalTab] = useState<'backup' | 'update'>('backup');
+  const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
+  const [notification, setNotification] = useState<string | null>(null);
+
+  const [updateState, setUpdateState] = useState<AppUpdateState>(() => ({
+    status: 'idle',
+    currentVersion: APP_VERSION,
+    latestVersion: APP_VERSION,
+    message: `RSS Account Ledger v${APP_VERSION} is ready.`,
+    lastCheckedAt: null,
+    mode: isElectronUpdaterAvailable() ? 'desktop-electron' : 'web-server',
+    autoCheckEnabled: getAutoCheckPreference(),
+  }));
+
+  // One-time cleanup of legacy demo localStorage keys so fresh installs stay clean
+  useEffect(() => {
+    try {
+      const legacyPrefix = 'ij_distributors_';
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(legacyPrefix)) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // ignore storage access issues
+    }
+  }, []);
+
+  const handleGoogleDriveBackup = async () => {
+    showToast('Uploading End-of-Day backup to Google Drive...');
+    const result = await backupToGoogleDrive({
+      company,
+      dayBook,
+      sales,
+      purchases,
+      salary,
+      staffList,
+      staffLoans,
+      loans,
+      cheques,
+      expenses,
+      history,
+      currency,
+    });
+    if (result.success) {
+      logActivity('EXPORT', 'Settings', result.message, company.name);
+      showToast(result.message);
+    } else {
+      showToast(result.message);
+    }
+  };
+
+  // Build complete portable backup payload
+  const buildCurrentBackup = useCallback(
+    (includeUsers: boolean): LedgerBackupPayload => {
+      return createBackupPayload({
+        data: {
+          company,
+          dayBook,
+          sales,
+          purchases,
+          staffList,
+          salary,
+          staffLoans,
+          loans,
+          cheques,
+          expenses,
+          expenseBudgets,
+          history,
+          currency,
+        },
+        appVersion: updateState.currentVersion,
+        createdBy: formatUserAttribution(currentUserRef.current),
+        includeUsers,
+        users: includeUsers ? getStoredUsers() : undefined,
+      });
+    },
+    [
+      company,
+      dayBook,
+      sales,
+      purchases,
+      staffList,
+      salary,
+      staffLoans,
+      loans,
+      cheques,
+      expenses,
+      expenseBudgets,
+      history,
+      currency,
+      updateState.currentVersion,
+    ]
+  );
+
+  // Seamless auto-update checks (Electron IPC + Web/Server polling)
+  const runUpdateCheck = useCallback(
+    async (silent = false) => {
+      setUpdateState((prev) => ({
+        ...prev,
+        status: 'checking',
+        message: 'Checking for new RSS Account Ledger release...',
+      }));
+      const result = await checkForAppUpdate(updateState.currentVersion);
+      setUpdateState((prev) => ({
+        ...prev,
+        ...result,
+      }));
+      if (!silent && result.status === 'downloaded') {
+        setDismissedUpdateBanner(false);
+      }
+    },
+    [updateState.currentVersion]
+  );
+
+  useEffect(() => {
+    let cleanupElectron: (() => void) | undefined;
+    if (isElectronUpdaterAvailable() && window.rssUpdater) {
+      window.rssUpdater
+        .getVersion()
+        .then((ver) => {
+          if (ver) {
+            setUpdateState((prev) => ({ ...prev, currentVersion: ver }));
+          }
+        })
+        .catch(() => {});
+
+      cleanupElectron = window.rssUpdater.onUpdateStatus((payload) => {
+        setUpdateState((prev) => ({
+          ...prev,
+          status: payload.status,
+          latestVersion: payload.version || prev.latestVersion,
+          releaseNotes: payload.releaseNotes || prev.releaseNotes,
+          progressPercent:
+            typeof payload.percent === 'number' ? payload.percent : prev.progressPercent,
+          message: payload.message || prev.message,
+          lastCheckedAt: new Date().toISOString(),
+        }));
+        if (payload.status === 'available' || payload.status === 'downloaded') {
+          setDismissedUpdateBanner(false);
+        }
+      });
+    }
+
+    if (getAutoCheckPreference()) {
+      const startupTimer = setTimeout(() => {
+        runUpdateCheck(true);
+      }, 2500);
+      const periodicTimer = setInterval(() => {
+        if (getAutoCheckPreference()) {
+          runUpdateCheck(true);
+        }
+      }, 30 * 60 * 1000);
+      return () => {
+        clearTimeout(startupTimer);
+        clearInterval(periodicTimer);
+        cleanupElectron?.();
+      };
+    }
+
+    return () => {
+      cleanupElectron?.();
+    };
+  }, []);
+
+  const handleDownloadUpdate = async () => {
+    if (isElectronUpdaterAvailable() && window.rssUpdater) {
+      setUpdateState((prev) => ({
+        ...prev,
+        status: 'downloading',
+        message: 'Downloading update package in background...',
+      }));
+      await window.rssUpdater.downloadUpdate();
+    } else {
+      await runUpdateCheck(false);
+    }
+  };
+
+  const handleInstallUpdateNow = async () => {
+    // Auto-save a Pre-Update Safety Snapshot so data is 100% protected before in-place upgrade
+    try {
+      const safetyBackup = buildCurrentBackup(true);
+      saveLocalRecoveryPoint(
+        `Pre-Update Snapshot (v${updateState.currentVersion})`,
+        safetyBackup
+      );
+      logActivity(
+        'UPDATE',
+        'Settings',
+        `Applied in-place update from v${updateState.currentVersion} to v${
+          updateState.latestVersion || updateState.currentVersion
+        } (all ledger data preserved)`,
+        company.name
+      );
+    } catch {
+      // continue update even if storage is tight
+    }
+    await applyUpdateInPlace();
+  };
+
+  const handleToggleAutoCheck = (enabled: boolean) => {
+    setAutoCheckPreference(enabled);
+    setUpdateState((prev) => ({ ...prev, autoCheckEnabled: enabled }));
+    showToast(
+      enabled
+        ? 'Automatic background update checks enabled.'
+        : 'Automatic background update checks paused.'
+    );
+  };
+  const [exportDownloadLink, setExportDownloadLink] = useState<{
+    url: string;
+    fileName: string;
+    isServerUrl?: boolean;
+  } | null>(null);
+  const [copiedDownloadUrl, setCopiedDownloadUrl] = useState(false);
+
+  // Print & Save as PDF document state
+  const [printDocument, setPrintDocument] = useState<PrintableDocument | null>(null);
+
+  // Save to localStorage on change
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_company`, JSON.stringify(company));
+  }, [company]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_daybook`, JSON.stringify(dayBook));
+  }, [dayBook]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_sales`, JSON.stringify(sales));
+  }, [sales]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_purchases`, JSON.stringify(purchases));
+  }, [purchases]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_salary`, JSON.stringify(salary));
+  }, [salary]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_loans`, JSON.stringify(loans));
+  }, [loans]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_cheques`, JSON.stringify(cheques));
+  }, [cheques]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_expenses`, JSON.stringify(expenses));
+  }, [expenses]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_staffList`, JSON.stringify(staffList));
+  }, [staffList]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_history`, JSON.stringify(history));
+  }, [history]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_budgets`, JSON.stringify(expenseBudgets));
+  }, [expenseBudgets]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_staff_loans`, JSON.stringify(staffLoans));
+  }, [staffLoans]);
+  useEffect(() => {
+    localStorage.setItem(`${STORAGE_KEY}_currency_v2`, currency);
+  }, [currency]);
+
+  const currentCashBalance = useMemo(() => {
+    let c = company.openingCash;
+    dayBook.forEach((row) => {
+      c = c + row.cashIn - row.cashOut;
+    });
+    return c;
+  }, [company.openingCash, dayBook]);
+
+  const currentBankBalance = useMemo(() => {
+    let b = company.openingBank;
+    dayBook.forEach((row) => {
+      b = b + row.bankIn - row.bankOut;
+    });
+    return b;
+  }, [company.openingBank, dayBook]);
+
+  const totalExpensesAmount = useMemo(() => {
+    return expenses.reduce((sum, e) => sum + e.amount, 0);
+  }, [expenses]);
+
+  // Global search results & matched counts across all sheets
+  const searchResults = useMemo(
+    () =>
+      buildGlobalSearchResults(
+        {
+          dayBook,
+          sales,
+          purchases,
+          salary,
+          staff_loans: staffLoans,
+          loans,
+          cheques,
+          expenses,
+          history,
+        },
+        globalSearch
+      ),
+    [dayBook, sales, purchases, salary, staffLoans, loans, cheques, expenses, history, globalSearch]
+  );
+
+  const hasGlobalSearch = globalSearch.trim().length > 0;
+
+  const matchedCounts = useMemo(() => {
+    if (!hasGlobalSearch) return undefined;
+    return {
+      dayBook: dayBook.filter((item) => matchesDayBook(item, globalSearch)).length,
+      sales: sales.filter((item) => matchesSales(item, globalSearch)).length,
+      purchases: purchases.filter((item) => matchesPurchase(item, globalSearch)).length,
+      salary: salary.filter((item) => matchesSalary(item, globalSearch)).length,
+      staff_loans: staffLoans.filter(
+        (item) =>
+          item.employeeName.toLowerCase().includes(globalSearch.toLowerCase()) ||
+          item.loanId.toLowerCase().includes(globalSearch.toLowerCase()) ||
+          item.notes.toLowerCase().includes(globalSearch.toLowerCase())
+      ).length,
+      loans: loans.filter((item) => matchesLoan(item, globalSearch)).length,
+      cheques: cheques.filter((item) => matchesCheque(item, globalSearch)).length,
+      expenses: expenses.filter((item) => matchesExpense(item, globalSearch)).length,
+      history: history.filter((item) => matchesHistory(item, globalSearch)).length,
+    };
+  }, [hasGlobalSearch, dayBook, sales, purchases, salary, staffLoans, loans, cheques, expenses, history, globalSearch]);
+
+  // Complete Auto-Linked Entity Profiles (Staff, Customers, Suppliers, Lenders, Parties)
+  const linkedProfiles = useMemo(
+    () =>
+      buildAllLinkedProfiles({
+        dayBook,
+        sales,
+        purchases,
+        staffList,
+        salary,
+        staffLoans,
+        loans,
+        cheques,
+        expenses,
+        history,
+      }),
+    [dayBook, sales, purchases, staffList, salary, staffLoans, loans, cheques, expenses, history]
+  );
+
+  const handleOpenEntityProfile = useCallback(
+    (nameOrId: string, preferredType?: EntityType) => {
+      const match = findLinkedProfile(linkedProfiles, nameOrId, preferredType);
+      if (match) {
+        setSelectedProfileKey(match.key);
+      } else {
+        setSelectedProfileKey(null);
+      }
+      setActiveTab('directory');
+    },
+    [linkedProfiles]
+  );
+
+  const activeExcelSheetName = useMemo(() => {
+    const map: Record<SheetTab, string> = {
+      dashboard: 'Dashboard',
+      reports: 'Reports',
+      directory: 'Dashboard',
+      daybook: 'Day Book',
+      sales: 'Sales Register',
+      purchases: 'Purchase Register',
+      salary: 'Staff Salary',
+      staff_loans: 'Staff Loans',
+      loans: 'Loans & EMI',
+      cheques: 'Cheques Register',
+      expenses: 'Daily Expenses',
+      budgeting: 'Daily Expenses',
+      history: 'Activity History',
+      formulas: 'Dashboard',
+    };
+    return map[activeTab] || 'Day Book';
+  }, [activeTab]);
+
+  // Flash toast notification
+  const showToast = (msg: string) => {
+    setNotification(msg);
+    setTimeout(() => {
+      setNotification((curr) => (curr === msg ? null : curr));
+    }, 3500);
+  };
+
+  // Activity Logger Helper — Always records WHO did it & exact WHEN, persisted immediately
+  const logActivity = useCallback(
+    (
+      action: HistoryLogEntry['action'],
+      module: HistoryLogEntry['module'],
+      details: string,
+      partyOrSubject: string,
+      referenceNo?: string,
+      amount?: number,
+      actorOverride?: string
+    ) => {
+      const now = new Date();
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const pad = (n: number) => n.toString().padStart(2, '0');
+      const hours24 = now.getHours();
+      const ampm = hours24 >= 12 ? 'PM' : 'AM';
+      const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+      const timestamp = `${pad(now.getDate())}-${months[now.getMonth()]}-${now.getFullYear()}, ${pad(
+        hours12
+      )}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ${ampm}`;
+
+      const actor = actorOverride || formatUserAttribution(currentUserRef.current);
+
+      const newEntry: HistoryLogEntry = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        timestamp,
+        action,
+        module,
+        referenceNo,
+        partyOrSubject,
+        details,
+        amount,
+        user: actor,
+      };
+
+      setHistory((prev) => {
+        const next = [newEntry, ...prev];
+        try {
+          localStorage.setItem(`${STORAGE_KEY}_history`, JSON.stringify(next));
+        } catch {
+          // ignore quota issues
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  // Handlers for Add Operations
+  const handleAddDayBook = (entry: DayBookEntry) => {
+    setDayBook((prev) => [...prev, entry]);
+    const amount = entry.cashIn || entry.cashOut || entry.bankIn || entry.bankOut;
+    logActivity('ADD', 'Day Book', entry.particulars, entry.partyName, entry.voucherNo, amount);
+    showToast(`Day Book entry ${entry.voucherNo} recorded successfully.`);
+  };
+
+  const handleAddSales = (entry: SalesEntry) => {
+    setSales((prev) => [...prev, entry]);
+    // Also post into Day Book if payment received immediately
+    if (entry.amountPaid > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-auto-${Date.now()}`,
+        date: entry.date,
+        voucherNo: `REC-${entry.invoiceNo.replace('INV-', '')}`,
+        particulars: `Sales Collection against ${entry.invoiceNo}`,
+        partyName: entry.customerName,
+        accountType: 'Customer Receipt',
+        cashIn: entry.amountPaid,
+        cashOut: 0,
+        bankIn: 0,
+        bankOut: 0,
+        remarks: `Auto-posted from Sales billing`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+    logActivity('ADD', 'Sales', `Generated invoice for ${entry.itemsDescription}`, entry.customerName, entry.invoiceNo, entry.totalAmount);
+    showToast(`Sales invoice ${entry.invoiceNo} saved.`);
+  };
+
+  const handleAddPurchase = (entry: PurchaseEntry) => {
+    setPurchases((prev) => [...prev, entry]);
+    // Post to Day Book if payment was made
+    if (entry.amountPaid > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-auto-${Date.now()}`,
+        date: entry.date,
+        voucherNo: `PMT-${entry.billNo.replace('PO-', '')}`,
+        particulars: `Supplier payment against ${entry.billNo}`,
+        partyName: entry.supplierName,
+        accountType: 'Vendor Payment',
+        cashIn: 0,
+        cashOut: entry.paymentMode === 'Cash' ? entry.amountPaid : 0,
+        bankIn: 0,
+        bankOut: entry.paymentMode !== 'Cash' ? entry.amountPaid : 0,
+        remarks: `Payment via ${entry.paymentMode}`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+    logActivity('ADD', 'Purchases', `Recorded purchase bill for ${entry.itemsDescription}`, entry.supplierName, entry.billNo, entry.totalAmount);
+    showToast(`Purchase bill ${entry.billNo} recorded.`);
+  };
+
+  const handleAddStaffMember = (member: StaffMember) => {
+    setStaffList((prev) => {
+      if (prev.some((s) => s.employeeId.toLowerCase() === member.employeeId.toLowerCase())) {
+        return prev;
+      }
+      return [...prev, member];
+    });
+    logActivity(
+      'ADD',
+      'Staff Salary',
+      `Added ${member.employeeName} (${member.designation}) to Staff List @ ${member.dailyRate}/day`,
+      member.employeeName,
+      member.employeeId,
+      member.dailyRate
+    );
+  };
+
+  const handleAddSalary = (entry: StaffSalaryEntry) => {
+    setSalary((prev) => [...prev, entry]);
+    const entryDate = entry.paymentDate || new Date().toISOString().slice(0, 10);
+    const loanDed = Math.max(0, Number(entry.loanDeductions) || 0);
+    const newDayBookEntries: DayBookEntry[] = [];
+
+    if (entry.paymentStatus === 'Paid') {
+      // Gross salary payout before loan recovery so that adding the Loan Recovery Credit
+      // yields exact net cash/bank outflow = entry.netPayable while showing both entries clearly.
+      const grossSalaryOut = Math.max(0, entry.netPayable + loanDed);
+      if (grossSalaryOut > 0) {
+        newDayBookEntries.push({
+          id: `db-sal-auto-${Date.now()}`,
+          date: entryDate,
+          voucherNo: `SAL-${entry.employeeId}`,
+          particulars:
+            loanDed > 0
+              ? `Daily Salary for ${entry.employeeName} (${entry.attendanceDays}d @ ${entry.dailyRate}/day · Net ${currency}${entry.netPayable} after ${currency}${loanDed} loan ded)`
+              : `Daily Salary Paid for ${entry.employeeName} (${entry.attendanceDays}d @ ${entry.dailyRate}/day)`,
+          partyName: entry.employeeName,
+          accountType: 'Salary',
+          cashIn: 0,
+          cashOut: entry.paymentMode === 'Cash' ? grossSalaryOut : 0,
+          bankIn: 0,
+          bankOut: entry.paymentMode !== 'Cash' ? grossSalaryOut : 0,
+          remarks: `Paid via ${entry.paymentMode}`,
+        });
+      }
+    }
+
+    if (loanDed > 0) {
+      // 1. Reduce active staff loan balance (FIFO across open loans for this staff member)
+      let remainingToDeduct = loanDed;
+      setStaffLoans((prev) =>
+        prev.map((l) => {
+          const matchesStaff =
+            l.employeeId.trim().toLowerCase() === entry.employeeId.trim().toLowerCase() ||
+            l.employeeName.trim().toLowerCase() === entry.employeeName.trim().toLowerCase();
+          if (matchesStaff && l.balanceRemaining > 0 && remainingToDeduct > 0) {
+            const applied = Math.min(l.balanceRemaining, remainingToDeduct);
+            remainingToDeduct -= applied;
+            const repaid = l.totalRepaid + applied;
+            const balance = Math.max(0, l.loanAmount - repaid);
+            return {
+              ...l,
+              totalRepaid: repaid,
+              balanceRemaining: balance,
+              status: balance === 0 ? 'Settled' : 'Active',
+            };
+          }
+          return l;
+        })
+      );
+
+      // 2. Post Loan Deduction into Day Book as a CREDITED entry (Cash In / Bank In)
+      newDayBookEntries.push({
+        id: `db-slr-auto-${Date.now() + 1}`,
+        date: entryDate,
+        voucherNo: `SLR-${entry.employeeId}`,
+        particulars: `Staff Loan Deduction Credited (from Salary) — ${entry.employeeName}`,
+        partyName: entry.employeeName,
+        accountType: 'Loan',
+        cashIn: entry.paymentMode === 'Cash' ? loanDed : 0,
+        cashOut: 0,
+        bankIn: entry.paymentMode !== 'Cash' ? loanDed : 0,
+        bankOut: 0,
+        remarks: `Auto-credited from salary (${entry.monthYear})`,
+      });
+
+      logActivity(
+        'UPDATE',
+        'Staff Loans',
+        `Deducted ${currency}${loanDed.toLocaleString()} from ${entry.employeeName}'s salary and credited Day Book`,
+        entry.employeeName,
+        `SLR-${entry.employeeId}`,
+        loanDed
+      );
+    }
+
+    if (newDayBookEntries.length > 0) {
+      setDayBook((prev) => [...prev, ...newDayBookEntries]);
+    }
+
+    logActivity(
+      'ADD',
+      'Staff Salary',
+      loanDed > 0
+        ? `Daily salary logged (${entry.attendanceDays}d @ ${entry.dailyRate}/day, Loan Deducted: ${currency}${loanDed.toLocaleString()}, Net: ${currency}${entry.netPayable.toLocaleString()})`
+        : `Daily salary logged (${entry.attendanceDays} day${entry.attendanceDays === 1 ? '' : 's'} @ ${entry.dailyRate}/day, ${entry.monthYear})`,
+      entry.employeeName,
+      entry.employeeId,
+      entry.netPayable
+    );
+    showToast(
+      loanDed > 0
+        ? `Salary saved for ${entry.employeeName}. ${currency}${loanDed.toLocaleString()} deducted from loan & credited to Day Book.`
+        : `Daily salary for ${entry.employeeName} saved.`
+    );
+  };
+
+  const handleAddLoan = (entry: LoanEntry) => {
+    setLoans((prev) => [...prev, entry]);
+    if (entry.totalPaid > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-loan-auto-${Date.now()}`,
+        date: entry.startDate || new Date().toISOString().slice(0, 10),
+        voucherNo: `EMI-${entry.loanNo}`,
+        particulars: `Loan Repayment (${entry.loanType}) - ${entry.lenderName}`,
+        partyName: entry.lenderName,
+        accountType: 'Loan',
+        cashIn: 0,
+        cashOut: 0,
+        bankIn: 0,
+        bankOut: entry.totalPaid,
+        remarks: `Auto-posted from Loans & EMI`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+    logActivity('ADD', 'Loans', `Added new loan facility (${entry.loanType})`, entry.lenderName, entry.loanNo, entry.principalAmount);
+    showToast(`Loan facility ${entry.loanNo} logged.`);
+  };
+
+  const handleAddCheque = (entry: ChequeEntry) => {
+    setCheques((prev) => [...prev, entry]);
+    if (entry.status === 'Cleared' && entry.amount > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-chq-auto-${Date.now()}`,
+        date: entry.clearingDate || entry.dueDate || entry.issueDate,
+        voucherNo: entry.chequeNo,
+        particulars: `Cheque cleared (${entry.type}): ${entry.bankName} - ${entry.notes || entry.partyName}`,
+        partyName: entry.partyName,
+        accountType: entry.type === 'Received' ? 'Customer Receipt' : 'Vendor Payment',
+        cashIn: 0,
+        cashOut: 0,
+        bankIn: entry.type === 'Received' ? entry.amount : 0,
+        bankOut: entry.type === 'Issued' ? entry.amount : 0,
+        remarks: `Auto-posted from Cheques Register`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+    logActivity('ADD', 'Cheques', `${entry.type} Cheque recorded from/to party`, entry.partyName, entry.chequeNo, entry.amount);
+    showToast(`Cheque ${entry.chequeNo} registered.`);
+  };
+
+  const handleAddExpense = (entry: DailyExpenseEntry) => {
+    setExpenses((prev) => [...prev, entry]);
+    // Auto-reflect in Day Book as cash/bank out
+    const dbEntry: DayBookEntry = {
+      id: `db-exp-${Date.now()}`,
+      date: entry.date,
+      voucherNo: entry.voucherNo,
+      particulars: `Expense: ${entry.category} - ${entry.description}`,
+      partyName: entry.paidTo,
+      accountType: 'Expense',
+      cashIn: 0,
+      cashOut: entry.paymentMode === 'Cash' ? entry.amount : 0,
+      bankIn: 0,
+      bankOut: entry.paymentMode !== 'Cash' ? entry.amount : 0,
+      remarks: `Approved by ${entry.approvedBy}`,
+    };
+    setDayBook((prev) => [...prev, dbEntry]);
+    logActivity('ADD', 'Daily Expenses', entry.description, entry.paidTo, entry.voucherNo, entry.amount);
+    showToast(`Daily expense ${entry.voucherNo} logged.`);
+  };
+
+  const handleUpdateBudget = (category: ExpenseCategory, limit: number) => {
+    const cleanLimit = Math.max(0, Number(limit) || 0);
+    setExpenseBudgets((prev) => ({
+      ...prev,
+      [category]: cleanLimit,
+    }));
+    logActivity(
+      'UPDATE',
+      'Budgeting',
+      `Updated monthly spending limit for ${category} to ${currency}${cleanLimit.toLocaleString()}`,
+      category,
+      undefined,
+      cleanLimit
+    );
+    showToast(`Monthly budget for ${category} updated.`);
+  };
+
+  const handleResetBudgets = () => {
+    setExpenseBudgets(initialExpenseBudgets);
+    logActivity(
+      'RESET',
+      'Budgeting',
+      'Reset all monthly expense category budgets to default limits',
+      company.name
+    );
+    showToast('Monthly category budgets reset to default limits.');
+  };
+
+  // Status & Payment Updates
+  const handleUpdateSalesPayment = (id: string, newPaid: number) => {
+    const item = sales.find((s) => s.id === id);
+    if (!item) return;
+
+    setSales((prev) =>
+      prev.map((s) => {
+        if (s.id === id) {
+          const balance = s.totalAmount - newPaid;
+          return {
+            ...s,
+            amountPaid: newPaid,
+            balanceDue: balance,
+            paymentStatus: balance <= 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Unpaid',
+          };
+        }
+        return s;
+      })
+    );
+
+    // Log Day Book receipt
+    const diff = newPaid - item.amountPaid;
+    if (diff > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-rec-${Date.now()}`,
+        date: new Date().toISOString().slice(0, 10),
+        voucherNo: `REC-${item.invoiceNo}`,
+        particulars: `Customer payment received against ${item.invoiceNo}`,
+        partyName: item.customerName,
+        accountType: 'Customer Receipt',
+        cashIn: diff,
+        cashOut: 0,
+        bankIn: 0,
+        bankOut: 0,
+        remarks: 'Direct receipt settlement',
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+
+    logActivity('UPDATE', 'Sales', `Settled payment on invoice (Total Paid: ${newPaid})`, item.customerName, item.invoiceNo, diff);
+    showToast(`Invoice ${item.invoiceNo} marked as Paid.`);
+  };
+
+  const handleUpdatePurchasePayment = (id: string, newPaid: number) => {
+    const item = purchases.find((p) => p.id === id);
+    if (!item) return;
+
+    setPurchases((prev) =>
+      prev.map((p) => {
+        if (p.id === id) {
+          const balance = p.totalAmount - newPaid;
+          return {
+            ...p,
+            amountPaid: newPaid,
+            balanceDue: balance,
+            paymentStatus: balance <= 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Unpaid',
+          };
+        }
+        return p;
+      })
+    );
+    const diff = newPaid - item.amountPaid;
+    if (diff > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-pmt-${Date.now()}`,
+        date: new Date().toISOString().slice(0, 10),
+        voucherNo: `PMT-${item.billNo.replace('PO-', '')}`,
+        particulars: `Supplier payment settled against ${item.billNo}`,
+        partyName: item.supplierName,
+        accountType: 'Vendor Payment',
+        cashIn: 0,
+        cashOut: item.paymentMode === 'Cash' ? diff : 0,
+        bankIn: 0,
+        bankOut: item.paymentMode !== 'Cash' ? diff : 0,
+        remarks: `Auto-posted from Purchases (${item.paymentMode})`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+    logActivity('UPDATE', 'Purchases', `Released payment to supplier`, item.supplierName, item.billNo, newPaid);
+    showToast(`Supplier bill ${item.billNo} updated.`);
+  };
+
+  const handleMarkSalaryPaid = (id: string) => {
+    const item = salary.find((s) => s.id === id);
+    if (!item) return;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    setSalary((prev) =>
+      prev.map((s) =>
+        s.id === id ? { ...s, paymentStatus: 'Paid', paymentDate: todayStr } : s
+      )
+    );
+
+    const loanDed = Math.max(0, Number(item.loanDeductions) || 0);
+    const grossOut = Math.max(0, item.netPayable + loanDed);
+
+    // Post to Day Book
+    const dbEntry: DayBookEntry = {
+      id: `db-sal-${Date.now()}`,
+      date: todayStr,
+      voucherNo: `SAL-${item.employeeId}`,
+      particulars:
+        loanDed > 0
+          ? `Salary Disbursed for ${item.employeeName} (${item.monthYear} · Net ${currency}${item.netPayable} after ${currency}${loanDed} loan ded)`
+          : `Salary Disbursed for ${item.employeeName} (${item.monthYear})`,
+      partyName: item.employeeName,
+      accountType: 'Salary',
+      cashIn: 0,
+      cashOut: item.paymentMode === 'Cash' ? grossOut : 0,
+      bankIn: 0,
+      bankOut: item.paymentMode !== 'Cash' ? grossOut : 0,
+      remarks: `Paid via ${item.paymentMode}`,
+    };
+    setDayBook((prev) => [...prev, dbEntry]);
+
+    logActivity('STATUS_CHANGE', 'Staff Salary', `Disbursed salary payout`, item.employeeName, item.employeeId, item.netPayable);
+    showToast(`Salary disbursed to ${item.employeeName}.`);
+  };
+
+  const handleRecordEMIPayment = (loanId: string, emiAmount: number) => {
+    const item = loans.find((l) => l.id === loanId);
+    if (!item) return;
+
+    setLoans((prev) =>
+      prev.map((l) => {
+        if (l.id === loanId) {
+          const newTotalPaid = l.totalPaid + emiAmount;
+          const newRemaining = Math.max(0, l.remainingPrincipal - emiAmount * 0.7); // approximate principal reduction
+          return {
+            ...l,
+            totalPaid: newTotalPaid,
+            remainingPrincipal: newRemaining,
+          };
+        }
+        return l;
+      })
+    );
+
+    // Post to Day book
+    const dbEntry: DayBookEntry = {
+      id: `db-emi-${Date.now()}`,
+      date: new Date().toISOString().slice(0, 10),
+      voucherNo: `EMI-${item.loanNo}`,
+      particulars: `Monthly EMI Installment for ${item.lenderName}`,
+      partyName: item.lenderName,
+      accountType: 'Loan',
+      cashIn: 0,
+      cashOut: 0,
+      bankIn: 0,
+      bankOut: emiAmount,
+      remarks: `Auto-debit for ${item.loanType}`,
+    };
+    setDayBook((prev) => [...prev, dbEntry]);
+
+    logActivity('ADD', 'Loans', `Paid monthly EMI installment`, item.lenderName, item.loanNo, emiAmount);
+    showToast(`EMI payment of ${emiAmount} recorded for ${item.lenderName}.`);
+  };
+
+  const handleUpdateChequeStatus = (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => {
+    const item = cheques.find((c) => c.id === id);
+    if (!item) return;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    setCheques((prev) =>
+      prev.map((c) =>
+        c.id === id ? { ...c, status, clearingDate: status === 'Cleared' ? todayStr : undefined } : c
+      )
+    );
+
+    // If cheque cleared, post into Day Book
+    if (status === 'Cleared') {
+      const dbEntry: DayBookEntry = {
+        id: `db-chq-${Date.now()}`,
+        date: todayStr,
+        voucherNo: item.chequeNo,
+        particulars: `Cheque clearance: ${item.bankName} - ${item.notes || item.partyName}`,
+        partyName: item.partyName,
+        accountType: item.type === 'Received' ? 'Customer Receipt' : 'Vendor Payment',
+        cashIn: 0,
+        cashOut: 0,
+        bankIn: item.type === 'Received' ? item.amount : 0,
+        bankOut: item.type === 'Issued' ? item.amount : 0,
+        remarks: `Cleared on ${todayStr}`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+
+    logActivity('STATUS_CHANGE', 'Cheques', `Cheque status updated to ${status}`, item.partyName, item.chequeNo, item.amount);
+    showToast(`Cheque ${item.chequeNo} marked as ${status}.`);
+  };
+
+  // Deletions with Audit Log
+  const handleDeleteDayBook = (id: string) => {
+    const item = dayBook.find((d) => d.id === id);
+    if (item && window.confirm(`Delete Day Book entry ${item.voucherNo}?`)) {
+      setDayBook((prev) => prev.filter((d) => d.id !== id));
+      logActivity('DELETE', 'Day Book', `Deleted voucher ${item.particulars}`, item.partyName, item.voucherNo);
+      showToast(`Entry deleted.`);
+    }
+  };
+
+  const handleDeleteSales = (id: string) => {
+    const item = sales.find((s) => s.id === id);
+    if (item && window.confirm(`Delete Sales Invoice ${item.invoiceNo}?`)) {
+      setSales((prev) => prev.filter((s) => s.id !== id));
+      logActivity('DELETE', 'Sales', `Deleted sales invoice`, item.customerName, item.invoiceNo, item.totalAmount);
+      showToast(`Invoice deleted.`);
+    }
+  };
+
+  const handleDeletePurchase = (id: string) => {
+    const item = purchases.find((p) => p.id === id);
+    if (item && window.confirm(`Delete Purchase Bill ${item.billNo}?`)) {
+      setPurchases((prev) => prev.filter((p) => p.id !== id));
+      logActivity('DELETE', 'Purchases', `Deleted purchase bill`, item.supplierName, item.billNo);
+      showToast(`Bill deleted.`);
+    }
+  };
+
+  const handleDeleteSalary = (id: string) => {
+    const item = salary.find((s) => s.id === id);
+    if (item && window.confirm(`Delete salary record for ${item.employeeName}?`)) {
+      setSalary((prev) => prev.filter((s) => s.id !== id));
+      logActivity('DELETE', 'Staff Salary', `Deleted salary record`, item.employeeName, item.employeeId);
+      showToast(`Salary record deleted.`);
+    }
+  };
+
+  const handleDeleteLoan = (id: string) => {
+    const item = loans.find((l) => l.id === id);
+    if (item && window.confirm(`Delete loan record ${item.loanNo}?`)) {
+      setLoans((prev) => prev.filter((l) => l.id !== id));
+      logActivity('DELETE', 'Loans', `Deleted loan facility`, item.lenderName, item.loanNo);
+      showToast(`Loan record deleted.`);
+    }
+  };
+
+  const handleDeleteCheque = (id: string) => {
+    const item = cheques.find((c) => c.id === id);
+    if (item && window.confirm(`Delete cheque ${item.chequeNo}?`)) {
+      setCheques((prev) => prev.filter((c) => c.id !== id));
+      logActivity('DELETE', 'Cheques', `Deleted cheque`, item.partyName, item.chequeNo);
+      showToast(`Cheque deleted.`);
+    }
+  };
+
+  const handleDeleteExpense = (id: string) => {
+    const item = expenses.find((e) => e.id === id);
+    if (item && window.confirm(`Delete expense voucher ${item.voucherNo}?`)) {
+      setExpenses((prev) => prev.filter((e) => e.id !== id));
+      logActivity('DELETE', 'Daily Expenses', `Deleted expense voucher`, item.paidTo, item.voucherNo);
+      showToast(`Expense voucher deleted.`);
+    }
+  };
+
+  const handleAddStaffLoan = (entry: StaffLoanEntry) => {
+    setStaffLoans((prev) => [entry, ...prev]);
+    const dbEntry: DayBookEntry = {
+      id: `db-slo-${Date.now()}`,
+      date: entry.date || new Date().toISOString().slice(0, 10),
+      voucherNo: entry.loanId,
+      particulars: `Staff Advance Loan: ${entry.employeeName} - ${entry.notes}`,
+      partyName: entry.employeeName,
+      accountType: 'Loan',
+      cashIn: 0,
+      cashOut: entry.loanAmount,
+      bankIn: 0,
+      bankOut: 0,
+      remarks: `Staff loan advance`,
+    };
+    setDayBook((prev) => [...prev, dbEntry]);
+    logActivity(
+      'ADD',
+      'Staff Loans',
+      `Issued staff loan ${entry.loanId} to ${entry.employeeName} (${entry.notes})`,
+      entry.employeeName,
+      entry.loanId,
+      entry.loanAmount
+    );
+    showToast(`Staff loan ${entry.loanId} recorded & linked to ${entry.employeeName}'s salary sheet.`);
+  };
+
+  const handleSettleStaffLoan = (id: string, amount: number) => {
+    const item = staffLoans.find((l) => l.id === id);
+    if (!item) return;
+    const applied = Math.min(item.balanceRemaining, Math.max(0, amount));
+    if (applied <= 0) return;
+
+    setStaffLoans((prev) =>
+      prev.map((l) => {
+        if (l.id === id) {
+          const repaid = l.totalRepaid + applied;
+          const balance = Math.max(0, l.loanAmount - repaid);
+          return {
+            ...l,
+            totalRepaid: repaid,
+            balanceRemaining: balance,
+            status: balance === 0 ? 'Settled' : 'Active',
+          };
+        }
+        return l;
+      })
+    );
+
+    // Post repayment as a CREDITED entry (Cash In) in Day Book
+    const dbEntry: DayBookEntry = {
+      id: `db-slr-${Date.now()}`,
+      date: new Date().toISOString().slice(0, 10),
+      voucherNo: `SLR-${item.loanId}`,
+      particulars: `Staff Loan Repayment Credited — ${item.employeeName} (${item.loanId})`,
+      partyName: item.employeeName,
+      accountType: 'Loan',
+      cashIn: applied,
+      cashOut: 0,
+      bankIn: 0,
+      bankOut: 0,
+      remarks: `Direct loan repayment credited`,
+    };
+    setDayBook((prev) => [...prev, dbEntry]);
+
+    logActivity(
+      'UPDATE',
+      'Staff Loans',
+      `Recorded staff loan repayment of ${currency}${applied.toLocaleString()} & credited Day Book`,
+      item.employeeName,
+      item.loanId,
+      applied
+    );
+    showToast(`Repayment of ${currency}${applied.toLocaleString()} recorded & credited in Day Book.`);
+  };
+
+  const handleDeleteStaffLoan = (id: string) => {
+    const item = staffLoans.find((l) => l.id === id);
+    if (item && window.confirm(`Delete staff loan entry ${item.loanId}?`)) {
+      setStaffLoans((prev) => prev.filter((l) => l.id !== id));
+      logActivity(
+        'DELETE',
+        'Staff Loans',
+        `Deleted staff loan entry ${item.loanId}`,
+        item.employeeName,
+        item.loanId,
+        item.loanAmount
+      );
+      showToast('Staff loan entry deleted');
+    }
+  };
+
+  // Export to Formatted Excel Workbook (ExcelJS with Tables, Styles & Live Formulas)
+  const handleExportExcel = async () => {
+    try {
+      const result = await exportCompleteExcelWorkbook({
+        company,
+        dayBook,
+        sales,
+        purchases,
+        salary,
+        staffList,
+        staffLoans,
+        loans,
+        cheques,
+        expenses,
+        history,
+        currency,
+      });
+      setExportDownloadLink(result);
+      logActivity(
+        'EXPORT',
+        'Settings',
+        'Generated formatted multi-sheet Excel Workbook (.xlsx) with structured tables & live formulas',
+        company.name
+      );
+      showToast('Formatted Excel workbook (.xlsx) ready to download!');
+    } catch (err) {
+      console.error('Excel export error:', err);
+      showToast('Failed to generate Excel workbook. Please try again.');
+    }
+  };
+
+  // Clear All Data & Start Fresh (preserves offline user accounts & logs the RESET audit event)
+  const handleResetData = () => {
+    setCompany(initialCompanyProfile);
+    setDayBook(initialDayBookEntries);
+    setSales(initialSalesEntries);
+    setPurchases(initialPurchaseEntries);
+    setStaffList(initialStaffList);
+    setSalary(initialStaffSalaryEntries);
+    setStaffLoans([]);
+    setLoans(initialLoanEntries);
+    setCheques(initialChequeEntries);
+    setExpenses(initialDailyExpenses);
+    setExpenseBudgets(initialExpenseBudgets);
+    setCurrency('Rs.');
+    setGlobalSearch('');
+    setDateRange(EMPTY_DATE_RANGE);
+    setSelectedProfileKey(null);
+    [
+      'company',
+      'daybook',
+      'sales',
+      'purchases',
+      'salary',
+      'loans',
+      'cheques',
+      'expenses',
+      'staffList',
+      'budgets',
+      'staff_loans',
+      'currency_v2',
+    ].forEach((suffix) => localStorage.removeItem(`${STORAGE_KEY}_${suffix}`));
+
+    logActivity(
+      'RESET',
+      'Settings',
+      'Cleared all ledger data to start fresh (user accounts & audit trail preserved)',
+      initialCompanyProfile.name
+    );
+    showToast('All ledger data cleared. Ready for fresh entries.');
+  };
+
+  // Restore full ledger snapshot from a validated .json backup file or local recovery point
+  const handleRestoreBackup = (
+    payload: LedgerBackupPayload,
+    options: { restoreUsers: boolean; sourceLabel: string }
+  ) => {
+    const d = payload.data;
+    setCompany(d.company);
+    setDayBook(d.dayBook || []);
+    setSales(d.sales || []);
+    setPurchases(d.purchases || []);
+    setStaffList(d.staffList || []);
+    setSalary(d.salary || []);
+    setStaffLoans(d.staffLoans || []);
+    setLoans(d.loans || []);
+    setCheques(d.cheques || []);
+    setExpenses(d.expenses || []);
+    setExpenseBudgets({ ...initialExpenseBudgets, ...(d.expenseBudgets || {}) });
+    setCurrency(d.currency || d.company.currencySymbol || 'Rs.');
+    if (Array.isArray(d.history)) {
+      setHistory(d.history);
+    }
+
+    if (options.restoreUsers && Array.isArray(d.users) && d.users.length > 0) {
+      saveUsers(d.users);
+      const matched = d.users.find((u) => u.id === currentUserRef.current?.id) || d.users[0];
+      if (matched) {
+        persistCurrentUser(matched);
+        setCurrentUser(matched);
+        currentUserRef.current = matched;
+      }
+    }
+
+    setGlobalSearch('');
+    setDateRange(EMPTY_DATE_RANGE);
+    setSelectedProfileKey(null);
+
+    logActivity(
+      'IMPORT',
+      'Settings',
+      `Restored full ledger backup from "${options.sourceLabel}" (${d.dayBook.length} Day Book, ${d.sales.length} Sales, ${d.purchases.length} Purchases, ${d.staffLoans.length} Staff Loans)`,
+      d.company.name
+    );
+    showToast(`Backup restored cleanly from ${options.sourceLabel}.`);
+  };
+
+  // Open Unified Add Transaction Modal (always synced to current sheet unless overridden)
+  const openAddModal = (
+    sheet?: SheetTab,
+    staffId?: string,
+    expenseCategory?: ExpenseCategory
+  ) => {
+    setAddModalTab(sheet || activeTab);
+    setPreselectedStaffId(staffId);
+    setPreselectedExpenseCategory(expenseCategory);
+    setIsAddModalOpen(true);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+      {/* 1. Header (Adhering to Top Bar Contract) */}
+      <Header
+        company={company}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onExportExcel={handleExportExcel}
+        onOpenPreviewSheet={() => setIsExcelPreviewOpen(true)}
+        onOpenAddModal={() => openAddModal(activeTab)}
+        onOpenCompanySettings={() => setIsCompanySettingsOpen(true)}
+        currency={currency}
+        onCurrencyChange={(sym) => {
+          setCurrency(sym);
+          setCompany((prev) => ({ ...prev, currencySymbol: sym }));
+          logActivity('UPDATE', 'Settings', `Changed display currency to ${sym}`, company.name);
+        }}
+        globalSearch={globalSearch}
+        onGlobalSearchChange={setGlobalSearch}
+        searchResults={searchResults}
+        dateRange={dateRange}
+        onDateRangeChange={setDateRange}
+        currentUser={currentUser}
+        onOpenLogin={() => setIsLoginModalOpen(true)}
+        onOpenBackupUpdate={(tab = 'backup') => {
+          setBackupModalTab(tab);
+          setIsBackupUpdateOpen(true);
+        }}
+        hasUpdateAvailable={
+          updateState.status === 'available' ||
+          updateState.status === 'downloading' ||
+          updateState.status === 'downloaded'
+        }
+      />
+
+      {/* Seamless In-Place Auto-Update Banner (appears only when a newer version is available) */}
+      {!dismissedUpdateBanner &&
+        (updateState.status === 'available' || updateState.status === 'downloaded') && (
+          <div className="no-print bg-emerald-700 text-white px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+              <span className="font-semibold">
+                RSS Account Ledger v{updateState.latestVersion} is ready — update in-place with zero reinstall &amp; all data preserved.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={
+                  updateState.status === 'downloaded'
+                    ? handleInstallUpdateNow
+                    : handleDownloadUpdate
+                }
+                className="px-3 py-1 bg-white text-emerald-800 hover:bg-emerald-50 font-bold rounded-md transition-colors whitespace-nowrap"
+              >
+                {updateState.status === 'downloaded'
+                  ? 'Update & Restart Now'
+                  : 'Download Update'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedUpdateBanner(true)}
+                className="p-1 text-emerald-100 hover:text-white rounded"
+                aria-label="Dismiss update banner"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* 2. Workbook Tab Switcher Bar */}
+      <WorkbookTabs
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        counts={{
+          dayBook: dayBook.length,
+          sales: sales.length,
+          purchases: purchases.length,
+          salary: salary.length,
+          staff_loans: staffLoans.length,
+          loans: loans.length,
+          cheques: cheques.length,
+          expenses: expenses.length,
+          history: history.length,
+          profiles: linkedProfiles.length,
+        }}
+        matchedCounts={matchedCounts}
+        hasGlobalSearch={hasGlobalSearch}
+      />
+
+      {/* 3. Excel Formula Bar (Interactive fx inspection) */}
+      <FormulaBar
+        activeTab={activeTab}
+        onOpenAudit={() => setIsFormulaAuditOpen(true)}
+      />
+
+      {/* Direct Clickable Excel Download Banner */}
+      {exportDownloadLink && (
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded-lg shadow-xl border border-slate-700 flex flex-wrap items-center gap-3 max-w-lg">
+          <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-white truncate">
+              {exportDownloadLink.fileName}
+            </div>
+            <div className="text-[11px] text-slate-300">
+              Formatted Excel tables &amp; live formulas ready
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a
+              href={exportDownloadLink.url}
+              download={exportDownloadLink.fileName}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-md transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download</span>
+            </a>
+            {exportDownloadLink.isServerUrl && (
+              <button
+                onClick={async () => {
+                  try {
+                    const fullUrl = `${window.location.origin}${exportDownloadLink.url}`;
+                    await navigator.clipboard.writeText(fullUrl);
+                    setCopiedDownloadUrl(true);
+                    setTimeout(() => setCopiedDownloadUrl(false), 2000);
+                  } catch {
+                    showToast('Use the Download button to save the file.');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium rounded-md border border-slate-700 transition-colors whitespace-nowrap"
+                title="Copy direct download URL"
+              >
+                {copiedDownloadUrl ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Link</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              onClick={() => setExportDownloadLink(null)}
+              className="p-1 text-slate-400 hover:text-white rounded transition-colors"
+              aria-label="Dismiss download banner"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {notification && !exportDownloadLink && (
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl border border-slate-700 flex items-center gap-2 animate-fade-in">
+          <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{notification}</span>
+        </div>
+      )}
+
+      {/* 4. Main Spreadsheet Viewport Container */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+        <SheetTopSummaryBar
+          cashBalance={currentCashBalance}
+          bankBalance={currentBankBalance}
+          totalExpenses={totalExpensesAmount}
+          expenseCount={expenses.length}
+          currency={currency}
+          dateRange={dateRange}
+          onClearDateRange={() => setDateRange(EMPTY_DATE_RANGE)}
+          onNavigateTab={setActiveTab}
+        />
+        {activeTab === 'dashboard' && (
+          <DashboardView
+            company={company}
+            dayBook={dayBook}
+            sales={sales}
+            purchases={purchases}
+            salary={salary}
+            loans={loans}
+            cheques={cheques}
+            expenses={expenses}
+            onNavigateTab={setActiveTab}
+            onOpenAddModal={openAddModal}
+            onOpenAudit={() => setIsFormulaAuditOpen(true)}
+            onPrintSummary={(report) =>
+              setPrintDocument({ type: 'executiveReport', data: report })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <ReportsView
+            company={company}
+            dayBook={dayBook}
+            sales={sales}
+            purchases={purchases}
+            salary={salary}
+            expenses={expenses}
+            currency={currency}
+            globalSearch={globalSearch}
+            globalDateRange={dateRange}
+            onNavigateTab={setActiveTab}
+            onExportExcel={handleExportExcel}
+            onPrintReport={(report) =>
+              setPrintDocument({ type: 'monthlyReport', data: report })
+            }
+          />
+        )}
+
+        {activeTab === 'directory' && (
+          <LinkedProfilesView
+            profiles={linkedProfiles}
+            selectedProfileKey={selectedProfileKey}
+            onSelectProfileKey={setSelectedProfileKey}
+            currency={currency}
+            globalSearch={globalSearch}
+            onQuickAddSalary={(staffId) => openAddModal('salary', staffId)}
+            onQuickNavigate={setActiveTab}
+            onOpenAddModal={(tab) => openAddModal(tab)}
+            onPrintEntityStatement={(payload) =>
+              setPrintDocument({ type: 'entityStatement', data: payload })
+            }
+          />
+        )}
+
+        {activeTab === 'daybook' && (
+          <DayBookView
+            company={company}
+            dayBook={dayBook}
+            onAddEntry={() => openAddModal('daybook')}
+            onQuickAddEntry={handleAddDayBook}
+            onDeleteEntry={handleDeleteDayBook}
+            onPrintVoucher={(entry) =>
+              setPrintDocument({ type: 'voucher', data: entry })
+            }
+            onPrintReport={(report) =>
+              setPrintDocument({ type: 'dayBookReport', data: report })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+            globalDateRange={dateRange}
+            onSelectEntity={handleOpenEntityProfile}
+          />
+        )}
+
+        {activeTab === 'sales' && (
+          <SalesView
+            sales={sales}
+            onAddSales={() => openAddModal('sales')}
+            onDeleteSales={handleDeleteSales}
+            onUpdatePayment={handleUpdateSalesPayment}
+            onPrintInvoice={(invoice) =>
+              setPrintDocument({ type: 'invoice', data: invoice })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+            onSelectEntity={handleOpenEntityProfile}
+          />
+        )}
+
+        {activeTab === 'purchases' && (
+          <PurchaseView
+            purchases={purchases}
+            onAddPurchase={() => openAddModal('purchases')}
+            onDeletePurchase={handleDeletePurchase}
+            onUpdatePayment={handleUpdatePurchasePayment}
+            onPrintPurchaseBill={(bill) =>
+              setPrintDocument({ type: 'purchaseBill', data: bill })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+            onSelectEntity={handleOpenEntityProfile}
+          />
+        )}
+
+        {activeTab === 'salary' && (
+          <SalaryView
+            salary={salary}
+            staffList={staffList}
+            onAddSalary={(staffId) => openAddModal('salary', staffId)}
+            onDeleteSalary={handleDeleteSalary}
+            onMarkPaid={handleMarkSalaryPaid}
+            onPrintPaySlip={(staff) =>
+              setPrintDocument({ type: 'salarySlip', data: staff })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+            staffLoans={staffLoans}
+            onSelectEntity={handleOpenEntityProfile}
+          />
+        )}
+
+        {activeTab === 'staff_loans' && (
+          <StaffLoansView
+            staffLoans={staffLoans}
+            staffList={staffList}
+            onAddStaffLoan={handleAddStaffLoan}
+            onAddStaffMember={handleAddStaffMember}
+            onSettleStaffLoan={handleSettleStaffLoan}
+            onDeleteStaffLoan={handleDeleteStaffLoan}
+            currency={currency}
+            globalSearch={globalSearch}
+            linkedProfiles={linkedProfiles}
+            onSelectEntity={handleOpenEntityProfile}
+          />
+        )}
+
+        {activeTab === 'loans' && (
+          <LoanView
+            loans={loans}
+            onAddLoan={() => openAddModal('loans')}
+            onDeleteLoan={handleDeleteLoan}
+            onRecordEMIPayment={handleRecordEMIPayment}
+            currency={currency}
+            globalSearch={globalSearch}
+          />
+        )}
+
+        {activeTab === 'cheques' && (
+          <ChequeView
+            cheques={cheques}
+            onAddCheque={() => openAddModal('cheques')}
+            onDeleteCheque={handleDeleteCheque}
+            onUpdateStatus={handleUpdateChequeStatus}
+            currency={currency}
+            globalSearch={globalSearch}
+          />
+        )}
+
+        {activeTab === 'expenses' && (
+          <ExpenseView
+            expenses={expenses}
+            onAddExpense={() => openAddModal('expenses')}
+            onDeleteExpense={handleDeleteExpense}
+            onPrintExpenseVoucher={(expense) =>
+              setPrintDocument({ type: 'expenseVoucher', data: expense })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+          />
+        )}
+
+        {activeTab === 'budgeting' && (
+          <BudgetingView
+            expenses={expenses}
+            budgets={expenseBudgets}
+            onUpdateBudget={handleUpdateBudget}
+            onResetBudgets={handleResetBudgets}
+            onAddExpense={(category) => openAddModal('expenses', undefined, category)}
+            onPrintReport={(report) =>
+              setPrintDocument({ type: 'budgetReport', data: report })
+            }
+            currency={currency}
+            globalSearch={globalSearch}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <HistoryView
+            history={history}
+            currency={currency}
+            globalSearch={globalSearch}
+            onPrintHistory={(payload) =>
+              setPrintDocument({ type: 'historyReport', data: payload })
+            }
+          />
+        )}
+
+        {activeTab === 'formulas' && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-6">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Automated Excel Formula Master Sheet
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Exact mathematical definitions and cell mapping exported directly into Microsoft Excel (.xlsx)
+                </p>
+              </div>
+              <button
+                onClick={handleExportExcel}
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md"
+              >
+                Download Real Excel (.xlsx)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-slate-900 dark:text-slate-100 block mb-1">
+                  1. Day Book Running Balances
+                </span>
+                <code className="block p-2 bg-white dark:bg-slate-900 rounded font-mono font-semibold text-emerald-600 mb-2">
+                  =PREV_BALANCE + INFLOW - OUTFLOW
+                </code>
+                <p className="text-slate-600 dark:text-slate-400">
+                  Computes cash in hand and bank balance row by row. Balances roll forward automatically whenever a voucher is added or edited.
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-slate-900 dark:text-slate-100 block mb-1">
+                  2. Sales Receivables & Balances Due
+                </span>
+                <code className="block p-2 bg-white dark:bg-slate-900 rounded font-mono font-semibold text-emerald-600 mb-2">
+                  BalanceDue = (Qty * Rate + Tax) - AmountPaid
+                </code>
+                <p className="text-slate-600 dark:text-slate-400">
+                  Computes line item subtotal, applies tax %, and tracks remaining customer balance with dynamic status (Paid, Partial, Unpaid).
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-slate-900 dark:text-slate-100 block mb-1">
+                  3. Staff Daily Salary &amp; Loan Recovery Net Payout
+                </span>
+                <code className="block p-2 bg-white dark:bg-slate-900 rounded font-mono font-semibold text-emerald-600 mb-2">
+                  NetPayable = (DailyRate * DaysWorked) + Bonus - Advances - LoanDeductions
+                </code>
+                <p className="text-slate-600 dark:text-slate-400">
+                  Computes earned daily wages, applies overtime/bonus and loan deductions, reduces staff loan balance automatically, and credits the loan recovery into Day Book.
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-slate-900 dark:text-slate-100 block mb-1">
+                  4. Net Trading Operating Profit
+                </span>
+                <code className="block p-2 bg-white dark:bg-slate-900 rounded font-mono font-semibold text-emerald-600 mb-2">
+                  NetProfit = SalesRevenue - PurchasesCOGS - Expenses - Salaries
+                </code>
+                <p className="text-slate-600 dark:text-slate-400">
+                  Gives {company.name} management an instant bird&apos;s eye view of actual profit margins and operating burn rate.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* 5. Modals */}
+      <AddTransactionModal
+        isOpen={isAddModalOpen}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setPreselectedStaffId(undefined);
+          setPreselectedExpenseCategory(undefined);
+        }}
+        defaultTab={addModalTab}
+        staffList={staffList}
+        staffLoans={staffLoans}
+        salary={salary}
+        linkedProfiles={linkedProfiles}
+        currentUserName={currentUser?.fullName}
+        preselectedStaffId={preselectedStaffId}
+        preselectedExpenseCategory={preselectedExpenseCategory}
+        onAddStaffMember={handleAddStaffMember}
+        onAddDayBook={handleAddDayBook}
+        onAddSales={handleAddSales}
+        onAddPurchase={handleAddPurchase}
+        onAddSalary={handleAddSalary}
+        onAddLoan={handleAddLoan}
+        onAddCheque={handleAddCheque}
+        onAddExpense={handleAddExpense}
+        currency={currency}
+      />
+
+      <ExcelPreviewModal
+        isOpen={isExcelPreviewOpen}
+        onClose={() => setIsExcelPreviewOpen(false)}
+        workbookData={{
+          company,
+          dayBook,
+          sales,
+          purchases,
+          salary,
+          staffList,
+          staffLoans,
+          loans,
+          cheques,
+          expenses,
+          history,
+          currency,
+        }}
+        initialSheetName={activeExcelSheetName}
+        onExportExcel={handleExportExcel}
+      />
+
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        currentUser={currentUser}
+        onLogin={(user) => {
+          setCurrentUser(user);
+          currentUserRef.current = user;
+          logActivity(
+            'LOGIN',
+            'Users',
+            `Signed in / switched active operator to ${user.fullName} (@${user.username})`,
+            user.fullName,
+            user.username,
+            undefined,
+            formatUserAttribution(user)
+          );
+          showToast(`Logged in as ${user.fullName} (${user.role})`);
+        }}
+        onUserCreated={(user) => {
+          logActivity(
+            'USER_CREATED',
+            'Users',
+            `Created password-protected offline user account ${user.fullName} (@${user.username} · ${user.role})`,
+            user.fullName,
+            user.username,
+            undefined,
+            formatUserAttribution(user)
+          );
+        }}
+        onPasswordUpdated={(user) => {
+          logActivity(
+            'UPDATE',
+            'Users',
+            `Updated login password for ${user.fullName} (@${user.username})`,
+            user.fullName,
+            user.username
+          );
+          showToast(`Password updated for ${user.fullName}.`);
+        }}
+        onClose={() => setIsLoginModalOpen(false)}
+        currency={currency}
+      />
+
+      <BackupUpdateModal
+        isOpen={isBackupUpdateOpen}
+        initialTab={backupModalTab}
+        onClose={() => setIsBackupUpdateOpen(false)}
+        buildCurrentBackup={buildCurrentBackup}
+        onRestoreBackup={handleRestoreBackup}
+        onGoogleDriveBackup={handleGoogleDriveBackup}
+        updateState={updateState}
+        onCheckForUpdates={() => runUpdateCheck(false)}
+        onDownloadUpdate={handleDownloadUpdate}
+        onInstallUpdateNow={handleInstallUpdateNow}
+        onToggleAutoCheck={handleToggleAutoCheck}
+        onBackupDownloaded={(fileName) => {
+          logActivity(
+            'EXPORT',
+            'Settings',
+            `Downloaded complete ledger backup snapshot (${fileName})`,
+            company.name
+          );
+          showToast(`Backup saved as ${fileName}`);
+        }}
+      />
+
+      <FormulaAuditorModal
+        isOpen={isFormulaAuditOpen}
+        onClose={() => setIsFormulaAuditOpen(false)}
+      />
+
+      <CompanySettingsModal
+        isOpen={isCompanySettingsOpen}
+        onClose={() => setIsCompanySettingsOpen(false)}
+        company={company}
+        onSave={(updated) => {
+          setCompany(updated);
+          logActivity('UPDATE', 'Settings', 'Updated company profile details & opening balances', updated.name);
+          showToast('Company profile updated.');
+        }}
+        onResetData={handleResetData}
+        currency={currency}
+      />
+
+      <PrintVoucherModal
+        isOpen={Boolean(printDocument)}
+        onClose={() => setPrintDocument(null)}
+        documentData={printDocument}
+        company={company}
+        currency={currency}
+        onPdfGenerated={(fileName, docTitle) => {
+          logActivity(
+            'EXPORT',
+            'Settings',
+            `Saved PDF document: ${docTitle} (${fileName})`,
+            company.name
+          );
+          showToast(`Saved ${fileName}`);
+        }}
+        onPrinted={(docTitle) => {
+          logActivity('PRINT', 'Settings', `Printed A4 document: ${docTitle}`, company.name);
+        }}
+      />
+
+      {/* 6. Subtle Footer */}
+      <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-4 px-6 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2 mt-auto">
+        <div className="flex items-center gap-2">
+          <RSSLogo size={20} className="shrink-0" />
+          <span className="font-semibold text-slate-700 dark:text-slate-300">
+            {company.name}
+          </span>
+          <span>·</span>
+          <span>Offline Accounting &amp; Day Book Suite</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            onClick={() => {
+              setBackupModalTab('backup');
+              setIsBackupUpdateOpen(true);
+            }}
+            className="hover:text-emerald-600 transition-colors flex items-center gap-1 font-medium"
+          >
+            <HardDriveDownload className="w-3.5 h-3.5" />
+            <span>Backup &amp; Restore</span>
+          </button>
+          <button
+            onClick={() => {
+              setBackupModalTab('update');
+              setIsBackupUpdateOpen(true);
+            }}
+            className="hover:text-emerald-600 transition-colors flex items-center gap-1 font-mono"
+            title="Check for seamless in-place updates"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>v{updateState.currentVersion}</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('history')}
+            className="hover:text-emerald-600 transition-colors flex items-center gap-1 font-medium"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>Activity History ({history.length})</span>
+          </button>
+          <button
+            onClick={() => setIsFormulaAuditOpen(true)}
+            className="hover:text-emerald-600 transition-colors"
+          >
+            Formula Inspection
+          </button>
+          <button
+            onClick={() => setIsExcelPreviewOpen(true)}
+            className="hover:text-emerald-600 transition-colors font-medium"
+          >
+            Preview Sheet
+          </button>
+          <button
+            onClick={handleExportExcel}
+            className="text-emerald-600 font-semibold hover:underline"
+          >
+            Export Live .xlsx
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+}

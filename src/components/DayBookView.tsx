@@ -1,0 +1,736 @@
+import React, { useState, useMemo } from 'react';
+import { CompanyProfile, DayBookEntry } from '../types';
+import { formatCurrency, formatDate } from '../utils/formatters';
+import { matchesDayBook } from '../utils/searchUtils';
+import {
+  Plus,
+  Search,
+  Filter,
+  Printer,
+  Trash2,
+  Calendar,
+  CheckCircle,
+  ArrowDownRight,
+  ArrowUpRight,
+  BookOpen,
+} from 'lucide-react';
+
+import { DayBookReportPdfPayload } from '../utils/pdfExporter';
+import { EntityType } from '../utils/entityLinkUtils';
+import { RSSLogo } from './RSSLogo';
+import {
+  GlobalDateRange,
+  isDateRangeActive,
+  matchesDayBookDate,
+  formatDateRangeLabel,
+} from '../utils/dateRangeUtils';
+
+interface DayBookViewProps {
+  company: CompanyProfile;
+  dayBook: DayBookEntry[];
+  onAddEntry: () => void;
+  onQuickAddEntry: (entry: DayBookEntry) => void;
+  onDeleteEntry: (id: string) => void;
+  onPrintVoucher: (entry: DayBookEntry) => void;
+  onPrintReport?: (report: DayBookReportPdfPayload) => void;
+  currency: string;
+  globalSearch?: string;
+  globalDateRange?: GlobalDateRange;
+  onSelectEntity?: (nameOrId: string, type?: EntityType) => void;
+}
+
+export const DayBookView: React.FC<DayBookViewProps> = ({
+  company,
+  dayBook,
+  onAddEntry,
+  onQuickAddEntry,
+  onDeleteEntry,
+  onPrintVoucher,
+  onPrintReport,
+  currency,
+  globalSearch = '',
+  globalDateRange,
+  onSelectEntity,
+}) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+  const [accountTypeFilter, setAccountTypeFilter] = useState<string>('all');
+  const [isPrintPreview, setIsPrintPreview] = useState(false);
+
+  // Inline Quick Daily Entry State (defaults to today + Cash mode)
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [qDate, setQDate] = useState(todayIso);
+  const [qVoucher, setQVoucher] = useState(`VR-${2610 + dayBook.length}`);
+  const [qParticulars, setQParticulars] = useState('');
+  const [qParty, setQParty] = useState('');
+  const [qType, setQType] = useState<DayBookEntry['accountType']>('Sales');
+  const [qCashIn, setQCashIn] = useState('');
+  const [qCashOut, setQCashOut] = useState('');
+  const [qBankIn, setQBankIn] = useState('');
+  const [qBankOut, setQBankOut] = useState('');
+  const [qRemarks, setQRemarks] = useState('');
+
+  const handleQuickSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cashIn = Number(qCashIn) || 0;
+    const cashOut = Number(qCashOut) || 0;
+    const bankIn = Number(qBankIn) || 0;
+    const bankOut = Number(qBankOut) || 0;
+    if (!qParticulars.trim() && cashIn === 0 && cashOut === 0 && bankIn === 0 && bankOut === 0) {
+      return;
+    }
+
+    onQuickAddEntry({
+      id: `db-${Date.now()}`,
+      date: qDate || todayIso,
+      voucherNo: qVoucher.trim() || `VR-${2610 + dayBook.length + 1}`,
+      particulars: qParticulars.trim() || `${qType} Entry`,
+      partyName: qParty.trim() || 'Cash Party',
+      accountType: qType,
+      cashIn,
+      cashOut,
+      bankIn,
+      bankOut,
+      remarks: qRemarks.trim() || 'Daily Day Book entry',
+    });
+
+    // Auto-increment voucher number and reset fields for rapid daily entry
+    const matchNum = qVoucher.match(/^(.*?)(\d+)$/);
+    if (matchNum) {
+      setQVoucher(`${matchNum[1]}${Number(matchNum[2]) + 1}`);
+    } else {
+      setQVoucher(`VR-${2610 + dayBook.length + 2}`);
+    }
+    setQParticulars('');
+    setQParty('');
+    setQCashIn('');
+    setQCashOut('');
+    setQBankIn('');
+    setQBankOut('');
+    setQRemarks('');
+  };
+
+  // Compute running balances chronologically
+  const enrichedEntries = useMemo(() => {
+    let runningCash = company.openingCash;
+    let runningBank = company.openingBank;
+
+    return dayBook.map((entry, index) => {
+      runningCash = runningCash + entry.cashIn - entry.cashOut;
+      runningBank = runningBank + entry.bankIn - entry.bankOut;
+
+      return {
+        ...entry,
+        rowNumber: index + 3, // row 1 title, row 2 headers, row 3 opening
+        calculatedCashBal: runningCash,
+        calculatedBankBal: runningBank,
+        cashBalFormula: index === 0 ? `=H2+F3-G3` : `=H${index + 2}+F${index + 3}-G${index + 3}`,
+        bankBalFormula: index === 0 ? `=K2+I3-J3` : `=K${index + 2}+I${index + 3}-J${index + 3}`,
+      };
+    });
+  }, [dayBook, company.openingCash, company.openingBank]);
+
+  // Filtered view (global date range + local date pill + search + account type)
+  const filteredEntries = useMemo(() => {
+    return enrichedEntries.filter((item) => {
+      const matchesGlobal = matchesDayBook(item, globalSearch);
+      const matchesGlobalDate = matchesDayBookDate(item, globalDateRange);
+      const matchesSearch = matchesDayBook(item, searchTerm);
+      const matchesType = accountTypeFilter === 'all' || item.accountType === accountTypeFilter;
+
+      let matchesDate = true;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      if (dateFilter === 'today') {
+        matchesDate = item.date === todayStr;
+      } else if (dateFilter === 'week') {
+        const itemDate = new Date(item.date).getTime();
+        const oneWeekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        matchesDate = itemDate >= oneWeekAgo;
+      } else if (dateFilter === 'month') {
+        matchesDate = item.date.startsWith(todayStr.slice(0, 7));
+      }
+
+      return matchesGlobal && matchesGlobalDate && matchesSearch && matchesType && matchesDate;
+    });
+  }, [enrichedEntries, globalSearch, globalDateRange, searchTerm, accountTypeFilter, dateFilter]);
+
+  // Aggregate totals
+  const totalCashIn = filteredEntries.reduce((acc, e) => acc + e.cashIn, 0);
+  const totalCashOut = filteredEntries.reduce((acc, e) => acc + e.cashOut, 0);
+  const totalBankIn = filteredEntries.reduce((acc, e) => acc + e.bankIn, 0);
+  const totalBankOut = filteredEntries.reduce((acc, e) => acc + e.bankOut, 0);
+
+  const hasGlobalDate = isDateRangeActive(globalDateRange);
+  const finalCashBalance =
+    hasGlobalDate
+      ? filteredEntries.length > 0
+        ? filteredEntries[filteredEntries.length - 1].calculatedCashBal
+        : company.openingCash
+      : enrichedEntries.length > 0
+      ? enrichedEntries[enrichedEntries.length - 1].calculatedCashBal
+      : company.openingCash;
+  const finalBankBalance =
+    hasGlobalDate
+      ? filteredEntries.length > 0
+        ? filteredEntries[filteredEntries.length - 1].calculatedBankBal
+        : company.openingBank
+      : enrichedEntries.length > 0
+      ? enrichedEntries[enrichedEntries.length - 1].calculatedBankBal
+      : company.openingBank;
+
+  if (isPrintPreview) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-8 space-y-6 shadow-2xl">
+        <style>{`@media print { @page { size: A4 landscape; margin: 10mm; } }`}</style>
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 no-print">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Day Book — Dedicated A4 Print Preview Mode
+            </h2>
+            <p className="text-xs text-slate-500">
+              Clean A4 printer-friendly grid representation of filtered records (sidebars and headers hidden).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print A4 / Save PDF</span>
+            </button>
+            <button
+              onClick={() => setIsPrintPreview(false)}
+              className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-lg"
+            >
+              Exit Preview
+            </button>
+          </div>
+        </div>
+
+        {/* Printable Sheet Header */}
+        <div className="text-center space-y-1 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-center gap-3">
+            <RSSLogo size={36} />
+            <h1 className="text-xl font-bold uppercase text-slate-900 dark:text-slate-100 tracking-wider">
+              {company.name}
+            </h1>
+          </div>
+          <p className="text-xs text-slate-500">{company.tagline || 'Day Book & Running Cash/Bank Ledger'}</p>
+          <div className="text-[11px] text-slate-500 font-mono mt-1">
+            Generated: {new Date().toLocaleString()} · Filter: {accountTypeFilter} · Records: {filteredEntries.length}
+          </div>
+        </div>
+
+        {/* Printable Grid Table */}
+        <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-lg">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-slate-700 font-semibold">
+                <th className="py-2.5 px-3">Date</th>
+                <th className="py-2.5 px-3">Voucher</th>
+                <th className="py-2.5 px-3">Particulars</th>
+                <th className="py-2.5 px-3">Party Name</th>
+                <th className="py-2.5 px-3">Type</th>
+                <th className="py-2.5 px-3 text-right">Cash In</th>
+                <th className="py-2.5 px-3 text-right">Cash Out</th>
+                <th className="py-2.5 px-3 text-right font-bold bg-slate-200/50">Cash Bal</th>
+                <th className="py-2.5 px-3 text-right">Bank In</th>
+                <th className="py-2.5 px-3 text-right">Bank Out</th>
+                <th className="py-2.5 px-3 text-right font-bold bg-slate-200/50">Bank Bal</th>
+                <th className="py-2.5 px-3">Remarks</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11px]">
+              <tr className="bg-slate-50/60 dark:bg-slate-800/40 font-semibold">
+                <td className="py-2 px-3">-</td>
+                <td className="py-2 px-3">OPENING</td>
+                <td className="py-2 px-3" colSpan={3}>Opening Reserves</td>
+                <td className="py-2 px-3 text-right">-</td>
+                <td className="py-2 px-3 text-right">-</td>
+                <td className="py-2 px-3 text-right font-bold">{formatCurrency(company.openingCash, currency)}</td>
+                <td className="py-2 px-3 text-right">-</td>
+                <td className="py-2 px-3 text-right">-</td>
+                <td className="py-2 px-3 text-right font-bold">{formatCurrency(company.openingBank, currency)}</td>
+                <td className="py-2 px-3 text-slate-400">System Opening</td>
+              </tr>
+              {filteredEntries.map((row) => (
+                <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                  <td className="py-2 px-3">{row.date}</td>
+                  <td className="py-2 px-3 font-semibold">{row.voucherNo}</td>
+                  <td className="py-2 px-3 font-sans">{row.particulars}</td>
+                  <td className="py-2 px-3 font-sans">{row.partyName}</td>
+                  <td className="py-2 px-3 font-sans">{row.accountType}</td>
+                  <td className="py-2 px-3 text-right text-emerald-600">{row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '-'}</td>
+                  <td className="py-2 px-3 text-right text-rose-600">{row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '-'}</td>
+                  <td className="py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedCashBal, currency)}</td>
+                  <td className="py-2 px-3 text-right text-emerald-600">{row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '-'}</td>
+                  <td className="py-2 px-3 text-right text-rose-600">{row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '-'}</td>
+                  <td className="py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedBankBal, currency)}</td>
+                  <td className="py-2 px-3 text-slate-500 font-sans">{row.remarks || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300">
+                <td colSpan={5} className="py-2.5 px-3">TOTAL / CLOSING BALANCES</td>
+                <td className="py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalCashIn, currency)}</td>
+                <td className="py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalCashOut, currency)}</td>
+                <td className="py-2.5 px-3 text-right font-bold bg-slate-200">{formatCurrency(finalCashBalance, currency)}</td>
+                <td className="py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalBankIn, currency)}</td>
+                <td className="py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalBankOut, currency)}</td>
+                <td className="py-2.5 px-3 text-right font-bold bg-slate-200" colSpan={2}>{formatCurrency(finalBankBalance, currency)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Top Controls Toolbar */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
+          {/* Search */}
+          <div className="relative min-w-[220px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search voucher, party, remarks..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-900 dark:text-slate-100 placeholder-slate-400"
+            />
+          </div>
+
+          {/* Date Filter Segmented Buttons */}
+          <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md text-xs">
+            {(['all', 'today', 'week', 'month'] as const).map((period) => (
+              <button
+                key={period}
+                onClick={() => setDateFilter(period)}
+                className={`px-2.5 py-1 rounded capitalize font-medium transition-colors ${
+                  dateFilter === period
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                }`}
+              >
+                {period === 'all' ? 'All Dates' : period === 'week' ? 'Past 7 Days' : period === 'month' ? 'This Month' : 'Today'}
+              </button>
+            ))}
+          </div>
+
+          {/* Account Type Filter */}
+          <select
+            value={accountTypeFilter}
+            onChange={(e) => setAccountTypeFilter(e.target.value)}
+            className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-700 dark:text-slate-300 focus:outline-none"
+          >
+            <option value="all">All Account Types</option>
+            <option value="Sales">Sales</option>
+            <option value="Purchase">Purchase</option>
+            <option value="Customer Receipt">Customer Receipt</option>
+            <option value="Vendor Payment">Vendor Payment</option>
+            <option value="Expense">Daily Expense</option>
+            <option value="Salary">Staff Salary</option>
+            <option value="Loan">Loan EMI</option>
+            <option value="Contra (Cash/Bank)">Contra (Cash / Bank)</option>
+          </select>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2 shrink-0">
+          {onPrintReport && (
+            <button
+              type="button"
+              onClick={() => {
+                const dateLabel =
+                  dateFilter === 'all'
+                    ? 'All Dates'
+                    : dateFilter === 'today'
+                    ? 'Today'
+                    : dateFilter === 'week'
+                    ? 'Past 7 Days'
+                    : 'This Month';
+                const typeLabel =
+                  accountTypeFilter === 'all' ? 'All Types' : accountTypeFilter;
+                const rangePrefix = hasGlobalDate
+                  ? `${formatDateRangeLabel(globalDateRange)} · `
+                  : '';
+                onPrintReport({
+                  filterSummary: `${rangePrefix}${dateLabel} · ${typeLabel}`,
+                  openingCash: company.openingCash,
+                  openingBank: company.openingBank,
+                  closingCash: finalCashBalance,
+                  closingBank: finalBankBalance,
+                  totalCashIn,
+                  totalCashOut,
+                  totalBankIn,
+                  totalBankOut,
+                  rows: filteredEntries,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
+              title="Preview, Print, or Save Day Book Statement as PDF"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <span>Print / PDF</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsPrintPreview(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shadow-xs"
+            title="Open dedicated print preview mode"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print Preview</span>
+          </button>
+          <button
+            onClick={onAddEntry}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors shadow-2xs whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Day Book Entry</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Opening & Closing Balance Quick Bar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-xs">
+        <div>
+          <span className="text-slate-400 block text-[11px]">Opening Cash in Hand</span>
+          <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
+            {formatCurrency(company.openingCash, currency)}
+          </span>
+        </div>
+        <div>
+          <span className="text-slate-400 block text-[11px]">Opening Bank Balance</span>
+          <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
+            {formatCurrency(company.openingBank, currency)}
+          </span>
+        </div>
+        <div>
+          <span className="text-slate-400 block text-[11px]">Current Closing Cash</span>
+          <span className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
+            {formatCurrency(finalCashBalance, currency)}
+          </span>
+        </div>
+        <div>
+          <span className="text-slate-400 block text-[11px]">Current Closing Bank</span>
+          <span className="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">
+            {formatCurrency(finalBankBalance, currency)}
+          </span>
+        </div>
+      </div>
+
+      {/* Inline Quick Daily Day Book Entry Form */}
+      <form
+        onSubmit={handleQuickSubmit}
+        className="no-print bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/60 rounded-lg p-3.5 space-y-2.5"
+      >
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-slate-900 dark:text-slate-100">
+              Quick Daily Day Book Entry
+            </span>
+            <span className="text-slate-400">·</span>
+            <span className="text-slate-500 dark:text-slate-400">
+              Type your daily Cash/Bank entry and press Enter to add directly to the ledger
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-10 gap-2 text-xs">
+          <input
+            type="date"
+            value={qDate}
+            onChange={(e) => setQDate(e.target.value)}
+            aria-label="Entry Date"
+            className="px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+            required
+          />
+          <input
+            type="text"
+            value={qVoucher}
+            onChange={(e) => setQVoucher(e.target.value)}
+            placeholder="Voucher #"
+            aria-label="Voucher Number"
+            className="px-2 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+          />
+          <input
+            type="text"
+            value={qParticulars}
+            onChange={(e) => setQParticulars(e.target.value)}
+            placeholder="Particulars / Description *"
+            aria-label="Particulars"
+            className="sm:col-span-2 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
+            required
+          />
+          <input
+            type="text"
+            value={qParty}
+            onChange={(e) => setQParty(e.target.value)}
+            placeholder="Party / Customer"
+            aria-label="Party Name"
+            className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
+          />
+          <select
+            value={qType}
+            onChange={(e) => setQType(e.target.value as DayBookEntry['accountType'])}
+            aria-label="Account Type"
+            className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200"
+          >
+            <option value="Sales">Sales</option>
+            <option value="Customer Receipt">Customer Receipt</option>
+            <option value="Purchase">Purchase</option>
+            <option value="Vendor Payment">Vendor Payment</option>
+            <option value="Expense">Expense</option>
+            <option value="Salary">Salary</option>
+            <option value="Loan">Loan</option>
+            <option value="Contra (Cash/Bank)">Contra</option>
+            <option value="Capital/Misc">Capital/Misc</option>
+          </select>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={qCashIn}
+            onChange={(e) => setQCashIn(e.target.value)}
+            placeholder={`Cash In (${currency})`}
+            aria-label="Cash In"
+            className="px-2 py-1.5 font-mono tabular-nums text-right bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-md text-slate-900 dark:text-slate-100 placeholder-emerald-700/60 dark:placeholder-emerald-400/60"
+          />
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={qCashOut}
+            onChange={(e) => setQCashOut(e.target.value)}
+            placeholder={`Cash Out (${currency})`}
+            aria-label="Cash Out"
+            className="px-2 py-1.5 font-mono tabular-nums text-right bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-md text-slate-900 dark:text-slate-100 placeholder-rose-700/60 dark:placeholder-rose-400/60"
+          />
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={qBankIn}
+            onChange={(e) => setQBankIn(e.target.value)}
+            placeholder={`Bank In (${currency})`}
+            aria-label="Bank In"
+            className="px-2 py-1.5 font-mono tabular-nums text-right bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
+          />
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={qBankOut}
+              onChange={(e) => setQBankOut(e.target.value)}
+              placeholder={`Bank Out`}
+              aria-label="Bank Out"
+              className="w-full min-w-0 px-2 py-1.5 font-mono tabular-nums text-right bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              Add
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Spreadsheet Grid Container */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            {/* Excel Column Labels: A, B, C... */}
+            <thead>
+              <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
+                <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Date</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Voucher #</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">C: Particulars</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">D: Party</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">E: Type</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">F: Cash In</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">G: Cash Out</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">H: Cash Balance</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">I: Bank In</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">J: Bank Out</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">K: Bank Balance</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">L: Remarks</th>
+                <th className="py-1 px-2 text-center no-print">Actions</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {/* Row 2: Opening Balance Row */}
+              <tr className="bg-slate-50/60 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 italic">
+                <td className="py-2 text-center font-mono text-[11px] text-slate-400 bg-slate-100/60 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700">
+                  2
+                </td>
+                <td className="py-2 px-3 font-mono">-</td>
+                <td className="py-2 px-3 font-mono font-medium text-slate-800 dark:text-slate-200">OPENING</td>
+                <td className="py-2 px-4 font-semibold text-slate-800 dark:text-slate-200">
+                  Opening Cash & Bank Reserves
+                </td>
+                <td className="py-2 px-3">{company.name}</td>
+                <td className="py-2 px-3">Capital</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
+                  {formatCurrency(company.openingCash, currency)}
+                </td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
+                  {formatCurrency(company.openingBank, currency)}
+                </td>
+                <td className="py-2 px-3 text-slate-500">Initial Setup</td>
+                <td className="py-2 px-2 text-center text-slate-400 no-print">-</td>
+              </tr>
+
+              {/* Data Rows */}
+              {filteredEntries.map((row) => (
+                <tr
+                  key={row.id}
+                  className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                >
+                  <td className="py-2 text-center font-mono text-[11px] text-slate-400 bg-slate-50/50 dark:bg-slate-800/30 border-r border-slate-200 dark:border-slate-700">
+                    {row.rowNumber}
+                  </td>
+                  <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                    {formatDate(row.date)}
+                  </td>
+                  <td className="py-2 px-3 font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                    {row.voucherNo}
+                  </td>
+                  <td className="py-2 px-4 text-slate-900 dark:text-slate-100 max-w-xs truncate" title={row.particulars}>
+                    {row.particulars}
+                  </td>
+                  <td className="py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                    {onSelectEntity && row.partyName ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectEntity(row.partyName)}
+                        className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline text-left"
+                        title="Open full auto-linked profile"
+                      >
+                        {row.partyName}
+                      </button>
+                    ) : (
+                      row.partyName
+                    )}
+                  </td>
+                  <td className="py-2 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                    {row.accountType}
+                  </td>
+                  {/* Cash In */}
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                    {row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '-'}
+                  </td>
+                  {/* Cash Out */}
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">
+                    {row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '-'}
+                  </td>
+                  {/* Running Cash Balance */}
+                  <td
+                    className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 whitespace-nowrap"
+                    title={`Excel formula: ${row.cashBalFormula}`}
+                  >
+                    {formatCurrency(row.calculatedCashBal, currency)}
+                  </td>
+                  {/* Bank In */}
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                    {row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '-'}
+                  </td>
+                  {/* Bank Out */}
+                  <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">
+                    {row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '-'}
+                  </td>
+                  {/* Running Bank Balance */}
+                  <td
+                    className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 whitespace-nowrap"
+                    title={`Excel formula: ${row.bankBalFormula}`}
+                  >
+                    {formatCurrency(row.calculatedBankBal, currency)}
+                  </td>
+                  {/* Remarks */}
+                  <td className="py-2 px-3 text-slate-500 max-w-xs truncate" title={row.remarks}>
+                    {row.remarks || '-'}
+                  </td>
+                  {/* Actions */}
+                  <td className="py-2 px-2 text-center whitespace-nowrap no-print">
+                    <div className="flex items-center justify-center gap-1">
+                      <button
+                        onClick={() => onPrintVoucher(row)}
+                        className="p-1 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded transition-colors"
+                        title="Print / Save Voucher as PDF"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => onDeleteEntry(row.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
+                        title="Delete entry"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+
+              {filteredEntries.length === 0 && (
+                <tr>
+                  <td colSpan={14} className="py-8 text-center text-slate-400">
+                    No transactions match your search/filter criteria.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+
+            {/* Total Summary Row with Real Excel Formula References */}
+            <tfoot>
+              <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
+                <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
+                <td colSpan={4} className="py-2.5 px-3">
+                  TOTAL INFLOWS, OUTFLOWS & BALANCES
+                </td>
+                <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px]">
+                  =SUM(...)
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
+                  {formatCurrency(totalCashIn, currency)}
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600">
+                  {formatCurrency(totalCashOut, currency)}
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 bg-slate-200/60 dark:bg-slate-700/60">
+                  {formatCurrency(finalCashBalance, currency)}
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
+                  {formatCurrency(totalBankIn, currency)}
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600">
+                  {formatCurrency(totalBankOut, currency)}
+                </td>
+                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-blue-700 dark:text-blue-400 bg-slate-200/60 dark:bg-slate-700/60">
+                  {formatCurrency(finalBankBalance, currency)}
+                </td>
+                <td colSpan={2} className="py-2.5 px-3 text-slate-400 font-normal italic">
+                  Formula Verified
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
