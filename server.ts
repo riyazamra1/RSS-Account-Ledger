@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { buildFormattedExcelBuffer } from './src/utils/excelExporter.ts';
 import type { ExcelWorkbookData } from './src/utils/excelExporter.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const currentFile =
+  typeof __filename !== 'undefined' ? __filename : fileURLToPath(import.meta.url);
+const currentDir =
+  typeof __dirname !== 'undefined' ? __dirname : path.dirname(currentFile);
+const APP_ROOT = process.env.RSS_APP_ROOT || currentDir;
 
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -31,7 +34,7 @@ const backupCache = new Map<string, CachedWorkbook>();
 
 function readPackageVersion(): string {
   try {
-    const pkgPath = path.resolve(__dirname, 'package.json');
+    const pkgPath = path.resolve(APP_ROOT, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: string };
     return typeof pkg.version === 'string' && pkg.version ? pkg.version : '2.0.0';
   } catch {
@@ -387,8 +390,8 @@ async function startServer() {
     res: express.Response
   ) => {
     const candidates = [
-      path.resolve(__dirname, 'public', DEFAULT_FILE_NAME),
-      path.resolve(__dirname, 'dist', DEFAULT_FILE_NAME),
+      path.resolve(APP_ROOT, 'public', DEFAULT_FILE_NAME),
+      path.resolve(APP_ROOT, 'dist', DEFAULT_FILE_NAME),
     ];
     for (const filePath of candidates) {
       if (fs.existsSync(filePath)) {
@@ -411,7 +414,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(APP_ROOT, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

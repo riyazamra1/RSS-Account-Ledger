@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { spawn } = require('child_process');
 const http = require('http');
 
@@ -128,12 +129,21 @@ function checkServerReady(callback) {
 }
 
 function startServer() {
+  const bundledServer = path.join(__dirname, 'dist-electron', 'server.cjs');
+  if (fs.existsSync(bundledServer)) {
+    process.env.PORT = process.env.PORT || '3000';
+    process.env.NODE_ENV = 'production';
+    process.env.RSS_APP_ROOT = __dirname;
+    require(bundledServer);
+    return;
+  }
+
   const serverScript = path.join(__dirname, 'server.ts');
   const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   serverProcess = spawn(npxCmd, ['tsx', serverScript], {
     cwd: __dirname,
     stdio: 'inherit',
-    env: { ...process.env, PORT: '3000', NODE_ENV: 'production' },
+    env: { ...process.env, PORT: '3000', NODE_ENV: 'production', RSS_APP_ROOT: __dirname },
   });
 }
 

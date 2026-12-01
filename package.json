@@ -8,11 +8,12 @@
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
+    "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist-electron/server.cjs --external:vite --external:express --external:exceljs",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit",
     "desktop": "electron .",
-    "desktop:build": "vite build && electron-builder --windows --x64"
+    "desktop:build": "npm run build && npm run build:server && electron-builder --windows --x64"
   },
   "build": {
     "appId": "com.rssaccountledger.desktop",
@@ -22,12 +23,11 @@
     },
     "files": [
       "dist/**/*",
-      "server.ts",
-      "src/**/*",
+      "dist-electron/**/*",
+      "public/**/*",
       "electron.cjs",
       "preload.cjs",
-      "package.json",
-      "node_modules/**/*"
+      "package.json"
     ],
     "nsis": {
       "oneClick": false,
