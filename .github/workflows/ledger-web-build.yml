@@ -35,6 +35,12 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: /accounts/ledger/
+      - name: Remove private source files from the public web deployment
+        run: |
+          rm -f dist/I_and_J_Distributors_Accounts.xlsx
+          rm -f dist/assets/aistudio/Screenshot__7__c698cad8.png
+          test ! -e dist/I_and_J_Distributors_Accounts.xlsx
+          test ! -e dist/assets/aistudio/Screenshot__7__c698cad8.png
       - name: Verify subpath asset references
         run: |
           test -s dist/index.html
