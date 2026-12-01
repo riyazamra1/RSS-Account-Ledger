@@ -1,4 +1,5 @@
 name: Ledger Web Build
+# Re-run after dependency alignment for Vite 8
 
 on:
   push:
