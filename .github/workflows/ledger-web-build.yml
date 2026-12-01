@@ -1,0 +1,47 @@
+name: Ledger Web Build
+
+on:
+  push:
+    branches: [deploy/cloudflare-ledger-subpath, main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "worker.js"
+      - "wrangler.jsonc"
+      - ".github/workflows/ledger-web-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: Build Ledger for its isolated URL path
+        run: npm run build
+        env:
+          VITE_BASE_PATH: /accounts/ledger/
+      - name: Verify subpath asset references
+        run: |
+          test -s dist/index.html
+          grep -q '/accounts/ledger/assets/' dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RSS-Account-Ledger-web-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
