@@ -113,7 +113,7 @@ export async function checkForAppUpdate(
 
   // 2. Web / Local Server seamless in-place update check
   try {
-    const res = await fetch(`/api/version?t=${Date.now()}`, {
+    const res = await fetch(`${import.meta.env.BASE_URL}api/version?t=${Date.now()}`, {
       cache: 'no-store',
     });
     if (!res.ok) {
