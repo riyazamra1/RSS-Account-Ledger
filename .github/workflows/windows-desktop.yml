@@ -1,3 +1,4 @@
+# Windows x64 build; repository name normalized for Windows checkout.
 name: Windows Desktop Build
 
 on:
