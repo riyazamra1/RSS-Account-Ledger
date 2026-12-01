@@ -28,20 +28,24 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          path: ledger-source
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install dependencies
+        working-directory: ledger-source
         run: npm install --no-audit --no-fund
 
       - name: TypeScript check
+        working-directory: ledger-source
         run: npm run lint
 
       - name: Build Windows installer and portable executable
+        working-directory: ledger-source
         run: npm run desktop:build
 
       - name: Upload Windows executables
@@ -49,7 +53,7 @@ jobs:
         with:
           name: RSS-Account-Ledger-Windows-x64
           path: |
-            release/*.exe
-            release/*.blockmap
+            ledger-source/release/*.exe
+            ledger-source/release/*.blockmap
           if-no-files-found: error
           retention-days: 30
