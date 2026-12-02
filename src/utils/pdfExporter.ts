@@ -340,23 +340,39 @@ function drawCompanyLetterhead(
   pdf.setFillColor(...RGB.emerald600);
   pdf.rect(0, 5, pageW, 1.2, 'F');
 
-  // Vector RSS Account Ledger Emblem on Top Left
+  // Company Profile Logo Image (or Vector RSS Account Ledger Emblem) on Top Left
   const logoSize = 13.5;
   const logoX = margin;
   const logoY = 9.5;
-  pdf.setFillColor(6, 78, 59); // #064E3B
-  pdf.setDrawColor(...RGB.emerald600);
-  pdf.setLineWidth(0.35);
-  pdf.roundedRect(logoX, logoY, logoSize, logoSize, 2.6, 2.6, 'FD');
-  pdf.setDrawColor(52, 211, 153);
-  pdf.setLineWidth(0.45);
-  pdf.line(logoX + 2.5, logoY + 3.1, logoX + logoSize - 2.5, logoY + 3.1);
-  pdf.line(logoX + 2.5, logoY + 10.2, logoX + logoSize - 2.5, logoY + 10.2);
-  pdf.line(logoX + 4, logoY + 11.4, logoX + logoSize - 4, logoY + 11.4);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7.4);
-  pdf.setTextColor(...RGB.white);
-  pdf.text('RSS', logoX + logoSize / 2, logoY + 8.1, { align: 'center' });
+  let drewCustomLogo = false;
+  if (company.logoDataUrl && company.logoDataUrl.startsWith('data:image/')) {
+    try {
+      const format = company.logoDataUrl.includes('image/jpeg') || company.logoDataUrl.includes('image/jpg')
+        ? 'JPEG'
+        : company.logoDataUrl.includes('image/webp')
+        ? 'WEBP'
+        : 'PNG';
+      pdf.addImage(company.logoDataUrl, format, logoX, logoY, logoSize, logoSize, undefined, 'FAST');
+      drewCustomLogo = true;
+    } catch {
+      drewCustomLogo = false;
+    }
+  }
+  if (!drewCustomLogo) {
+    pdf.setFillColor(6, 78, 59); // #064E3B
+    pdf.setDrawColor(...RGB.emerald600);
+    pdf.setLineWidth(0.35);
+    pdf.roundedRect(logoX, logoY, logoSize, logoSize, 2.6, 2.6, 'FD');
+    pdf.setDrawColor(52, 211, 153);
+    pdf.setLineWidth(0.45);
+    pdf.line(logoX + 2.5, logoY + 3.1, logoX + logoSize - 2.5, logoY + 3.1);
+    pdf.line(logoX + 2.5, logoY + 10.2, logoX + logoSize - 2.5, logoY + 10.2);
+    pdf.line(logoX + 4, logoY + 11.4, logoX + logoSize - 4, logoY + 11.4);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.4);
+    pdf.setTextColor(...RGB.white);
+    pdf.text('RSS', logoX + logoSize / 2, logoY + 8.1, { align: 'center' });
+  }
 
   // Left: Company details (shifted beside RSS emblem)
   const textX = margin + logoSize + 4;

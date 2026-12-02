@@ -144,12 +144,49 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
       aria-modal="true"
       aria-label={`Print and Save as PDF: ${meta.title}`}
     >
-      <style>{`@media print { @page { size: ${
-        paperSize === 'a4' ? 'A4' : 'letter'
-      } ${orientation}; margin: 10mm; } }`}</style>
+      <style>{`
+        @media print {
+          @page {
+            size: ${paperSize === 'a4' ? 'A4' : 'letter'} ${orientation};
+            margin: 10mm;
+          }
+          body {
+            visibility: hidden;
+            background: white !important;
+          }
+          .print-modal-root, .print-modal-root * {
+            visibility: visible;
+          }
+          .print-modal-root {
+            position: fixed !important;
+            inset: 0 !important;
+            background: white !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            z-index: 99999 !important;
+            display: block !important;
+          }
+          .no-print {
+            display: none !important;
+          }
+          .print-modal-shell {
+            max-width: none !important;
+            max-height: none !important;
+            border: none !important;
+            box-shadow: none !important;
+            width: 100% !important;
+            height: 100% !important;
+            overflow: visible !important;
+          }
+          #printable-document-canvas {
+            overflow: visible !important;
+            padding: 0 !important;
+          }
+        }
+      `}</style>
       <div
-        className={`print-modal-shell bg-white text-slate-900 border border-slate-200 rounded-xl w-full shadow-2xl relative max-h-[94vh] flex flex-col overflow-hidden ${
-          isWideReport ? 'max-w-5xl' : 'max-w-2xl'
+        className={`print-modal-shell bg-white text-slate-900 border border-slate-200 rounded-xl w-full shadow-2xl relative max-h-[94vh] flex flex-col overflow-hidden transition-all duration-200 ${
+          orientation === 'landscape' ? 'max-w-6xl' : isWideReport ? 'max-w-5xl' : 'max-w-2xl'
         }`}
       >
         {/* Top Print & PDF Action Bar (Hidden when printing) */}
@@ -298,7 +335,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
           {/* Official Company Letterhead */}
           <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row justify-between items-start gap-4">
             <div className="flex items-start gap-3">
-              <RSSLogo size={42} className="shrink-0 mt-0.5" />
+              <RSSLogo size={42} className="shrink-0 mt-0.5" customLogoUrl={company.logoDataUrl} />
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
                   {company.name}

@@ -15,6 +15,7 @@ import {
   History,
   Calculator,
   Contact,
+  Truck,
   ChevronUp,
   ChevronDown,
   GripVertical,
@@ -24,6 +25,9 @@ interface TabCounts {
   dayBook: number;
   sales: number;
   purchases: number;
+  customers?: number;
+  suppliers?: number;
+  staff?: number;
   salary: number;
   staff_loans: number;
   loans: number;
@@ -50,6 +54,9 @@ const ALL_TABS_META: Record<SheetTab, { label: string; icon: React.ReactNode }> 
   daybook: { label: 'Day Book (Cash/Bank)', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
   sales: { label: 'Sales Register', icon: <ShoppingCart className="w-4 h-4 shrink-0" /> },
   purchases: { label: 'Purchases', icon: <Package className="w-4 h-4 shrink-0" /> },
+  customers: { label: 'Customers Master', icon: <Users className="w-4 h-4 shrink-0" /> },
+  suppliers: { label: 'Suppliers Master', icon: <Truck className="w-4 h-4 shrink-0" /> },
+  staff: { label: 'Staff Directory', icon: <Contact className="w-4 h-4 shrink-0" /> },
   salary: { label: 'Staff Salary', icon: <Users className="w-4 h-4 shrink-0" /> },
   staff_loans: { label: 'Staff Loans', icon: <Wallet className="w-4 h-4 shrink-0" /> },
   loans: { label: 'Loans & EMI', icon: <Landmark className="w-4 h-4 shrink-0" /> },

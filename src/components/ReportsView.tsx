@@ -65,6 +65,7 @@ interface ReportsViewProps {
   currency: string;
   globalSearch?: string;
   globalDateRange?: GlobalDateRange;
+  onSetDateRange?: (range: GlobalDateRange) => void;
   onNavigateTab: (tab: SheetTab) => void;
   onExportExcel: () => void;
   onPrintReport?: (report: MonthlyReportPdfPayload) => void;
@@ -234,6 +235,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   currency,
   globalSearch = '',
   globalDateRange,
+  onSetDateRange,
   onNavigateTab,
   onExportExcel,
   onPrintReport,
@@ -242,6 +244,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [range, setRange] = useState<RangeFilter>('all');
   const [chartMode, setChartMode] = useState<ChartViewMode>('combined');
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
+
+  const [localFrom, setLocalFrom] = useState(globalDateRange?.from || '');
+  const [localTo, setLocalTo] = useState(globalDateRange?.to || '');
+
+  React.useEffect(() => {
+    setLocalFrom(globalDateRange?.from || '');
+    setLocalTo(globalDateRange?.to || '');
+  }, [globalDateRange]);
+
+  const handleApplyCustomDates = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSetDateRange?.({ from: localFrom, to: localTo });
+  };
 
   const hasGlobalDate = isDateRangeActive(globalDateRange);
 
@@ -487,6 +502,58 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Custom Date Range Filter Panel */}
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-lg">
+            <Calendar className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Custom Date Range Report</h3>
+            <p className="text-[11px] text-slate-500">Select From Date and To Date to generate custom period reports.</p>
+          </div>
+        </div>
+        <form onSubmit={handleApplyCustomDates} className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">From:</label>
+            <input
+              type="date"
+              value={localFrom}
+              onChange={(e) => setLocalFrom(e.target.value)}
+              className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">To:</label>
+            <input
+              type="date"
+              value={localTo}
+              onChange={(e) => setLocalTo(e.target.value)}
+              className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-3.5 py-1 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded shadow-2xs transition"
+          >
+            Show Report
+          </button>
+          {hasGlobalDate && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalFrom('');
+                setLocalTo('');
+                onSetDateRange?.({ from: '', to: '' });
+              }}
+              className="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded transition"
+            >
+              Clear
+            </button>
+          )}
+        </form>
+      </div>
+
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">

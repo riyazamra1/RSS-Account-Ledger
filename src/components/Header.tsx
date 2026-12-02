@@ -139,7 +139,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
             title="Click to edit company details & opening balances"
           >
-            <RSSLogo size={36} />
+            <RSSLogo size={36} customLogoUrl={company.logoDataUrl} />
             <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap block group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
               {company.name}
             </span>

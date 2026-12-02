@@ -5,6 +5,9 @@ export type SheetTab =
   | 'daybook'
   | 'sales'
   | 'purchases'
+  | 'customers'
+  | 'suppliers'
+  | 'staff'
   | 'salary'
   | 'staff_loans'
   | 'loans'
@@ -32,6 +35,9 @@ export interface HistoryLogEntry {
     | 'Day Book'
     | 'Sales'
     | 'Purchases'
+    | 'Customers'
+    | 'Suppliers'
+    | 'Staff'
     | 'Staff Salary'
     | 'Staff Loans'
     | 'Loans'
@@ -48,6 +54,58 @@ export interface HistoryLogEntry {
 }
 
 export type PaymentMode = 'Cash' | 'Bank Transfer' | 'Cheque' | 'UPI / Online';
+
+export const SRI_LANKA_BANKS = [
+  'Bank of Ceylon (BOC)',
+  "People's Bank",
+  'Commercial Bank of Ceylon',
+  'Hatton National Bank (HNB)',
+  'Sampath Bank',
+  'Seylan Bank',
+  'National Development Bank (NDB)',
+  'Nations Trust Bank (NTB)',
+  'DFCC Bank',
+  'Pan Asia Banking Corporation (PABC)',
+  'Union Bank of Colombo',
+  'Cargills Bank',
+  'Amana Bank',
+  'National Savings Bank (NSB)',
+  'Regional Development Bank (RDB)',
+  'Sanasa Development Bank (SDB)',
+  'HDFC Bank of Sri Lanka',
+  'State Mortgage & Investment Bank (SMIB)',
+  'Standard Chartered Bank Sri Lanka',
+  'HSBC Sri Lanka',
+  'Citibank Sri Lanka',
+  'Public Bank Berhad',
+  'MCB Bank Sri Lanka',
+  'Habib Bank Sri Lanka',
+  'Indian Bank',
+  'Indian Overseas Bank',
+  'State Bank of India (SBI)',
+  'Bank of China (Colombo)',
+] as const;
+
+export interface CustomerMaster {
+  id: string;
+  customerId: string;
+  name: string;
+  mobileNumber: string;
+  address?: string;
+  email?: string;
+  notes?: string;
+}
+
+export interface SupplierMaster {
+  id: string;
+  supplierId: string;
+  name: string;
+  mobileNumber: string;
+  category?: string;
+  address?: string;
+  defaultPaymentMode?: PaymentMode;
+  notes?: string;
+}
 
 export interface DayBookEntry {
   id: string;
@@ -110,6 +168,7 @@ export interface StaffMember {
   id: string;
   employeeId: string;
   employeeName: string;
+  mobileNumber?: string;
   designation: string;
   dailyRate: number;
   defaultPaymentMode: PaymentMode;
@@ -217,4 +276,5 @@ export interface CompanyProfile {
   openingCash: number;
   openingBank: number;
   currencySymbol: string;
+  logoDataUrl?: string;
 }
