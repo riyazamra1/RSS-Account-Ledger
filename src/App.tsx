@@ -1491,31 +1491,33 @@ export default function App() {
           </div>
         )}
 
-      {/* 2. Workbook Tab Switcher Bar */}
-      <WorkbookTabs
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        counts={{
-          dayBook: dayBook.length,
-          sales: sales.length,
-          purchases: purchases.length,
-          salary: salary.length,
-          staff_loans: staffLoans.length,
-          loans: loans.length,
-          cheques: cheques.length,
-          expenses: expenses.length,
-          history: history.length,
-          profiles: linkedProfiles.length,
-        }}
-        matchedCounts={matchedCounts}
-        hasGlobalSearch={hasGlobalSearch}
-      />
+      {/* 2. Workbook Sidebar & Main Viewport Layout */}
+      <div className="flex flex-col lg:flex-row flex-1 w-full">
+        <WorkbookTabs
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          counts={{
+            dayBook: dayBook.length,
+            sales: sales.length,
+            purchases: purchases.length,
+            salary: salary.length,
+            staff_loans: staffLoans.length,
+            loans: loans.length,
+            cheques: cheques.length,
+            expenses: expenses.length,
+            history: history.length,
+            profiles: linkedProfiles.length,
+          }}
+          matchedCounts={matchedCounts}
+          hasGlobalSearch={hasGlobalSearch}
+        />
 
-      {/* 3. Excel Formula Bar (Interactive fx inspection) */}
-      <FormulaBar
-        activeTab={activeTab}
-        onOpenAudit={() => setIsFormulaAuditOpen(true)}
-      />
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* 3. Excel Formula Bar (Interactive fx inspection) */}
+          <FormulaBar
+            activeTab={activeTab}
+            onOpenAudit={() => setIsFormulaAuditOpen(true)}
+          />
 
       {/* Direct Clickable Excel Download Banner */}
       {exportDownloadLink && (
@@ -2018,6 +2020,9 @@ export default function App() {
           logActivity('PRINT', 'Settings', `Printed A4 document: ${docTitle}`, company.name);
         }}
       />
+
+        </div>
+      </div>
 
       {/* 6. Subtle Footer */}
       <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-4 px-6 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2 mt-auto">
