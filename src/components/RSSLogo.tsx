@@ -6,13 +6,13 @@ interface RSSLogoProps {
   showWordmark?: boolean;
   subtitle?: string;
   variant?: 'default' | 'monochrome' | 'light';
+  customLogoUrl?: string;
 }
 
 /**
  * Bespoke geometric SVG emblem for RSS Account Ledger.
- * Features a precision double-entry ledger book frame with balanced
- * debit/credit columns and an integrated geometric "RSS" architectural mark.
- * Renders crisply at any DPI, completely offline, including A4 print output.
+ * Renders a custom company logo image if provided, otherwise displays
+ * the precision double-entry ledger emblem crisply offline & in A4 print.
  */
 export const RSSLogo: React.FC<RSSLogoProps> = ({
   size = 38,
@@ -20,7 +20,14 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
   showWordmark = false,
   subtitle,
   variant = 'default',
+  customLogoUrl,
 }) => {
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [customLogoUrl]);
+
   const isMono = variant === 'monochrome';
   const isLight = variant === 'light';
 
@@ -33,16 +40,29 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
 
   const uid = React.useId().replace(/:/g, '');
 
-  const iconSvg = (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={`shrink-0 ${showWordmark ? '' : className}`}
-      aria-label="RSS Account Ledger Logo"
-    >
+  const iconSvg =
+    customLogoUrl && !imgError ? (
+      <img
+        src={customLogoUrl}
+        alt="Company Logo"
+        width={size}
+        height={size}
+        onError={() => setImgError(true)}
+        style={{ width: size, height: size }}
+        className={`shrink-0 rounded-lg object-cover border border-slate-200 dark:border-slate-700 bg-white ${
+          showWordmark ? '' : className
+        }`}
+      />
+    ) : (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`shrink-0 ${showWordmark ? '' : className}`}
+        aria-label="RSS Account Ledger Logo"
+      >
       <defs>
         <linearGradient id={`rss-bg-${uid}`} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor={bgPrimary} />

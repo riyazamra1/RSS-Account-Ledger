@@ -19,6 +19,8 @@ import {
   ExpenseCategory,
   ExpenseBudgets,
   HistoryLogEntry,
+  CustomerMaster,
+  SupplierMaster,
 } from './types';
 import {
   initialCompanyProfile,
@@ -42,6 +44,9 @@ import { ReportsView } from './components/ReportsView';
 import { DayBookView } from './components/DayBookView';
 import { SalesView } from './components/SalesView';
 import { PurchaseView } from './components/PurchaseView';
+import { CustomersView } from './components/CustomersView';
+import { SuppliersView } from './components/SuppliersView';
+import { StaffView } from './components/StaffView';
 import { SalaryView } from './components/SalaryView';
 import { StaffLoansView } from './components/StaffLoansView';
 import { LoanView } from './components/LoanView';
@@ -57,6 +62,7 @@ import { CompanySettingsModal } from './components/CompanySettingsModal';
 import { PrintVoucherModal } from './components/PrintVoucherModal';
 import { ExcelPreviewModal } from './components/ExcelPreviewModal';
 import { LoginModal } from './components/LoginModal';
+import { LoginPage } from './components/LoginPage';
 import { BackupUpdateModal } from './components/BackupUpdateModal';
 import { exportCompleteExcelWorkbook } from './utils/excelExporter';
 import { PrintableDocument } from './utils/pdfExporter';
@@ -105,130 +111,85 @@ import { History, CheckCircle, Download, X, Copy, Check, RefreshCw, HardDriveDow
 const STORAGE_KEY = 'rss_account_ledger_v2';
 
 export default function App() {
-  // Load state from localStorage or use initial demo data
-  const [company, setCompany] = useState<CompanyProfile>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_company`);
-      return saved ? JSON.parse(saved) : initialCompanyProfile;
-    } catch {
-      return initialCompanyProfile;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getCurrentUser());
+  const currentUserRef = useRef<UserAccount | null>(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
-  const [dayBook, setDayBook] = useState<DayBookEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_daybook`);
-      return saved ? JSON.parse(saved) : initialDayBookEntries;
-    } catch {
-      return initialDayBookEntries;
-    }
-  });
+  const getUserId = () => currentUser?.id || 'admin_default';
+  const getUserStorageKey = (key: string) => `rss_ecosystem_user_${getUserId()}_${key}`;
 
-  const [sales, setSales] = useState<SalesEntry[]>(() => {
+  const loadUserStorage = <T,>(key: string, fallback: T): T => {
     try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_sales`);
-      return saved ? JSON.parse(saved) : initialSalesEntries;
+      const saved = localStorage.getItem(getUserStorageKey(key));
+      return saved ? JSON.parse(saved) : fallback;
     } catch {
-      return initialSalesEntries;
+      return fallback;
     }
-  });
+  };
 
-  const [purchases, setPurchases] = useState<PurchaseEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_purchases`);
-      return saved ? JSON.parse(saved) : initialPurchaseEntries;
-    } catch {
-      return initialPurchaseEntries;
-    }
-  });
-
-  const [salary, setSalary] = useState<StaffSalaryEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_salary`);
-      return saved ? JSON.parse(saved) : initialStaffSalaryEntries;
-    } catch {
-      return initialStaffSalaryEntries;
-    }
-  });
-
-  const [loans, setLoans] = useState<LoanEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_loans`);
-      return saved ? JSON.parse(saved) : initialLoanEntries;
-    } catch {
-      return initialLoanEntries;
-    }
-  });
-
-  const [cheques, setCheques] = useState<ChequeEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_cheques`);
-      return saved ? JSON.parse(saved) : initialChequeEntries;
-    } catch {
-      return initialChequeEntries;
-    }
-  });
-
-  const [expenses, setExpenses] = useState<DailyExpenseEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_expenses`);
-      return saved ? JSON.parse(saved) : initialDailyExpenses;
-    } catch {
-      return initialDailyExpenses;
-    }
-  });
-
-  const [staffList, setStaffList] = useState<StaffMember[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_staffList`);
-      return saved ? JSON.parse(saved) : initialStaffList;
-    } catch {
-      return initialStaffList;
-    }
-  });
-
-  const [history, setHistory] = useState<HistoryLogEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_history`);
-      return saved ? JSON.parse(saved) : initialHistoryEntries;
-    } catch {
-      return initialHistoryEntries;
-    }
-  });
-
+  // Load state isolated to current user in RSS core ecosystem
+  const [company, setCompany] = useState<CompanyProfile>(() => loadUserStorage('company', initialCompanyProfile));
+  const [dayBook, setDayBook] = useState<DayBookEntry[]>(() => loadUserStorage('daybook', initialDayBookEntries));
+  const [sales, setSales] = useState<SalesEntry[]>(() => loadUserStorage('sales', initialSalesEntries));
+  const [purchases, setPurchases] = useState<PurchaseEntry[]>(() => loadUserStorage('purchases', initialPurchaseEntries));
+  const [customers, setCustomers] = useState<CustomerMaster[]>(() => loadUserStorage('customers', []));
+  const [suppliers, setSuppliers] = useState<SupplierMaster[]>(() => loadUserStorage('suppliers', []));
+  const [salary, setSalary] = useState<StaffSalaryEntry[]>(() => loadUserStorage('salary', initialStaffSalaryEntries));
+  const [loans, setLoans] = useState<LoanEntry[]>(() => loadUserStorage('loans', initialLoanEntries));
+  const [cheques, setCheques] = useState<ChequeEntry[]>(() => loadUserStorage('cheques', initialChequeEntries));
+  const [expenses, setExpenses] = useState<DailyExpenseEntry[]>(() => loadUserStorage('expenses', initialDailyExpenses));
+  const [staffList, setStaffList] = useState<StaffMember[]>(() => loadUserStorage('staffList', initialStaffList));
+  const [history, setHistory] = useState<HistoryLogEntry[]>(() => loadUserStorage('history', initialHistoryEntries));
   const [expenseBudgets, setExpenseBudgets] = useState<ExpenseBudgets>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_budgets`);
-      if (saved) {
-        return { ...initialExpenseBudgets, ...JSON.parse(saved) };
-      }
-      return initialExpenseBudgets;
-    } catch {
-      return initialExpenseBudgets;
-    }
+    const saved = loadUserStorage<any>('budgets', null);
+    return saved ? { ...initialExpenseBudgets, ...saved } : initialExpenseBudgets;
   });
+  const [staffLoans, setStaffLoans] = useState<StaffLoanEntry[]>(() => loadUserStorage('staff_loans', []));
 
-  const [staffLoans, setStaffLoans] = useState<StaffLoanEntry[]>(() => {
+  const DEFAULT_SHEET_ORDER: SheetTab[] = [
+    'dashboard', 'reports', 'directory', 'daybook', 'sales', 'purchases',
+    'customers', 'suppliers', 'staff', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
+  ];
+  const [sheetOrder, setSheetOrder] = useState<SheetTab[]>(() => loadUserStorage('sheet_order', DEFAULT_SHEET_ORDER));
+
+  const handleReorderSheets = (newOrder: SheetTab[]) => {
+    setSheetOrder(newOrder);
     try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_staff_loans`);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+      localStorage.setItem(getUserStorageKey('sheet_order'), JSON.stringify(newOrder));
+    } catch {}
+  };
 
   const [dateRange, setDateRange] = useState<GlobalDateRange>(EMPTY_DATE_RANGE);
 
   // UI state
   const [activeTab, setActiveTab] = useState<SheetTab>('dashboard');
-  const [currency, setCurrency] = useState<string>(() => {
+  const [currency, setCurrency] = useState<string>(() => loadUserStorage('currency_v2', 'Rs.'));
+
+  // Reload isolated data whenever logged-in user changes
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem(`${STORAGE_KEY}_currency_v2`);
-      return saved || 'Rs.';
-    } catch {
-      return 'Rs.';
-    }
-  });
+      setCompany(loadUserStorage('company', initialCompanyProfile));
+      setDayBook(loadUserStorage('daybook', initialDayBookEntries));
+      setSales(loadUserStorage('sales', initialSalesEntries));
+      setPurchases(loadUserStorage('purchases', initialPurchaseEntries));
+      setCustomers(loadUserStorage('customers', []));
+      setSuppliers(loadUserStorage('suppliers', []));
+      setSalary(loadUserStorage('salary', initialStaffSalaryEntries));
+      setLoans(loadUserStorage('loans', initialLoanEntries));
+      setCheques(loadUserStorage('cheques', initialChequeEntries));
+      setExpenses(loadUserStorage('expenses', initialDailyExpenses));
+      setStaffList(loadUserStorage('staffList', initialStaffList));
+      setHistory(loadUserStorage('history', initialHistoryEntries));
+      const bSaved = loadUserStorage<any>('budgets', null);
+      setExpenseBudgets(bSaved ? { ...initialExpenseBudgets, ...bSaved } : initialExpenseBudgets);
+      setStaffLoans(loadUserStorage('staff_loans', []));
+      setCurrency(loadUserStorage('currency_v2', 'Rs.'));
+      setSheetOrder(loadUserStorage('sheet_order', DEFAULT_SHEET_ORDER));
+    } catch {}
+  }, [currentUser?.id]);
+
   const [globalSearch, setGlobalSearch] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addModalTab, setAddModalTab] = useState<SheetTab>('daybook');
@@ -239,11 +200,6 @@ export default function App() {
   const [isExcelPreviewOpen, setIsExcelPreviewOpen] = useState(false);
   const [isFormulaAuditOpen, setIsFormulaAuditOpen] = useState(false);
   const [isCompanySettingsOpen, setIsCompanySettingsOpen] = useState(false);
-  const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getCurrentUser());
-  const currentUserRef = useRef<UserAccount | null>(currentUser);
-  useEffect(() => {
-    currentUserRef.current = currentUser;
-  }, [currentUser]);
 
   const [selectedProfileKey, setSelectedProfileKey] = useState<string | null>(null);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
@@ -253,10 +209,10 @@ export default function App() {
   const [notification, setNotification] = useState<string | null>(null);
 
   const [updateState, setUpdateState] = useState<AppUpdateState>(() => ({
-    status: 'idle',
+    status: 'up-to-date',
     currentVersion: APP_VERSION,
     latestVersion: APP_VERSION,
-    message: `RSS Account Ledger v${APP_VERSION} is ready.`,
+    message: `RSS Account Ledger v${APP_VERSION} is up to date.`,
     lastCheckedAt: null,
     mode: isElectronUpdaterAvailable() ? 'desktop-electron' : 'web-server',
     autoCheckEnabled: getAutoCheckPreference(),
@@ -470,46 +426,46 @@ export default function App() {
   // Print & Save as PDF document state
   const [printDocument, setPrintDocument] = useState<PrintableDocument | null>(null);
 
-  // Save to localStorage on change
+  // Save to isolated user localStorage namespace in RSS core ecosystem
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_company`, JSON.stringify(company));
-  }, [company]);
+    localStorage.setItem(getUserStorageKey('company'), JSON.stringify(company));
+  }, [company, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_daybook`, JSON.stringify(dayBook));
-  }, [dayBook]);
+    localStorage.setItem(getUserStorageKey('daybook'), JSON.stringify(dayBook));
+  }, [dayBook, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_sales`, JSON.stringify(sales));
-  }, [sales]);
+    localStorage.setItem(getUserStorageKey('sales'), JSON.stringify(sales));
+  }, [sales, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_purchases`, JSON.stringify(purchases));
-  }, [purchases]);
+    localStorage.setItem(getUserStorageKey('purchases'), JSON.stringify(purchases));
+  }, [purchases, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_salary`, JSON.stringify(salary));
-  }, [salary]);
+    localStorage.setItem(getUserStorageKey('salary'), JSON.stringify(salary));
+  }, [salary, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_loans`, JSON.stringify(loans));
-  }, [loans]);
+    localStorage.setItem(getUserStorageKey('loans'), JSON.stringify(loans));
+  }, [loans, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_cheques`, JSON.stringify(cheques));
-  }, [cheques]);
+    localStorage.setItem(getUserStorageKey('cheques'), JSON.stringify(cheques));
+  }, [cheques, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_expenses`, JSON.stringify(expenses));
-  }, [expenses]);
+    localStorage.setItem(getUserStorageKey('expenses'), JSON.stringify(expenses));
+  }, [expenses, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_staffList`, JSON.stringify(staffList));
-  }, [staffList]);
+    localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(staffList));
+  }, [staffList, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_history`, JSON.stringify(history));
-  }, [history]);
+    localStorage.setItem(getUserStorageKey('history'), JSON.stringify(history));
+  }, [history, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_budgets`, JSON.stringify(expenseBudgets));
-  }, [expenseBudgets]);
+    localStorage.setItem(getUserStorageKey('budgets'), JSON.stringify(expenseBudgets));
+  }, [expenseBudgets, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_staff_loans`, JSON.stringify(staffLoans));
-  }, [staffLoans]);
+    localStorage.setItem(getUserStorageKey('staff_loans'), JSON.stringify(staffLoans));
+  }, [staffLoans, currentUser?.id]);
   useEffect(() => {
-    localStorage.setItem(`${STORAGE_KEY}_currency_v2`, currency);
-  }, [currency]);
+    localStorage.setItem(getUserStorageKey('currency_v2'), currency);
+  }, [currency, currentUser?.id]);
 
   const currentCashBalance = useMemo(() => {
     let c = company.openingCash;
@@ -612,6 +568,9 @@ export default function App() {
       daybook: 'Day Book',
       sales: 'Sales Register',
       purchases: 'Purchase Register',
+      customers: 'Customers',
+      suppliers: 'Suppliers',
+      staff: 'Staff Details',
       salary: 'Staff Salary',
       staff_loans: 'Staff Loans',
       loans: 'Loans & EMI',
@@ -739,7 +698,9 @@ export default function App() {
       if (prev.some((s) => s.employeeId.toLowerCase() === member.employeeId.toLowerCase())) {
         return prev;
       }
-      return [...prev, member];
+      const next = [...prev, member];
+      try { localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(next)); } catch {}
+      return next;
     });
     logActivity(
       'ADD',
@@ -749,6 +710,7 @@ export default function App() {
       member.employeeId,
       member.dailyRate
     );
+    showToast(`Staff member ${member.employeeName} added.`);
   };
 
   const handleAddSalary = (entry: StaffSalaryEntry) => {
@@ -942,6 +904,95 @@ export default function App() {
       company.name
     );
     showToast('Monthly category budgets reset to default limits.');
+  };
+
+  const handleAddCustomer = (c: CustomerMaster) => {
+    setCustomers((prev) => {
+      const next = [...prev, c];
+      try { localStorage.setItem(getUserStorageKey('customers'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('ADD', 'Customers', `Added customer ${c.name}`, c.name, c.customerId);
+    showToast(`Customer ${c.name} added successfully.`);
+  };
+
+  const handleUpdateCustomer = (c: CustomerMaster) => {
+    setCustomers((prev) => {
+      const next = prev.map((item) => (item.id === c.id ? c : item));
+      try { localStorage.setItem(getUserStorageKey('customers'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('UPDATE', 'Customers', `Updated customer ${c.name}`, c.name, c.customerId);
+    showToast(`Customer ${c.name} updated.`);
+  };
+
+  const handleDeleteCustomer = (id: string) => {
+    const item = customers.find((c) => c.id === id);
+    setCustomers((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      try { localStorage.setItem(getUserStorageKey('customers'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (item) {
+      logActivity('DELETE', 'Customers', `Deleted customer ${item.name}`, item.name, item.customerId);
+      showToast(`Customer ${item.name} deleted.`);
+    }
+  };
+
+  const handleAddSupplier = (s: SupplierMaster) => {
+    setSuppliers((prev) => {
+      const next = [...prev, s];
+      try { localStorage.setItem(getUserStorageKey('suppliers'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('ADD', 'Suppliers', `Added supplier ${s.name}`, s.name, s.supplierId);
+    showToast(`Supplier ${s.name} added successfully.`);
+  };
+
+  const handleUpdateSupplier = (s: SupplierMaster) => {
+    setSuppliers((prev) => {
+      const next = prev.map((item) => (item.id === s.id ? s : item));
+      try { localStorage.setItem(getUserStorageKey('suppliers'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('UPDATE', 'Suppliers', `Updated supplier ${s.name}`, s.name, s.supplierId);
+    showToast(`Supplier ${s.name} updated.`);
+  };
+
+  const handleDeleteSupplier = (id: string) => {
+    const item = suppliers.find((s) => s.id === id);
+    setSuppliers((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      try { localStorage.setItem(getUserStorageKey('suppliers'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (item) {
+      logActivity('DELETE', 'Suppliers', `Deleted supplier ${item.name}`, item.name, item.supplierId);
+      showToast(`Supplier ${item.name} deleted.`);
+    }
+  };
+
+  const handleUpdateStaffMember = (s: StaffMember) => {
+    setStaffList((prev) => {
+      const next = prev.map((item) => (item.id === s.id ? s : item));
+      try { localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('UPDATE', 'Staff', `Updated staff member ${s.employeeName}`, s.employeeName, s.employeeId);
+    showToast(`Staff member ${s.employeeName} updated.`);
+  };
+
+  const handleDeleteStaffMember = (id: string) => {
+    const item = staffList.find((s) => s.id === id);
+    setStaffList((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      try { localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (item) {
+      logActivity('DELETE', 'Staff', `Removed staff member ${item.employeeName}`, item.employeeName, item.employeeId);
+      showToast(`Staff member ${item.employeeName} removed.`);
+    }
   };
 
   // Status & Payment Updates
@@ -1420,6 +1471,19 @@ export default function App() {
     setIsAddModalOpen(true);
   };
 
+  if (!currentUser) {
+    return (
+      <LoginPage
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          persistCurrentUser(user);
+          showToast(`Welcome to ${user.fullName}'s isolated workspace.`);
+        }}
+        currency={currency}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       {/* 1. Header (Adhering to Top Bar Contract) */}
@@ -1510,6 +1574,8 @@ export default function App() {
           }}
           matchedCounts={matchedCounts}
           hasGlobalSearch={hasGlobalSearch}
+          sheetOrder={sheetOrder}
+          onReorderSheets={handleReorderSheets}
         />
 
         <div className="flex-1 flex flex-col min-w-0">
@@ -1631,6 +1697,7 @@ export default function App() {
             currency={currency}
             globalSearch={globalSearch}
             globalDateRange={dateRange}
+            onSetDateRange={(r) => setDateRange(r)}
             onNavigateTab={setActiveTab}
             onExportExcel={handleExportExcel}
             onPrintReport={(report) =>
@@ -1702,6 +1769,37 @@ export default function App() {
             currency={currency}
             globalSearch={globalSearch}
             onSelectEntity={handleOpenEntityProfile}
+          />
+        )}
+
+        {activeTab === 'customers' && (
+          <CustomersView
+            customers={customers}
+            onAddCustomer={handleAddCustomer}
+            onUpdateCustomer={handleUpdateCustomer}
+            onDeleteCustomer={handleDeleteCustomer}
+            currencySymbol={currency}
+          />
+        )}
+
+        {activeTab === 'suppliers' && (
+          <SuppliersView
+            suppliers={suppliers}
+            onAddSupplier={handleAddSupplier}
+            onUpdateSupplier={handleUpdateSupplier}
+            onDeleteSupplier={handleDeleteSupplier}
+            currencySymbol={currency}
+          />
+        )}
+
+        {activeTab === 'staff' && (
+          <StaffView
+            staffList={staffList}
+            staffLoans={staffLoans}
+            onAddStaff={handleAddStaffMember}
+            onUpdateStaff={handleUpdateStaffMember}
+            onDeleteStaff={handleDeleteStaffMember}
+            currencySymbol={currency}
           />
         )}
 
@@ -1880,6 +1978,8 @@ export default function App() {
         }}
         defaultTab={addModalTab}
         staffList={staffList}
+        customers={customers}
+        suppliers={suppliers}
         staffLoans={staffLoans}
         salary={salary}
         linkedProfiles={linkedProfiles}

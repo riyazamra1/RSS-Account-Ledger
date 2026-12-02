@@ -12,6 +12,8 @@ import {
   DailyExpenseEntry,
   ExpenseCategory,
   PaymentMode,
+  CustomerMaster,
+  SupplierMaster,
 } from '../types';
 import type { LinkedEntityProfile } from '../utils/entityLinkUtils';
 import { X, Link2 } from 'lucide-react';
@@ -22,6 +24,8 @@ interface AddTransactionModalProps {
   onClose: () => void;
   defaultTab?: SheetTab;
   staffList: StaffMember[];
+  customers?: CustomerMaster[];
+  suppliers?: SupplierMaster[];
   preselectedStaffId?: string;
   preselectedExpenseCategory?: ExpenseCategory;
   onAddStaffMember: (member: StaffMember) => void;
@@ -54,6 +58,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onClose,
   defaultTab = 'daybook',
   staffList,
+  customers = [],
+  suppliers = [],
   preselectedStaffId,
   preselectedExpenseCategory,
   onAddStaffMember,
@@ -640,8 +646,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={dbCashIn}
-                    onChange={(e) => setDbCashIn(Number(e.target.value))}
+                    value={dbCashIn === 0 ? '' : dbCashIn}
+                    onChange={(e) => setDbCashIn(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -652,8 +659,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={dbCashOut}
-                    onChange={(e) => setDbCashOut(Number(e.target.value))}
+                    value={dbCashOut === 0 ? '' : dbCashOut}
+                    onChange={(e) => setDbCashOut(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -664,8 +672,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={dbBankIn}
-                    onChange={(e) => setDbBankIn(Number(e.target.value))}
+                    value={dbBankIn === 0 ? '' : dbBankIn}
+                    onChange={(e) => setDbBankIn(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -676,8 +685,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={dbBankOut}
-                    onChange={(e) => setDbBankOut(Number(e.target.value))}
+                    value={dbBankOut === 0 ? '' : dbBankOut}
+                    onChange={(e) => setDbBankOut(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -731,13 +741,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Customer / Retailer Name
+                    Customer / Retailer Name (From Customer Master)
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
-                    list="rss-customers-list"
-                    placeholder="e.g. City Supermarket"
                     value={slCustomer}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -749,13 +756,15 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         setSlContact(found.contact);
                       }
                     }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  />
-                  <datalist id="rss-customers-list">
+                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
+                  >
+                    <option value="">-- Select Customer from List ({customerProfiles.length}) --</option>
                     {customerProfiles.map((p) => (
-                      <option key={p.key} value={p.name} />
+                      <option key={p.key} value={p.name}>
+                        {p.name} {p.code ? `(${p.code})` : ''}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -822,8 +831,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="1"
-                    value={slQty}
-                    onChange={(e) => setSlQty(Number(e.target.value))}
+                    value={slQty === 0 ? '' : slQty}
+                    onChange={(e) => setSlQty(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -834,8 +844,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={slUnitPrice}
-                    onChange={(e) => setSlUnitPrice(Number(e.target.value))}
+                    value={slUnitPrice === 0 ? '' : slUnitPrice}
+                    onChange={(e) => setSlUnitPrice(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -846,8 +857,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={slTaxPercent}
-                    onChange={(e) => setSlTaxPercent(Number(e.target.value))}
+                    value={slTaxPercent === 0 ? '' : slTaxPercent}
+                    onChange={(e) => setSlTaxPercent(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -861,8 +873,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={slAmountPaid}
-                    onChange={(e) => setSlAmountPaid(Number(e.target.value))}
+                    value={slAmountPaid === 0 ? '' : slAmountPaid}
+                    onChange={(e) => setSlAmountPaid(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -942,13 +955,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Supplier / Manufacturer
+                    Supplier / Manufacturer (From Supplier Master)
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
-                    list="rss-suppliers-list"
-                    placeholder="e.g. Unilever Depot / Nestlé Wholesale"
                     value={purSupplier}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -959,17 +969,19 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                       if (found?.category) {
                         setPurCategory(found.category);
                       }
-                      if (found?.purchaseBills[0]?.paymentMode) {
+                      if (found?.purchaseBills?.[0]?.paymentMode) {
                         setPurMode(found.purchaseBills[0].paymentMode);
                       }
                     }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  />
-                  <datalist id="rss-suppliers-list">
+                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
+                  >
+                    <option value="">-- Select Supplier from List ({supplierProfiles.length}) --</option>
                     {supplierProfiles.map((p) => (
-                      <option key={p.key} value={p.name} />
+                      <option key={p.key} value={p.name}>
+                        {p.name} {p.code ? `(${p.code})` : ''}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1035,8 +1047,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={purTotal}
-                    onChange={(e) => setPurTotal(Number(e.target.value))}
+                    value={purTotal === 0 ? '' : purTotal}
+                    onChange={(e) => setPurTotal(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1047,8 +1060,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={purPaid}
-                    onChange={(e) => setPurPaid(Number(e.target.value))}
+                    value={purPaid === 0 ? '' : purPaid}
+                    onChange={(e) => setPurPaid(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
