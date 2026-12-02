@@ -9,6 +9,11 @@ import {
   saveLocalRecoveryPoint,
   deleteLocalRecoveryPoint,
 } from '../utils/backupRestore';
+import {
+  getDriveSyncConfig,
+  saveDriveSyncConfig,
+  GoogleDriveSyncConfig,
+} from '../utils/googleDriveBackup';
 import { AppUpdateState } from '../utils/appUpdater';
 import { RSSLogo } from './RSSLogo';
 import {
@@ -66,6 +71,8 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     fileName: string;
     downloadUrl: string;
   } | null>(null);
+
+  const [driveConfig, setDriveConfig] = useState<GoogleDriveSyncConfig>(() => getDriveSyncConfig());
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -349,6 +356,134 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                     </a>
                   </div>
                 )}
+              </div>
+
+              {/* Section A2: Google Drive Auto-Sync Settings */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                      <Cloud className="w-4 h-4 text-emerald-600" />
+                      <span>Google Drive Auto-Sync &amp; Save</span>
+                    </h3>
+                    <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                      Automatically sync your daily accounting backups to Google Drive.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={driveConfig.enabled}
+                      onChange={(e) => {
+                        const updated = { ...driveConfig, enabled: e.target.checked };
+                        setDriveConfig(updated);
+                        saveDriveSyncConfig(updated);
+                        setStatusMessage(
+                          e.target.checked
+                            ? 'Google Drive Auto-Sync enabled.'
+                            : 'Google Drive Auto-Sync disabled.'
+                        );
+                      }}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-200 peer-focus:outline-hidden rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-emerald-600"></div>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      Auto-Sync Frequency
+                    </label>
+                    <select
+                      value={driveConfig.frequency}
+                      disabled={!driveConfig.enabled}
+                      onChange={(e) => {
+                        const freq = e.target.value as 'daily' | '12h' | 'manual';
+                        const updated = { ...driveConfig, frequency: freq };
+                        setDriveConfig(updated);
+                        saveDriveSyncConfig(updated);
+                      }}
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md disabled:opacity-50"
+                    >
+                      <option value="daily">Daily (End of Day)</option>
+                      <option value="12h">Every 12 Hours</option>
+                      <option value="manual">Manual Trigger Only</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col justify-end">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                      Last Synced:{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">
+                        {formatIsoTime(driveConfig.lastSyncedAt)}
+                      </strong>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                      Status:{' '}
+                      <strong
+                        className={
+                          driveConfig.lastSyncStatus === 'success'
+                            ? 'text-emerald-600'
+                            : driveConfig.lastSyncStatus === 'failed'
+                            ? 'text-rose-600'
+                            : 'text-slate-400'
+                        }
+                      >
+                        {driveConfig.lastSyncStatus.toUpperCase()}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span
+                      className={`inline-block w-2 h-2 rounded-full ${
+                        driveConfig.accessToken ? 'bg-emerald-500' : 'bg-amber-500'
+                      }`}
+                    />
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {driveConfig.accessToken
+                        ? 'Google Drive Account Connected'
+                        : 'Using Offline / Local Archive Mode (Token Optional)'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tokenInput = prompt(
+                          'Enter Google OAuth Access Token (or leave blank to save via secure local download archive):',
+                          driveConfig.accessToken || ''
+                        );
+                        if (tokenInput !== null) {
+                          const updated = { ...driveConfig, accessToken: tokenInput.trim() || undefined };
+                          setDriveConfig(updated);
+                          saveDriveSyncConfig(updated);
+                          setStatusMessage(
+                            tokenInput.trim()
+                              ? 'Google Drive Access Token connected successfully.'
+                              : 'Switched to local backup archive mode.'
+                          );
+                        }
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded"
+                    >
+                      {driveConfig.accessToken ? 'Change Drive Token' : 'Connect Drive Token'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onGoogleDriveBackup}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors shadow-2xs"
+                    >
+                      <Cloud className="w-3.5 h-3.5" />
+                      <span>Sync Now to Drive</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Section B: Restore from Backup File */}

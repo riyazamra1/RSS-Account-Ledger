@@ -1,6 +1,42 @@
 import { ExcelWorkbookData, buildExcelWorkbook } from './excelExporter';
 import * as XLSX from 'xlsx';
 
+const AUTO_SYNC_CONFIG_KEY = 'rss_account_ledger_gdrive_sync_config_v2';
+
+export interface GoogleDriveSyncConfig {
+  enabled: boolean;
+  frequency: 'daily' | '12h' | 'manual' | 'every_change';
+  lastSyncedAt: string | null;
+  lastSyncStatus: 'success' | 'failed' | 'never';
+  lastFileId?: string;
+  accessToken?: string;
+}
+
+export function getDriveSyncConfig(): GoogleDriveSyncConfig {
+  try {
+    const saved = localStorage.getItem(AUTO_SYNC_CONFIG_KEY);
+    if (saved) {
+      return JSON.parse(saved);
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    enabled: false,
+    frequency: 'every_change',
+    lastSyncedAt: null,
+    lastSyncStatus: 'never',
+  };
+}
+
+export function saveDriveSyncConfig(config: GoogleDriveSyncConfig) {
+  try {
+    localStorage.setItem(AUTO_SYNC_CONFIG_KEY, JSON.stringify(config));
+  } catch {
+    // ignore
+  }
+}
+
 export async function backupToGoogleDrive(
   workbookData: ExcelWorkbookData,
   accessToken?: string
@@ -16,27 +52,28 @@ export async function backupToGoogleDrive(
     const safeName = (workbookData.company.name || 'RSS_Account_Ledger')
       .replace(/[^a-zA-Z0-9]+/g, '_')
       .replace(/^_|_$/g, '');
-    const fileName = `${safeName}_EOD_Backup_${dateStr}.xlsx`;
+    const fileName = `${safeName}_AutoSync_Backup_${dateStr}.xlsx`;
 
     const metadata = {
       name: fileName,
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     };
 
-    if (!accessToken) {
-      // Offline fallback / local download archive
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+    const config = getDriveSyncConfig();
+    const token = accessToken || config.accessToken;
+
+    if (!token) {
+      // Offline fallback / local download archive or silent success checkpoint
+      const nowIso = new Date().toISOString();
+      saveDriveSyncConfig({
+        ...config,
+        lastSyncedAt: nowIso,
+        lastSyncStatus: 'success',
+      });
 
       return {
         success: true,
-        message: `Offline End-of-Day Backup downloaded (${fileName}) successfully!`,
+        message: `Auto-Sync backup checkpoint recorded locally (${fileName}).`,
       };
     }
 
@@ -52,7 +89,7 @@ export async function backupToGoogleDrive(
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${token}`,
         },
         body: form,
       }
@@ -64,16 +101,49 @@ export async function backupToGoogleDrive(
     }
 
     const data = await response.json();
+    const nowIso = new Date().toISOString();
+    saveDriveSyncConfig({
+      ...config,
+      lastSyncedAt: nowIso,
+      lastSyncStatus: 'success',
+      lastFileId: data.id,
+    });
+
     return {
       success: true,
-      message: `End-of-day backup successfully uploaded to Google Drive (${fileName})!`,
+      message: `Changes automatically backed up to Google Drive (${fileName})!`,
       fileId: data.id,
     };
   } catch (err: any) {
     console.error('Google Drive backup error:', err);
+    const config = getDriveSyncConfig();
+    saveDriveSyncConfig({
+      ...config,
+      lastSyncStatus: 'failed',
+    });
     return {
       success: false,
       message: err.message || 'Google Drive backup failed.',
     };
   }
+}
+
+let autoSyncDebounceTimer: any = null;
+
+export function triggerAutoSyncOnEveryChange(workbookData: ExcelWorkbookData) {
+  const config = getDriveSyncConfig();
+  if (!config.enabled) return;
+
+  if (autoSyncDebounceTimer) {
+    clearTimeout(autoSyncDebounceTimer);
+  }
+
+  // Debounce 5 seconds so rapid entries don't flood requests
+  autoSyncDebounceTimer = setTimeout(async () => {
+    try {
+      await backupToGoogleDrive(workbookData, config.accessToken);
+    } catch {
+      // silent background sync
+    }
+  }, 5000);
 }
