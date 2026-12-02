@@ -71,3 +71,5 @@ jobs:
           done
           curl -fsS https://rssapps.net/accounts/ledger/api/health | grep -q '"status":"ok"'
           curl -fsS https://rssapps.net/accounts/ledger/ | grep -q '/accounts/ledger/assets/'
+
+# Rebuild and deploy latest merged Ledger application updates.
