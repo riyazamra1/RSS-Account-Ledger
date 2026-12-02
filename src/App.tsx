@@ -217,6 +217,28 @@ export default function App() {
     }
   });
 
+  const DEFAULT_SHEET_ORDER: SheetTab[] = [
+    'dashboard', 'reports', 'directory', 'daybook', 'sales', 'purchases',
+    'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
+  ];
+  const [sheetOrder, setSheetOrder] = useState<SheetTab[]>(() => {
+    try {
+      const saved = localStorage.getItem('rss_sheet_order_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return DEFAULT_SHEET_ORDER;
+  });
+
+  const handleReorderSheets = (newOrder: SheetTab[]) => {
+    setSheetOrder(newOrder);
+    try {
+      localStorage.setItem('rss_sheet_order_v2', JSON.stringify(newOrder));
+    } catch {}
+  };
+
   const [dateRange, setDateRange] = useState<GlobalDateRange>(EMPTY_DATE_RANGE);
 
   // UI state
@@ -1510,6 +1532,8 @@ export default function App() {
           }}
           matchedCounts={matchedCounts}
           hasGlobalSearch={hasGlobalSearch}
+          sheetOrder={sheetOrder}
+          onReorderSheets={handleReorderSheets}
         />
 
         <div className="flex-1 flex flex-col min-w-0">
