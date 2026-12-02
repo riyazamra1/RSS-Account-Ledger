@@ -57,6 +57,7 @@ const ALL_TABS_META: Record<SheetTab, { label: string; icon: React.ReactNode }> 
   customers: { label: 'Customers Master', icon: <Users className="w-4 h-4 shrink-0" /> },
   suppliers: { label: 'Suppliers Master', icon: <Truck className="w-4 h-4 shrink-0" /> },
   staff: { label: 'Staff Directory', icon: <Contact className="w-4 h-4 shrink-0" /> },
+  banks: { label: 'Bank Accounts (Sri Lanka)', icon: <Landmark className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" /> },
   salary: { label: 'Staff Salary', icon: <Users className="w-4 h-4 shrink-0" /> },
   staff_loans: { label: 'Staff Loans', icon: <Wallet className="w-4 h-4 shrink-0" /> },
   loans: { label: 'Loans & EMI', icon: <Landmark className="w-4 h-4 shrink-0" /> },

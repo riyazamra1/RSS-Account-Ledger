@@ -420,8 +420,9 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
                       <input
                         type="number"
                         min="0"
-                        value={newStaffRate}
-                        onChange={(e) => setNewStaffRate(Number(e.target.value))}
+                        value={newStaffRate === 0 ? '' : newStaffRate}
+                        onChange={(e) => setNewStaffRate(e.target.value === '' ? 0 : Number(e.target.value))}
+                        onFocus={(e) => e.target.select()}
                         className="w-full px-2 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded"
                       />
                     </div>
@@ -474,8 +475,9 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
                   min="1"
                   step="any"
                   required
-                  value={loanAmount}
-                  onChange={(e) => setLoanAmount(Number(e.target.value))}
+                  value={loanAmount === 0 ? '' : loanAmount}
+                  onChange={(e) => setLoanAmount(e.target.value === '' ? 0 : Number(e.target.value))}
+                  onFocus={(e) => e.target.select()}
                   className="w-full px-3 py-2 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 font-bold"
                 />
               </div>

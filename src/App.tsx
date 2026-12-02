@@ -21,6 +21,7 @@ import {
   HistoryLogEntry,
   CustomerMaster,
   SupplierMaster,
+  BankMaster,
 } from './types';
 import {
   initialCompanyProfile,
@@ -47,6 +48,7 @@ import { PurchaseView } from './components/PurchaseView';
 import { CustomersView } from './components/CustomersView';
 import { SuppliersView } from './components/SuppliersView';
 import { StaffView } from './components/StaffView';
+import { BanksView } from './components/BanksView';
 import { SalaryView } from './components/SalaryView';
 import { StaffLoansView } from './components/StaffLoansView';
 import { LoanView } from './components/LoanView';
@@ -74,7 +76,7 @@ import {
   setCurrentUser as persistCurrentUser,
   formatUserAttribution,
 } from './utils/authStore';
-import { backupToGoogleDrive } from './utils/googleDriveBackup';
+import { backupToGoogleDrive, getDriveSyncConfig } from './utils/googleDriveBackup';
 import {
   createBackupPayload,
   LedgerBackupPayload,
@@ -147,10 +149,11 @@ export default function App() {
     return saved ? { ...initialExpenseBudgets, ...saved } : initialExpenseBudgets;
   });
   const [staffLoans, setStaffLoans] = useState<StaffLoanEntry[]>(() => loadUserStorage('staff_loans', []));
+  const [banks, setBanks] = useState<BankMaster[]>(() => loadUserStorage('banks', []));
 
   const DEFAULT_SHEET_ORDER: SheetTab[] = [
     'dashboard', 'reports', 'directory', 'daybook', 'sales', 'purchases',
-    'customers', 'suppliers', 'staff', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
+    'customers', 'suppliers', 'staff', 'banks', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
   ];
   const [sheetOrder, setSheetOrder] = useState<SheetTab[]>(() => loadUserStorage('sheet_order', DEFAULT_SHEET_ORDER));
 
@@ -185,10 +188,57 @@ export default function App() {
       const bSaved = loadUserStorage<any>('budgets', null);
       setExpenseBudgets(bSaved ? { ...initialExpenseBudgets, ...bSaved } : initialExpenseBudgets);
       setStaffLoans(loadUserStorage('staff_loans', []));
+      setBanks(loadUserStorage('banks', []));
       setCurrency(loadUserStorage('currency_v2', 'Rs.'));
       setSheetOrder(loadUserStorage('sheet_order', DEFAULT_SHEET_ORDER));
     } catch {}
   }, [currentUser?.id]);
+
+  // Periodic background auto-sync timer (5m, 10m, 30m, 1h, etc.)
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const config = getDriveSyncConfig();
+        if (!config.enabled || !config.accessToken) return;
+        const freq = config.frequency;
+        if (freq === 'every_change' || freq === 'manual') return;
+
+        const lastSynced = config.lastSyncedAt ? new Date(config.lastSyncedAt).getTime() : 0;
+        const now = Date.now();
+        const diffMs = now - lastSynced;
+
+        let intervalMs = 0;
+        if (freq === '5min') intervalMs = 5 * 60 * 1000;
+        else if (freq === '10min') intervalMs = 10 * 60 * 1000;
+        else if (freq === '30min') intervalMs = 30 * 60 * 1000;
+        else if (freq === '1h') intervalMs = 60 * 60 * 1000;
+        else if (freq === '12h') intervalMs = 12 * 60 * 60 * 1000;
+        else if (freq === 'daily') intervalMs = 24 * 60 * 60 * 1000;
+
+        if (intervalMs > 0 && diffMs >= intervalMs) {
+          await backupToGoogleDrive(
+            {
+              company,
+              dayBook,
+              sales,
+              purchases,
+              salary,
+              staffList,
+              staffLoans,
+              loans,
+              cheques,
+              expenses,
+              history,
+              currency,
+            },
+            config.accessToken
+          );
+        }
+      } catch {}
+    }, 30000); // Check every 30 seconds
+
+    return () => clearInterval(timer);
+  }, [company, dayBook, sales, purchases, salary, staffList, staffLoans, loans, cheques, expenses, history, currency]);
 
   const [globalSearch, setGlobalSearch] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -571,6 +621,7 @@ export default function App() {
       customers: 'Customers',
       suppliers: 'Suppliers',
       staff: 'Staff Details',
+      banks: 'Bank Accounts',
       salary: 'Staff Salary',
       staff_loans: 'Staff Loans',
       loans: 'Loans & EMI',
@@ -969,6 +1020,43 @@ export default function App() {
     if (item) {
       logActivity('DELETE', 'Suppliers', `Deleted supplier ${item.name}`, item.name, item.supplierId);
       showToast(`Supplier ${item.name} deleted.`);
+    }
+  };
+
+  const handleAddBank = (b: Omit<BankMaster, 'id'>) => {
+    const newBank: BankMaster = {
+      ...b,
+      id: 'bank_' + Math.random().toString(36).substring(2, 9),
+    };
+    setBanks((prev) => {
+      const next = [...prev, newBank];
+      try { localStorage.setItem(getUserStorageKey('banks'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('ADD', 'Settings', `Added bank account ${newBank.accountName} (${newBank.bankName})`, newBank.bankName);
+    showToast(`Bank account ${newBank.accountName} added successfully.`);
+  };
+
+  const handleUpdateBank = (b: BankMaster) => {
+    setBanks((prev) => {
+      const next = prev.map((item) => (item.id === b.id ? b : item));
+      try { localStorage.setItem(getUserStorageKey('banks'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logActivity('UPDATE', 'Settings', `Updated bank account ${b.accountName} (${b.bankName})`, b.bankName);
+    showToast(`Bank account ${b.accountName} updated.`);
+  };
+
+  const handleDeleteBank = (id: string) => {
+    const item = banks.find((b) => b.id === id);
+    setBanks((prev) => {
+      const next = prev.filter((b) => b.id !== id);
+      try { localStorage.setItem(getUserStorageKey('banks'), JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (item) {
+      logActivity('DELETE', 'Settings', `Deleted bank account ${item.accountName} (${item.bankName})`, item.bankName);
+      showToast(`Bank account ${item.accountName} deleted.`);
     }
   };
 
@@ -1800,6 +1888,16 @@ export default function App() {
             onUpdateStaff={handleUpdateStaffMember}
             onDeleteStaff={handleDeleteStaffMember}
             currencySymbol={currency}
+          />
+        )}
+
+        {activeTab === 'banks' && (
+          <BanksView
+            banks={banks}
+            onAddBank={handleAddBank}
+            onUpdateBank={handleUpdateBank}
+            onDeleteBank={handleDeleteBank}
+            currency={currency}
           />
         )}
 

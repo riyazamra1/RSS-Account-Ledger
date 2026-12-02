@@ -13,6 +13,7 @@ import {
   getDriveSyncConfig,
   saveDriveSyncConfig,
   GoogleDriveSyncConfig,
+  requestGoogleDriveToken,
 } from '../utils/googleDriveBackup';
 import { AppUpdateState } from '../utils/appUpdater';
 import { RSSLogo } from './RSSLogo';
@@ -73,6 +74,8 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   } | null>(null);
 
   const [driveConfig, setDriveConfig] = useState<GoogleDriveSyncConfig>(() => getDriveSyncConfig());
+  const [isEditingToken, setIsEditingToken] = useState(false);
+  const [tokenInputValue, setTokenInputValue] = useState('');
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -399,13 +402,18 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       value={driveConfig.frequency}
                       disabled={!driveConfig.enabled}
                       onChange={(e) => {
-                        const freq = e.target.value as 'daily' | '12h' | 'manual';
+                        const freq = e.target.value as any;
                         const updated = { ...driveConfig, frequency: freq };
                         setDriveConfig(updated);
                         saveDriveSyncConfig(updated);
                       }}
                       className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md disabled:opacity-50"
                     >
+                      <option value="every_change">Every Update / Change</option>
+                      <option value="5min">Every 5 Minutes</option>
+                      <option value="10min">Every 10 Minutes</option>
+                      <option value="30min">Every 30 Minutes</option>
+                      <option value="1h">Every 1 Hour</option>
                       <option value="daily">Daily (End of Day)</option>
                       <option value="12h">Every 12 Hours</option>
                       <option value="manual">Manual Trigger Only</option>
@@ -436,54 +444,130 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span
-                      className={`inline-block w-2 h-2 rounded-full ${
-                        driveConfig.accessToken ? 'bg-emerald-500' : 'bg-amber-500'
-                      }`}
-                    />
-                    <span className="text-slate-600 dark:text-slate-400">
-                      {driveConfig.accessToken
-                        ? 'Google Drive Account Connected'
-                        : 'Using Offline / Local Archive Mode (Token Optional)'}
-                    </span>
-                  </div>
+                {isEditingToken ? (
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-lg space-y-3 mt-2">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Google Cloud OAuth Client ID (Optional):
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 123456789-abc.apps.googleusercontent.com"
+                        value={driveConfig.clientId || ''}
+                        onChange={(e) => {
+                          const updated = { ...driveConfig, clientId: e.target.value.trim() };
+                          setDriveConfig(updated);
+                          saveDriveSyncConfig(updated);
+                        }}
+                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-mono"
+                      />
+                    </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const tokenInput = prompt(
-                          'Enter Google OAuth Access Token (or leave blank to save via secure local download archive):',
-                          driveConfig.accessToken || ''
-                        );
-                        if (tokenInput !== null) {
-                          const updated = { ...driveConfig, accessToken: tokenInput.trim() || undefined };
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        Instant Google Sign-In
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cid = driveConfig.clientId || '876600270674-apps.googleusercontent.com';
+                          requestGoogleDriveToken(
+                            cid,
+                            (token) => {
+                              const updated = { ...driveConfig, accessToken: token };
+                              setDriveConfig(updated);
+                              saveDriveSyncConfig(updated);
+                              setStatusMessage('Successfully signed in with Google! Google Drive connected.');
+                              setIsEditingToken(false);
+                              setRestoreError(null);
+                            },
+                            (errMsg) => {
+                              setRestoreError(`Google Sign-In: ${errMsg}. Please ensure your Google Cloud Client ID is configured.`);
+                            }
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded shadow-2xs transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Sign in with Google (1-Click)</span>
+                      </button>
+                    </div>
+
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Or enter Google OAuth Access Token manually (leave blank for local archive mode):
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        placeholder="ya29.a0..."
+                        value={tokenInputValue}
+                        onChange={(e) => setTokenInputValue(e.target.value)}
+                        className="flex-1 px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = { ...driveConfig, accessToken: tokenInputValue.trim() || undefined };
                           setDriveConfig(updated);
                           saveDriveSyncConfig(updated);
                           setStatusMessage(
-                            tokenInput.trim()
+                            tokenInputValue.trim()
                               ? 'Google Drive Access Token connected successfully.'
                               : 'Switched to local backup archive mode.'
                           );
-                        }
-                      }}
-                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded"
-                    >
-                      {driveConfig.accessToken ? 'Change Drive Token' : 'Connect Drive Token'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={onGoogleDriveBackup}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors shadow-2xs"
-                    >
-                      <Cloud className="w-3.5 h-3.5" />
-                      <span>Sync Now to Drive</span>
-                    </button>
+                          setIsEditingToken(false);
+                        }}
+                        className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingToken(false)}
+                        className="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-200 dark:bg-slate-700 rounded"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span
+                        className={`inline-block w-2 h-2 rounded-full ${
+                          driveConfig.accessToken ? 'bg-emerald-500' : 'bg-amber-500'
+                        }`}
+                      />
+                      <span className="text-slate-600 dark:text-slate-400">
+                        {driveConfig.accessToken
+                          ? 'Google Drive Account Connected'
+                          : 'Using Offline / Local Archive Mode (Token Optional)'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingToken(true);
+                          setTokenInputValue(driveConfig.accessToken || '');
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded"
+                      >
+                        {driveConfig.accessToken ? 'Change Drive Token' : 'Connect Drive Token'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onGoogleDriveBackup}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors shadow-2xs"
+                      >
+                        <Cloud className="w-3.5 h-3.5" />
+                        <span>Sync Now to Drive</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Section B: Restore from Backup File */}

@@ -14,6 +14,7 @@ import {
   PaymentMode,
   CustomerMaster,
   SupplierMaster,
+  SRI_LANKA_BANKS,
 } from '../types';
 import type { LinkedEntityProfile } from '../utils/entityLinkUtils';
 import { X, Link2 } from 'lucide-react';
@@ -28,6 +29,10 @@ interface AddTransactionModalProps {
   suppliers?: SupplierMaster[];
   preselectedStaffId?: string;
   preselectedExpenseCategory?: ExpenseCategory;
+  editingRecord?: {
+    type: 'daybook' | 'sales' | 'purchases' | 'salary' | 'loans' | 'cheques' | 'expenses';
+    data: any;
+  } | null;
   onAddStaffMember: (member: StaffMember) => void;
   onAddDayBook: (entry: DayBookEntry) => void;
   onAddSales: (entry: SalesEntry) => void;
@@ -36,6 +41,13 @@ interface AddTransactionModalProps {
   onAddLoan: (entry: LoanEntry) => void;
   onAddCheque: (entry: ChequeEntry) => void;
   onAddExpense: (entry: DailyExpenseEntry) => void;
+  onUpdateDayBook?: (entry: DayBookEntry) => void;
+  onUpdateSales?: (entry: SalesEntry) => void;
+  onUpdatePurchase?: (entry: PurchaseEntry) => void;
+  onUpdateSalary?: (entry: StaffSalaryEntry) => void;
+  onUpdateLoan?: (entry: LoanEntry) => void;
+  onUpdateCheque?: (entry: ChequeEntry) => void;
+  onUpdateExpense?: (entry: DailyExpenseEntry) => void;
   currency: string;
   staffLoans?: StaffLoanEntry[];
   salary?: StaffSalaryEntry[];

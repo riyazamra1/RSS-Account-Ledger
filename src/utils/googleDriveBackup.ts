@@ -5,11 +5,12 @@ const AUTO_SYNC_CONFIG_KEY = 'rss_account_ledger_gdrive_sync_config_v2';
 
 export interface GoogleDriveSyncConfig {
   enabled: boolean;
-  frequency: 'daily' | '12h' | 'manual' | 'every_change';
+  frequency: '5min' | '10min' | '30min' | '1h' | 'daily' | '12h' | 'manual' | 'every_change';
   lastSyncedAt: string | null;
   lastSyncStatus: 'success' | 'failed' | 'never';
   lastFileId?: string;
   accessToken?: string;
+  clientId?: string;
 }
 
 export function getDriveSyncConfig(): GoogleDriveSyncConfig {
@@ -26,6 +27,7 @@ export function getDriveSyncConfig(): GoogleDriveSyncConfig {
     frequency: 'every_change',
     lastSyncedAt: null,
     lastSyncStatus: 'never',
+    clientId: '',
   };
 }
 
@@ -146,4 +148,36 @@ export function triggerAutoSyncOnEveryChange(workbookData: ExcelWorkbookData) {
       // silent background sync
     }
   }, 5000);
+}
+
+declare const window: any;
+
+export function requestGoogleDriveToken(
+  clientId: string,
+  onSuccess: (token: string) => void,
+  onError: (errorMsg: string) => void
+) {
+  if (typeof window === 'undefined' || !window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+    onError('Google Identity Services script not loaded. Please check your internet connection.');
+    return;
+  }
+  try {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId || '876600270674-apps.googleusercontent.com',
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: (response: any) => {
+        if (response && response.access_token) {
+          onSuccess(response.access_token);
+        } else {
+          onError('Failed to obtain Google access token.');
+        }
+      },
+      error_callback: (err: any) => {
+        onError(err?.message || 'Google OAuth popup error or blocked by browser.');
+      },
+    });
+    client.requestAccessToken();
+  } catch (e: any) {
+    onError(e?.message || 'Could not launch Google Sign-In.');
+  }
 }
