@@ -1,4 +1,4 @@
-# Windows x64 build; explicitly pin the private repository and checkout folder.
+# Windows x64 build; explicitly pin the private repository and checkout folder. Disable implicit publishing in the package build script.
 name: Windows Desktop Build
 
 on:
