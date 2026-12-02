@@ -1,9 +1,9 @@
-# Windows x64 build; repository name normalized for Windows checkout.
+# Windows x64 build; explicitly pin the private repository and checkout folder.
 name: Windows Desktop Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, deploy/cloudflare-ledger-subpath]
     paths:
       - "src/**"
       - "public/**"
@@ -11,6 +11,7 @@ on:
       - "preload.cjs"
       - "server.ts"
       - "package.json"
+      - "package-lock.json"
       - "bun.lock"
       - "vite.config.ts"
       - "tsconfig.json"
@@ -30,31 +31,45 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          path: ledger-source
+          repository: riyazamra1/RSS-Account-Ledger
+          ref: ${{ github.ref }}
+          path: ledger-src
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: ledger-src/package-lock.json
 
       - name: Install dependencies
-        working-directory: ledger-source
+        working-directory: ledger-src
         run: npm install --no-audit --no-fund
 
       - name: TypeScript check
-        working-directory: ledger-source
+        working-directory: ledger-src
         run: npm run lint
 
       - name: Build Windows installer and portable executable
-        working-directory: ledger-source
+        working-directory: ledger-src
         run: npm run desktop:build
+
+      - name: Verify executable outputs
+        working-directory: ledger-src
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem release -Filter *.exe -File
+          if ($files.Count -lt 2) {
+            throw "Expected Windows installer and portable EXE; found $($files.Count) EXE file(s)."
+          }
+          $files | Format-Table Name, Length
 
       - name: Upload Windows executables
         uses: actions/upload-artifact@v4
         with:
           name: RSS-Account-Ledger-Windows-x64
           path: |
-            ledger-source/release/*.exe
-            ledger-source/release/*.blockmap
+            ledger-src/release/*.exe
+            ledger-src/release/*.blockmap
           if-no-files-found: error
           retention-days: 30
