@@ -301,8 +301,10 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                 </label>
                 <input
                   type="number"
-                  value={openingCash}
-                  onChange={(e) => setOpeningCash(Number(e.target.value))}
+                  placeholder="0.00"
+                  value={openingCash === 0 ? '' : openingCash}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => setOpeningCash(e.target.value === '' ? 0 : Number(e.target.value))}
                   className="w-full px-3 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md"
                 />
               </div>
@@ -312,8 +314,10 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                 </label>
                 <input
                   type="number"
-                  value={openingBank}
-                  onChange={(e) => setOpeningBank(Number(e.target.value))}
+                  placeholder="0.00"
+                  value={openingBank === 0 ? '' : openingBank}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => setOpeningBank(e.target.value === '' ? 0 : Number(e.target.value))}
                   className="w-full px-3 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md"
                 />
               </div>

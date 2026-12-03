@@ -10,11 +10,13 @@ import {
   Clock,
   Calculator,
   ArrowRight,
+  Edit2,
 } from 'lucide-react';
 
 interface LoanViewProps {
   loans: LoanEntry[];
   onAddLoan: () => void;
+  onEditLoan?: (entry: LoanEntry) => void;
   onDeleteLoan: (id: string) => void;
   onRecordEMIPayment: (loanId: string, emiAmount: number) => void;
   currency: string;
@@ -24,6 +26,7 @@ interface LoanViewProps {
 export const LoanView: React.FC<LoanViewProps> = ({
   loans,
   onAddLoan,
+  onEditLoan,
   onDeleteLoan,
   onRecordEMIPayment,
   currency,
@@ -180,6 +183,15 @@ export const LoanView: React.FC<LoanViewProps> = ({
                       >
                         Pay EMI
                       </button>
+                      {onEditLoan && (
+                        <button
+                          onClick={() => onEditLoan(l)}
+                          className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"
+                          title="Edit loan record"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => onDeleteLoan(l.id)}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
@@ -251,8 +263,9 @@ export const LoanView: React.FC<LoanViewProps> = ({
               </span>
               <input
                 type="number"
-                value={calcPrincipal}
-                onChange={(e) => setCalcPrincipal(Number(e.target.value))}
+                value={calcPrincipal === 0 ? '' : calcPrincipal}
+                onChange={(e) => setCalcPrincipal(e.target.value === '' ? 0 : Number(e.target.value))}
+                onFocus={(e) => e.target.select()}
                 className="w-full pl-8 pr-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500"
               />
             </div>
@@ -265,8 +278,9 @@ export const LoanView: React.FC<LoanViewProps> = ({
             <input
               type="number"
               step="0.1"
-              value={calcRate}
-              onChange={(e) => setCalcRate(Number(e.target.value))}
+              value={calcRate === 0 ? '' : calcRate}
+              onChange={(e) => setCalcRate(e.target.value === '' ? 0 : Number(e.target.value))}
+              onFocus={(e) => e.target.select()}
               className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>
@@ -277,8 +291,9 @@ export const LoanView: React.FC<LoanViewProps> = ({
             </label>
             <input
               type="number"
-              value={calcTenure}
-              onChange={(e) => setCalcTenure(Number(e.target.value))}
+              value={calcTenure === 0 ? '' : calcTenure}
+              onChange={(e) => setCalcTenure(e.target.value === '' ? 0 : Number(e.target.value))}
+              onFocus={(e) => e.target.select()}
               className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>

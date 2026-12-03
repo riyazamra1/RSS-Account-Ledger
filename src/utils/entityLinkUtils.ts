@@ -10,6 +10,8 @@ import type {
   DailyExpenseEntry,
   HistoryLogEntry,
   PaymentMode,
+  CustomerMaster,
+  SupplierMaster,
 } from '../types';
 
 export type EntityType = 'staff' | 'customer' | 'supplier' | 'lender' | 'party';
@@ -171,6 +173,8 @@ export interface LedgerDataset {
   dayBook: DayBookEntry[];
   sales: SalesEntry[];
   purchases: PurchaseEntry[];
+  customers?: CustomerMaster[];
+  suppliers?: SupplierMaster[];
   staffList: StaffMember[];
   salary: StaffSalaryEntry[];
   staffLoans: StaffLoanEntry[];
@@ -331,8 +335,17 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
     coveredNames.add(norm(staff.employeeName));
   });
 
-  // 2. Customer Profiles (from Sales)
-  const customerNames = new Map<string, { displayName: string; contactNo: string }>();
+  // 2. Customer Profiles (from CustomerMaster + Sales)
+  const customerNames = new Map<string, { displayName: string; contactNo: string; code?: string }>();
+  (data.customers || []).forEach((c) => {
+    const k = norm(c.name);
+    if (!k) return;
+    customerNames.set(k, {
+      displayName: c.name.trim(),
+      contactNo: c.mobileNumber || '',
+      code: c.customerId || undefined,
+    });
+  });
   data.sales.forEach((s) => {
     const k = norm(s.customerName);
     if (!k) return;
@@ -340,6 +353,7 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
     customerNames.set(k, {
       displayName: prev?.displayName || s.customerName.trim(),
       contactNo: s.contactNo && s.contactNo !== 'N/A' ? s.contactNo : prev?.contactNo || '',
+      code: prev?.code,
     });
   });
 
@@ -361,7 +375,7 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
         key: `customer:${k}`,
         type: 'customer',
         displayName: info.displayName,
-        codeOrId: info.contactNo || undefined,
+        codeOrId: info.code || info.contactNo || undefined,
         contactNo: info.contactNo || undefined,
         subtitle: info.contactNo ? `Customer · ${info.contactNo}` : 'Customer / Buyer',
         totalBilledOrEarned,
@@ -394,11 +408,22 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
     coveredNames.add(k);
   });
 
-  // 3. Supplier Profiles (from Purchases)
+  // 3. Supplier Profiles (from SupplierMaster + Purchases)
   const supplierNames = new Map<
     string,
-    { displayName: string; category: string; paymentMode: PaymentMode }
+    { displayName: string; category: string; paymentMode: PaymentMode; code?: string; contactNo?: string }
   >();
+  (data.suppliers || []).forEach((s) => {
+    const k = norm(s.name);
+    if (!k) return;
+    supplierNames.set(k, {
+      displayName: s.name.trim(),
+      category: s.category || 'General Stock',
+      paymentMode: s.defaultPaymentMode || 'Cash',
+      code: s.supplierId || undefined,
+      contactNo: s.mobileNumber || undefined,
+    });
+  });
   data.purchases.forEach((p) => {
     const k = norm(p.supplierName);
     if (!k) return;
@@ -407,6 +432,8 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
       displayName: prev?.displayName || p.supplierName.trim(),
       category: p.category || prev?.category || 'General Stock',
       paymentMode: p.paymentMode || prev?.paymentMode || 'Cash',
+      code: prev?.code,
+      contactNo: prev?.contactNo,
     });
   });
 

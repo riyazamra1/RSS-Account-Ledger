@@ -12,12 +12,14 @@ import {
   UserPlus,
   Wallet,
   ExternalLink,
+  Edit2,
 } from 'lucide-react';
 
 interface SalaryViewProps {
   salary: StaffSalaryEntry[];
   staffList: StaffMember[];
   onAddSalary: (preselectedStaffId?: string) => void;
+  onEditSalary?: (entry: StaffSalaryEntry) => void;
   onDeleteSalary: (id: string) => void;
   onMarkPaid: (id: string) => void;
   onPrintPaySlip: (entry: StaffSalaryEntry) => void;
@@ -31,6 +33,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
   salary,
   staffList,
   onAddSalary,
+  onEditSalary,
   onDeleteSalary,
   onMarkPaid,
   onPrintPaySlip,
@@ -503,6 +506,15 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
                             className="px-1.5 py-0.5 text-[10px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded hover:bg-emerald-100"
                           >
                             Disburse
+                          </button>
+                        )}
+                        {onEditSalary && (
+                          <button
+                            onClick={() => onEditSalary(s)}
+                            className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"
+                            title="Edit salary record"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
                           </button>
                         )}
                         <button

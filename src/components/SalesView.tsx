@@ -12,11 +12,13 @@ import {
   AlertCircle,
   Clock,
   ArrowUpRight,
+  Edit2,
 } from 'lucide-react';
 
 interface SalesViewProps {
   sales: SalesEntry[];
   onAddSales: () => void;
+  onEditSales?: (entry: SalesEntry) => void;
   onDeleteSales: (id: string) => void;
   onUpdatePayment: (id: string, newPaidAmount: number) => void;
   onPrintInvoice: (entry: SalesEntry) => void;
@@ -28,6 +30,7 @@ interface SalesViewProps {
 export const SalesView: React.FC<SalesViewProps> = ({
   sales,
   onAddSales,
+  onEditSales,
   onDeleteSales,
   onUpdatePayment,
   onPrintInvoice,
@@ -219,6 +222,15 @@ export const SalesView: React.FC<SalesViewProps> = ({
                           title="Settle full balance"
                         >
                           Mark Paid
+                        </button>
+                      )}
+                      {onEditSales && (
+                        <button
+                          onClick={() => onEditSales(item)}
+                          className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"
+                          title="Edit invoice"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                       <button

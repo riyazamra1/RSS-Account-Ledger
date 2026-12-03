@@ -11,11 +11,13 @@ import {
   CheckCircle,
   Clock,
   Package,
+  Edit2,
 } from 'lucide-react';
 
 interface PurchaseViewProps {
   purchases: PurchaseEntry[];
   onAddPurchase: () => void;
+  onEditPurchase?: (entry: PurchaseEntry) => void;
   onDeletePurchase: (id: string) => void;
   onUpdatePayment: (id: string, newPaidAmount: number) => void;
   onPrintPurchaseBill?: (entry: PurchaseEntry) => void;
@@ -27,6 +29,7 @@ interface PurchaseViewProps {
 export const PurchaseView: React.FC<PurchaseViewProps> = ({
   purchases,
   onAddPurchase,
+  onEditPurchase,
   onDeletePurchase,
   onUpdatePayment,
   onPrintPurchaseBill,
@@ -208,6 +211,15 @@ export const PurchaseView: React.FC<PurchaseViewProps> = ({
                           title="Settle full bill"
                         >
                           Mark Paid
+                        </button>
+                      )}
+                      {onEditPurchase && (
+                        <button
+                          onClick={() => onEditPurchase(p)}
+                          className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"
+                          title="Edit purchase bill"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                       {onPrintPurchaseBill && (

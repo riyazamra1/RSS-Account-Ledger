@@ -13,11 +13,13 @@ import {
   Package,
   Coffee,
   FileText,
+  Edit2,
 } from 'lucide-react';
 
 interface ExpenseViewProps {
   expenses: DailyExpenseEntry[];
   onAddExpense: () => void;
+  onEditExpense?: (entry: DailyExpenseEntry) => void;
   onDeleteExpense: (id: string) => void;
   onPrintExpenseVoucher?: (entry: DailyExpenseEntry) => void;
   currency: string;
@@ -27,6 +29,7 @@ interface ExpenseViewProps {
 export const ExpenseView: React.FC<ExpenseViewProps> = ({
   expenses,
   onAddExpense,
+  onEditExpense,
   onDeleteExpense,
   onPrintExpenseVoucher,
   currency,
@@ -168,6 +171,15 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({
                   </td>
                   <td className="py-2.5 px-2 text-center whitespace-nowrap no-print">
                     <div className="flex items-center justify-center gap-1">
+                      {onEditExpense && (
+                        <button
+                          onClick={() => onEditExpense(e)}
+                          className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"
+                          title="Edit expense"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {onPrintExpenseVoucher && (
                         <button
                           onClick={() => onPrintExpenseVoucher(e)}

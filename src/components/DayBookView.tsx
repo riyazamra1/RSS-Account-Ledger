@@ -1,5 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { CompanyProfile, DayBookEntry } from '../types';
+import {
+  CompanyProfile,
+  DayBookEntry,
+  StaffMember,
+  CustomerMaster,
+  SupplierMaster,
+  BankMaster,
+  SRI_LANKA_BANKS,
+} from '../types';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { matchesDayBook } from '../utils/searchUtils';
 import {
@@ -8,6 +16,7 @@ import {
   Filter,
   Printer,
   Trash2,
+  Edit2,
   Calendar,
   CheckCircle,
   ArrowDownRight,
@@ -28,8 +37,13 @@ import {
 interface DayBookViewProps {
   company: CompanyProfile;
   dayBook: DayBookEntry[];
+  staffList?: StaffMember[];
+  customers?: CustomerMaster[];
+  suppliers?: SupplierMaster[];
+  banks?: BankMaster[];
   onAddEntry: () => void;
   onQuickAddEntry: (entry: DayBookEntry) => void;
+  onEditEntry?: (entry: DayBookEntry) => void;
   onDeleteEntry: (id: string) => void;
   onPrintVoucher: (entry: DayBookEntry) => void;
   onPrintReport?: (report: DayBookReportPdfPayload) => void;
@@ -42,8 +56,13 @@ interface DayBookViewProps {
 export const DayBookView: React.FC<DayBookViewProps> = ({
   company,
   dayBook,
+  staffList = [],
+  customers = [],
+  suppliers = [],
+  banks = [],
   onAddEntry,
   onQuickAddEntry,
+  onEditEntry,
   onDeleteEntry,
   onPrintVoucher,
   onPrintReport,
@@ -469,19 +488,15 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             className="sm:col-span-2 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
             required
           />
-          <input
-            type="text"
-            value={qParty}
-            onChange={(e) => setQParty(e.target.value)}
-            placeholder="Party / Customer"
-            aria-label="Party Name"
-            className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
-          />
           <select
             value={qType}
-            onChange={(e) => setQType(e.target.value as DayBookEntry['accountType'])}
+            onChange={(e) => {
+              const nextType = e.target.value as DayBookEntry['accountType'];
+              setQType(nextType);
+              setQParty('');
+            }}
             aria-label="Account Type"
-            className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200"
+            className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
           >
             <option value="Sales">Sales</option>
             <option value="Customer Receipt">Customer Receipt</option>
@@ -493,6 +508,109 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             <option value="Contra (Cash/Bank)">Contra</option>
             <option value="Capital/Misc">Capital/Misc</option>
           </select>
+          {qType === 'Salary' && staffList.length > 0 ? (
+            <select
+              value={qParty}
+              onChange={(e) => {
+                const val = e.target.value;
+                setQParty(val);
+                if (val && !qParticulars) {
+                  setQParticulars(`Salary payment - ${val}`);
+                }
+              }}
+              aria-label="Select Staff Member"
+              className="px-2 py-1.5 bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+            >
+              <option value="">-- Select Staff ({staffList.length}) --</option>
+              {staffList.map((s) => (
+                <option key={s.id} value={s.employeeName}>
+                  {s.employeeName} ({s.employeeId})
+                </option>
+              ))}
+            </select>
+          ) : (qType === 'Sales' || qType === 'Customer Receipt') && customers.length > 0 ? (
+            <select
+              value={qParty}
+              onChange={(e) => {
+                const val = e.target.value;
+                setQParty(val);
+                if (val && !qParticulars) {
+                  setQParticulars(`${qType} - ${val}`);
+                }
+              }}
+              aria-label="Select Customer"
+              className="px-2 py-1.5 bg-blue-50/50 dark:bg-blue-950/30 border border-blue-300 dark:border-blue-800 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+            >
+              <option value="">-- Select Customer ({customers.length}) --</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name} {c.customerId ? `(${c.customerId})` : ''}
+                </option>
+              ))}
+            </select>
+          ) : (qType === 'Purchase' || qType === 'Vendor Payment') && suppliers.length > 0 ? (
+            <select
+              value={qParty}
+              onChange={(e) => {
+                const val = e.target.value;
+                setQParty(val);
+                if (val && !qParticulars) {
+                  setQParticulars(`${qType} - ${val}`);
+                }
+              }}
+              aria-label="Select Supplier"
+              className="px-2 py-1.5 bg-amber-50/50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+            >
+              <option value="">-- Select Supplier ({suppliers.length}) --</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.name}>
+                  {s.name} {s.supplierId ? `(${s.supplierId})` : ''}
+                </option>
+              ))}
+            </select>
+          ) : qType === 'Loan' || qType === 'Contra (Cash/Bank)' ? (
+            <select
+              value={qParty}
+              onChange={(e) => {
+                const val = e.target.value;
+                setQParty(val);
+                if (val && !qParticulars) {
+                  setQParticulars(`${qType} - ${val}`);
+                }
+              }}
+              aria-label="Select Bank"
+              className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+            >
+              <option value="">-- Select Bank --</option>
+              {banks.map((b) => (
+                <option key={b.id} value={`${b.bankName} (${b.accountName})`}>
+                  {b.bankName} ({b.accountName})
+                </option>
+              ))}
+              {SRI_LANKA_BANKS.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              type="text"
+              value={qParty}
+              onChange={(e) => setQParty(e.target.value)}
+              placeholder={
+                qType === 'Salary'
+                  ? 'Staff Name'
+                  : qType === 'Sales' || qType === 'Customer Receipt'
+                  ? 'Customer Name'
+                  : qType === 'Purchase' || qType === 'Vendor Payment'
+                  ? 'Supplier Name'
+                  : 'Party / Payee'
+              }
+              aria-label="Party Name"
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
+            />
+          )}
           <input
             type="number"
             min="0"
@@ -674,6 +792,15 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
+                      {onEditEntry && (
+                        <button
+                          onClick={() => onEditEntry(row)}
+                          className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition-colors"
+                          title="Edit entry"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => onDeleteEntry(row.id)}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"

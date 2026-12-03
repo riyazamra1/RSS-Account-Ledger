@@ -8,6 +8,7 @@ export type SheetTab =
   | 'customers'
   | 'suppliers'
   | 'staff'
+  | 'banks'
   | 'salary'
   | 'staff_loans'
   | 'loans'
@@ -104,6 +105,17 @@ export interface SupplierMaster {
   category?: string;
   address?: string;
   defaultPaymentMode?: PaymentMode;
+  notes?: string;
+}
+
+export interface BankMaster {
+  id: string;
+  accountName: string;
+  bankName: string; // From SRI_LANKA_BANKS
+  accountNumber: string;
+  branch: string;
+  accountType: 'Current' | 'Savings' | 'Fixed Deposit' | 'Overdraft';
+  openingBalance: number;
   notes?: string;
 }
 

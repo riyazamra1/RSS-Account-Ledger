@@ -14,6 +14,8 @@ import {
   PaymentMode,
   CustomerMaster,
   SupplierMaster,
+  BankMaster,
+  SRI_LANKA_BANKS,
 } from '../types';
 import type { LinkedEntityProfile } from '../utils/entityLinkUtils';
 import { X, Link2 } from 'lucide-react';
@@ -26,8 +28,13 @@ interface AddTransactionModalProps {
   staffList: StaffMember[];
   customers?: CustomerMaster[];
   suppliers?: SupplierMaster[];
+  banks?: BankMaster[];
   preselectedStaffId?: string;
   preselectedExpenseCategory?: ExpenseCategory;
+  editingRecord?: {
+    type: 'daybook' | 'sales' | 'purchases' | 'salary' | 'loans' | 'cheques' | 'expenses';
+    data: any;
+  } | null;
   onAddStaffMember: (member: StaffMember) => void;
   onAddDayBook: (entry: DayBookEntry) => void;
   onAddSales: (entry: SalesEntry) => void;
@@ -36,6 +43,13 @@ interface AddTransactionModalProps {
   onAddLoan: (entry: LoanEntry) => void;
   onAddCheque: (entry: ChequeEntry) => void;
   onAddExpense: (entry: DailyExpenseEntry) => void;
+  onUpdateDayBook?: (entry: DayBookEntry) => void;
+  onUpdateSales?: (entry: SalesEntry) => void;
+  onUpdatePurchase?: (entry: PurchaseEntry) => void;
+  onUpdateSalary?: (entry: StaffSalaryEntry) => void;
+  onUpdateLoan?: (entry: LoanEntry) => void;
+  onUpdateCheque?: (entry: ChequeEntry) => void;
+  onUpdateExpense?: (entry: DailyExpenseEntry) => void;
   currency: string;
   staffLoans?: StaffLoanEntry[];
   salary?: StaffSalaryEntry[];
@@ -60,8 +74,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   staffList,
   customers = [],
   suppliers = [],
+  banks = [],
   preselectedStaffId,
   preselectedExpenseCategory,
+  editingRecord = null,
   onAddStaffMember,
   onAddDayBook,
   onAddSales,
@@ -70,6 +86,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onAddLoan,
   onAddCheque,
   onAddExpense,
+  onUpdateDayBook,
+  onUpdateSales,
+  onUpdatePurchase,
+  onUpdateSalary,
+  onUpdateLoan,
+  onUpdateCheque,
+  onUpdateExpense,
   currency,
   staffLoans = [],
   salary = [],
@@ -86,11 +109,21 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   // Common date default
   const todayStr = new Date().toISOString().slice(0, 10);
 
+  // Combined Bank Options (Sri Lanka Banks + Custom Bank Accounts)
+  const allBankOptions = useMemo(() => {
+    const customNames = banks
+      .map((b) => (b.accountName ? `${b.bankName} (${b.accountName})` : b.bankName))
+      .filter(Boolean);
+    const rawNames = banks.map((b) => b.bankName).filter(Boolean);
+    return Array.from(new Set([...customNames, ...rawNames, ...SRI_LANKA_BANKS]));
+  }, [banks]);
+
   // 1. Day Book State
   const [dbDate, setDbDate] = useState(todayStr);
   const [dbVoucher, setDbVoucher] = useState(`VR-${Math.floor(2600 + Math.random() * 400)}`);
   const [dbParticulars, setDbParticulars] = useState('');
   const [dbParty, setDbParty] = useState('');
+  const [dbCustomPartyMode, setDbCustomPartyMode] = useState(false);
   const [dbType, setDbType] = useState<DayBookEntry['accountType']>('Sales');
   const [dbCashIn, setDbCashIn] = useState(0);
   const [dbCashOut, setDbCashOut] = useState(0);
@@ -102,11 +135,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [slInvoice, setSlInvoice] = useState(`INV-${Math.floor(4100 + Math.random() * 400)}`);
   const [slDate, setSlDate] = useState(todayStr);
   const [slCustomer, setSlCustomer] = useState('');
+  const [slCustomCustomerMode, setSlCustomCustomerMode] = useState(false);
   const [slContact, setSlContact] = useState('');
   const [slItems, setSlItems] = useState('');
-  const [slQty, setSlQty] = useState(10);
-  const [slUnitPrice, setSlUnitPrice] = useState(500);
-  const [slTaxPercent, setSlTaxPercent] = useState(5);
+  const [slQty, setSlQty] = useState(1);
+  const [slUnitPrice, setSlUnitPrice] = useState(0);
+  const [slTaxPercent, setSlTaxPercent] = useState(0);
   const [slAmountPaid, setSlAmountPaid] = useState(0);
   const [slDueDate, setSlDueDate] = useState(todayStr);
 
@@ -114,9 +148,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [purBill, setPurBill] = useState(`PO-${Math.floor(8820 + Math.random() * 200)}`);
   const [purDate, setPurDate] = useState(todayStr);
   const [purSupplier, setPurSupplier] = useState('');
+  const [purCustomSupplierMode, setPurCustomSupplierMode] = useState(false);
   const [purCategory, setPurCategory] = useState('Home & Personal Care');
   const [purItems, setPurItems] = useState('');
-  const [purTotal, setPurTotal] = useState(25000);
+  const [purTotal, setPurTotal] = useState(0);
   const [purPaid, setPurPaid] = useState(0);
   const [purDueDate, setPurDueDate] = useState(todayStr);
   const [purMode, setPurMode] = useState<PaymentMode>('Cash');
@@ -131,7 +166,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     staffList[0]?.designation || 'Route Sales Rep'
   );
   const [empPeriod, setEmpPeriod] = useState(todayStr);
-  const [empDailyRate, setEmpDailyRate] = useState(staffList[0]?.dailyRate || 900);
+  const [empDailyRate, setEmpDailyRate] = useState(staffList[0]?.dailyRate || 0);
   const [empDays, setEmpDays] = useState(1);
   const [empBonus, setEmpBonus] = useState(0);
   const [empDeduction, setEmpDeduction] = useState(0);
@@ -142,23 +177,24 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   // 5. Loan State
   const [loanNo, setLoanNo] = useState(`LN-${Math.floor(1000 + Math.random() * 9000)}`);
-  const [loanLender, setLoanLender] = useState('');
+  const [loanLender, setLoanLender] = useState<string>(SRI_LANKA_BANKS[0]);
   const [loanType, setLoanType] = useState<LoanEntry['loanType']>('Business Term Loan');
-  const [loanPrincipal, setLoanPrincipal] = useState(300000);
-  const [loanRate, setLoanRate] = useState(9.5);
-  const [loanTenure, setLoanTenure] = useState(36);
-  const [loanEMI, setLoanEMI] = useState(9610);
+  const [loanPrincipal, setLoanPrincipal] = useState(0);
+  const [loanRate, setLoanRate] = useState(0);
+  const [loanTenure, setLoanTenure] = useState(12);
+  const [loanEMI, setLoanEMI] = useState(0);
   const [loanStartDate, setLoanStartDate] = useState(todayStr);
   const [loanNextDue, setLoanNextDue] = useState(todayStr);
 
   // 6. Cheque State
   const [chqNo, setChqNo] = useState(`CHQ-${Math.floor(100000 + Math.random() * 900000)}`);
-  const [chqBank, setChqBank] = useState('');
+  const [chqBank, setChqBank] = useState<string>(SRI_LANKA_BANKS[0]);
   const [chqParty, setChqParty] = useState('');
   const [chqType, setChqType] = useState<'Received' | 'Issued'>('Received');
   const [chqIssueDate, setChqIssueDate] = useState(todayStr);
   const [chqDueDate, setChqDueDate] = useState(todayStr);
-  const [chqAmount, setChqAmount] = useState(15000);
+  const [chqAmount, setChqAmount] = useState(0);
+  const [chqStatus, setChqStatus] = useState<ChequeEntry['status']>('Pending');
   const [chqNotes, setChqNotes] = useState('');
 
   // 7. Expense State
@@ -168,7 +204,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     useState<DailyExpenseEntry['category']>('Fuel & Transportation');
   const [expDesc, setExpDesc] = useState('');
   const [expPayee, setExpPayee] = useState('');
-  const [expAmount, setExpAmount] = useState(1200);
+  const [expAmount, setExpAmount] = useState(0);
   const [expMode, setExpMode] = useState<PaymentMode>('Cash');
   const [expApproved, setExpApproved] = useState(currentUserName || 'RSS Admin');
 
@@ -180,6 +216,48 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     () => linkedProfiles.filter((p) => p.type === 'supplier'),
     [linkedProfiles]
   );
+
+  // Combined Customer List (from Customer Master + Linked Customer Profiles)
+  const unifiedCustomers = useMemo(() => {
+    const map = new Map<string, { name: string; code?: string; contact?: string }>();
+    customers.forEach((c) => {
+      if (c.name?.trim()) {
+        map.set(c.name.trim().toLowerCase(), {
+          name: c.name.trim(),
+          code: c.customerId,
+          contact: c.phone,
+        });
+      }
+    });
+    customerProfiles.forEach((p) => {
+      const k = p.name.trim().toLowerCase();
+      if (!map.has(k)) {
+        map.set(k, { name: p.name.trim(), code: p.code, contact: p.contact });
+      }
+    });
+    return Array.from(map.values());
+  }, [customers, customerProfiles]);
+
+  // Combined Supplier List (from Supplier Master + Linked Supplier Profiles)
+  const unifiedSuppliers = useMemo(() => {
+    const map = new Map<string, { name: string; code?: string; category?: string }>();
+    suppliers.forEach((s) => {
+      if (s.name?.trim()) {
+        map.set(s.name.trim().toLowerCase(), {
+          name: s.name.trim(),
+          code: s.supplierId,
+          category: s.category,
+        });
+      }
+    });
+    supplierProfiles.forEach((p) => {
+      const k = p.name.trim().toLowerCase();
+      if (!map.has(k)) {
+        map.set(k, { name: p.name.trim(), code: p.code, category: p.category });
+      }
+    });
+    return Array.from(map.values());
+  }, [suppliers, supplierProfiles]);
 
   const matchedCustomerProfile = useMemo(() => {
     const q = slCustomer.trim().toLowerCase();
@@ -241,7 +319,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setEmpId(`EMP-${nextNum}`);
       setEmpName('');
       setEmpDesignation('Route Sales Rep');
-      setEmpDailyRate(850);
+      setEmpDailyRate(0);
       setEmpMode('Cash');
     } else {
       const found = staffList.find((m) => m.employeeId === key);
@@ -257,11 +335,109 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      if (editingRecord) {
+        setActiveTab(editingRecord.type);
+        const d = editingRecord.data;
+        if (editingRecord.type === 'daybook') {
+          setDbDate(d.date || todayStr);
+          setDbVoucher(d.voucherNo || '');
+          setDbParticulars(d.particulars || '');
+          setDbParty(d.partyName || '');
+          setDbCustomPartyMode(false);
+          setDbType(d.accountType || 'Sales');
+          setDbCashIn(d.cashIn || 0);
+          setDbCashOut(d.cashOut || 0);
+          setDbBankIn(d.bankIn || 0);
+          setDbBankOut(d.bankOut || 0);
+          setDbRemarks(d.remarks || '');
+        } else if (editingRecord.type === 'sales') {
+          setSlInvoice(d.invoiceNo || '');
+          setSlDate(d.date || todayStr);
+          setSlCustomer(d.customerName || '');
+          setSlCustomCustomerMode(false);
+          setSlContact(d.contactNo || '');
+          setSlItems(d.itemsDescription || '');
+          setSlQty(d.quantity || 1);
+          setSlUnitPrice(d.unitPrice || 0);
+          setSlTaxPercent(d.taxPercent || 0);
+          setSlAmountPaid(d.amountPaid || 0);
+          setSlDueDate(d.dueDate || todayStr);
+        } else if (editingRecord.type === 'purchases') {
+          setPurBill(d.billNo || '');
+          setPurDate(d.date || todayStr);
+          setPurSupplier(d.supplierName || '');
+          setPurCustomSupplierMode(false);
+          setPurCategory(d.category || 'Home & Personal Care');
+          setPurItems(d.itemsDescription || '');
+          setPurTotal(d.totalAmount || 0);
+          setPurPaid(d.amountPaid || 0);
+          setPurDueDate(d.dueDate || todayStr);
+          setPurMode(d.paymentMode || 'Cash');
+        } else if (editingRecord.type === 'salary') {
+          const found = staffList.find((m) => m.employeeId === d.employeeId);
+          setSelectedStaffKey(found ? found.employeeId : '__NEW__');
+          setEmpId(d.employeeId || '');
+          setEmpName(d.employeeName || '');
+          setEmpDesignation(d.designation || '');
+          setEmpPeriod(d.monthYear || todayStr);
+          setEmpDailyRate(d.dailyRate || 0);
+          setEmpDays(d.attendanceDays || 1);
+          setEmpBonus(d.overtimeBonus || 0);
+          setEmpDeduction(d.advanceDeductions || 0);
+          setEmpLoanDeductions(d.loanDeductions || 0);
+          setEmpStatus(d.paymentStatus || 'Paid');
+          setEmpPaidDate(d.paymentDate || todayStr);
+          setEmpMode(d.paymentMode || 'Cash');
+        } else if (editingRecord.type === 'loans') {
+          setLoanNo(d.loanNo || '');
+          setLoanLender(d.lenderName || SRI_LANKA_BANKS[0]);
+          setLoanType(d.loanType || 'Business Term Loan');
+          setLoanPrincipal(d.principalAmount || 0);
+          setLoanRate(d.interestRateAnnual || 0);
+          setLoanTenure(d.tenureMonths || 12);
+          setLoanEMI(d.monthlyEMI || 0);
+          setLoanStartDate(d.startDate || todayStr);
+          setLoanNextDue(d.nextDueDate || todayStr);
+        } else if (editingRecord.type === 'cheques') {
+          setChqNo(d.chequeNo || '');
+          setChqBank(d.bankName || SRI_LANKA_BANKS[0]);
+          setChqParty(d.partyName || '');
+          setChqType(d.type || 'Received');
+          setChqIssueDate(d.issueDate || todayStr);
+          setChqDueDate(d.dueDate || todayStr);
+          setChqAmount(d.amount || 0);
+          setChqStatus(d.status || 'Pending');
+          setChqNotes(d.notes || '');
+        } else if (editingRecord.type === 'expenses') {
+          setExpVoucher(d.voucherNo || '');
+          setExpDate(d.date || todayStr);
+          setExpCategory(d.category || 'Fuel & Transportation');
+          setExpDesc(d.description || '');
+          setExpPayee(d.paidTo || '');
+          setExpAmount(d.amount || 0);
+          setExpMode(d.paymentMode || 'Cash');
+          setExpApproved(d.approvedBy || currentUserName || 'RSS Admin');
+        }
+        return;
+      }
+
       setActiveTab(resolveFormTab(defaultTab));
+      setDbCustomPartyMode(false);
+      setSlCustomCustomerMode(false);
+      setPurCustomSupplierMode(false);
       setPurMode('Cash');
       setEmpMode('Cash');
       setExpMode('Cash');
       setExpApproved(currentUserName || 'RSS Admin');
+      setChqBank(allBankOptions[0] || SRI_LANKA_BANKS[0]);
+      setChqAmount(0);
+      setExpAmount(0);
+      setPurTotal(0);
+      setPurPaid(0);
+      setSlUnitPrice(0);
+      setSlAmountPaid(0);
+      setLoanPrincipal(0);
+      setLoanEMI(0);
       if (defaultTab === 'salary') {
         if (preselectedStaffId) {
           applyStaffSelection(preselectedStaffId);
@@ -283,7 +459,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, defaultTab, preselectedStaffId, preselectedExpenseCategory, currentUserName]);
+  }, [isOpen, defaultTab, preselectedStaffId, preselectedExpenseCategory, currentUserName, editingRecord]);
 
   if (!isOpen) return null;
 
@@ -299,12 +475,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     selectedStaffStats.activeLoanBalance - effectiveLoanDed
   );
 
+  const isEditingCurrentTab = Boolean(editingRecord && editingRecord.type === activeTab);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     if (activeTab === 'daybook') {
-      onAddDayBook({
-        id: `db-${Date.now()}`,
+      const payload: DayBookEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `db-${Date.now()}`,
         date: dbDate,
         voucherNo: dbVoucher,
         particulars: dbParticulars || 'Day Transaction',
@@ -315,7 +493,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         bankIn: Number(dbBankIn) || 0,
         bankOut: Number(dbBankOut) || 0,
         remarks: dbRemarks,
-      });
+      };
+      if (isEditingCurrentTab && onUpdateDayBook) {
+        onUpdateDayBook(payload);
+      } else {
+        onAddDayBook(payload);
+      }
     } else if (activeTab === 'sales') {
       const subtotal = Number(slQty) * Number(slUnitPrice);
       const taxAmount = subtotal * (Number(slTaxPercent) / 100);
@@ -325,8 +508,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       const paymentStatus: SalesEntry['paymentStatus'] =
         balanceDue <= 0 ? 'Paid' : amountPaid > 0 ? 'Partial' : 'Unpaid';
 
-      onAddSales({
-        id: `sl-${Date.now()}`,
+      const payload: SalesEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `sl-${Date.now()}`,
         invoiceNo: slInvoice,
         date: slDate,
         customerName: slCustomer || 'Valued Retailer',
@@ -342,7 +525,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         balanceDue,
         paymentStatus,
         dueDate: slDueDate,
-      });
+      };
+      if (isEditingCurrentTab && onUpdateSales) {
+        onUpdateSales(payload);
+      } else {
+        onAddSales(payload);
+      }
     } else if (activeTab === 'purchases') {
       const total = Number(purTotal) || 0;
       const paid = Number(purPaid) || 0;
@@ -350,8 +538,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       const paymentStatus: PurchaseEntry['paymentStatus'] =
         balanceDue <= 0 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid';
 
-      onAddPurchase({
-        id: `pur-${Date.now()}`,
+      const payload: PurchaseEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `pur-${Date.now()}`,
         billNo: purBill,
         date: purDate,
         supplierName: purSupplier || 'Vendor Depot',
@@ -363,7 +551,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         paymentStatus,
         dueDate: purDueDate,
         paymentMode: purMode,
-      });
+      };
+      if (isEditingCurrentTab && onUpdatePurchase) {
+        onUpdatePurchase(payload);
+      } else {
+        onAddPurchase(payload);
+      }
     } else if (activeTab === 'salary') {
       const rate = Number(empDailyRate) || 0;
       const days = Number(empDays) || 1;
@@ -388,8 +581,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         });
       }
 
-      onAddSalary({
-        id: `sal-${Date.now()}`,
+      const payload: StaffSalaryEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `sal-${Date.now()}`,
         employeeId: empId,
         employeeName: empName || 'Staff Member',
         designation: empDesignation,
@@ -404,39 +597,57 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         paymentStatus: empStatus,
         paymentDate: empPaidDate,
         paymentMode: empMode,
-      });
+      };
+      if (isEditingCurrentTab && onUpdateSalary) {
+        onUpdateSalary(payload);
+      } else {
+        onAddSalary(payload);
+      }
     } else if (activeTab === 'loans') {
-      onAddLoan({
-        id: `ln-${Date.now()}`,
+      const payload: LoanEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `ln-${Date.now()}`,
         loanNo,
-        lenderName: loanLender || 'Commercial Bank',
+        lenderName: loanLender || SRI_LANKA_BANKS[0],
         loanType,
         principalAmount: Number(loanPrincipal) || 0,
         interestRateAnnual: Number(loanRate) || 0,
         tenureMonths: Number(loanTenure) || 12,
         monthlyEMI: Number(loanEMI) || 0,
-        totalPaid: 0,
-        remainingPrincipal: Number(loanPrincipal) || 0,
+        totalPaid: isEditingCurrentTab ? editingRecord!.data.totalPaid || 0 : 0,
+        remainingPrincipal: isEditingCurrentTab
+          ? Math.max(0, (Number(loanPrincipal) || 0) - (editingRecord!.data.totalPaid || 0))
+          : Number(loanPrincipal) || 0,
         startDate: loanStartDate,
         nextDueDate: loanNextDue,
-        status: 'Active',
-      });
+        status: isEditingCurrentTab ? editingRecord!.data.status || 'Active' : 'Active',
+      };
+      if (isEditingCurrentTab && onUpdateLoan) {
+        onUpdateLoan(payload);
+      } else {
+        onAddLoan(payload);
+      }
     } else if (activeTab === 'cheques') {
-      onAddCheque({
-        id: `chq-${Date.now()}`,
+      const payload: ChequeEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `chq-${Date.now()}`,
         chequeNo: chqNo,
-        bankName: chqBank || 'State Bank',
+        bankName: chqBank || SRI_LANKA_BANKS[0],
         partyName: chqParty || 'Party Name',
         type: chqType,
         issueDate: chqIssueDate,
         dueDate: chqDueDate,
         amount: Number(chqAmount) || 0,
-        status: 'Pending',
+        status: isEditingCurrentTab ? chqStatus : 'Pending',
+        clearingDate: isEditingCurrentTab ? editingRecord!.data.clearingDate : undefined,
         notes: chqNotes,
-      });
+      };
+      if (isEditingCurrentTab && onUpdateCheque) {
+        onUpdateCheque(payload);
+      } else {
+        onAddCheque(payload);
+      }
     } else if (activeTab === 'expenses') {
-      onAddExpense({
-        id: `exp-${Date.now()}`,
+      const payload: DailyExpenseEntry = {
+        id: isEditingCurrentTab ? editingRecord!.data.id : `exp-${Date.now()}`,
         date: expDate,
         voucherNo: expVoucher,
         category: expCategory,
@@ -445,7 +656,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         amount: Number(expAmount) || 0,
         paymentMode: expMode,
         approvedBy: expApproved || 'Manager',
-      });
+      };
+      if (isEditingCurrentTab && onUpdateExpense) {
+        onUpdateExpense(payload);
+      } else {
+        onAddExpense(payload);
+      }
     }
 
     onClose();
@@ -468,7 +684,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              New Entry — {tabTitleMap[activeTab] || 'Transaction'}
+              {isEditingCurrentTab ? 'Edit Entry' : 'New Entry'} — {tabTitleMap[activeTab] || 'Transaction'}
             </h2>
             <p className="text-xs text-slate-500">
               Auto-calculates ledger balances and posts directly into the matching sheet.
@@ -557,45 +773,181 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Party Name (Customer, Supplier, Employee)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    list="rss-all-parties-list"
-                    placeholder="e.g. Metro Mart / HDFC Bank / Riyaz"
-                    value={dbParty}
-                    onChange={(e) => setDbParty(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  />
-                  <datalist id="rss-all-parties-list">
-                    {linkedProfiles.map((p) => (
-                      <option key={p.key} value={p.name}>
-                        {p.type.toUpperCase()}
-                        {p.code ? ` (${p.code})` : ''}
-                      </option>
-                    ))}
-                  </datalist>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Account Classification
                   </label>
                   <select
                     value={dbType}
-                    onChange={(e) => setDbType(e.target.value as any)}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                    onChange={(e) => {
+                      const nextType = e.target.value as DayBookEntry['accountType'];
+                      setDbType(nextType);
+                      setDbCustomPartyMode(false);
+                    }}
+                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md font-medium"
                   >
-                    <option value="Sales">Sales</option>
-                    <option value="Customer Receipt">Customer Receipt</option>
-                    <option value="Vendor Payment">Vendor Payment</option>
-                    <option value="Purchase">Purchase</option>
+                    <option value="Sales">Sales (Customer List)</option>
+                    <option value="Customer Receipt">Customer Receipt (Customer List)</option>
+                    <option value="Vendor Payment">Vendor Payment (Supplier List)</option>
+                    <option value="Purchase">Purchase (Supplier List)</option>
+                    <option value="Salary">Staff Salary (Staff List)</option>
                     <option value="Expense">Daily Expense</option>
-                    <option value="Salary">Staff Salary</option>
-                    <option value="Loan">Loan EMI</option>
+                    <option value="Loan">Loan EMI (Bank List)</option>
                     <option value="Contra (Cash/Bank)">Contra (Cash / Bank Transfer)</option>
                     <option value="Capital/Misc">Capital / Miscellaneous</option>
                   </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-medium text-slate-700 dark:text-slate-300">
+                      {dbType === 'Salary'
+                        ? 'Staff Member (Staff List)'
+                        : dbType === 'Sales' || dbType === 'Customer Receipt'
+                        ? 'Customer Name (Customer List)'
+                        : dbType === 'Purchase' || dbType === 'Vendor Payment'
+                        ? 'Supplier Name (Supplier List)'
+                        : dbType === 'Loan' || dbType === 'Contra (Cash/Bank)'
+                        ? 'Bank / Lender Name (Bank List)'
+                        : 'Party Name'}
+                    </label>
+                    {(dbType === 'Salary' ||
+                      dbType === 'Sales' ||
+                      dbType === 'Customer Receipt' ||
+                      dbType === 'Purchase' ||
+                      dbType === 'Vendor Payment' ||
+                      dbType === 'Loan' ||
+                      dbType === 'Contra (Cash/Bank)') && (
+                      <button
+                        type="button"
+                        onClick={() => setDbCustomPartyMode((prev) => !prev)}
+                        className="text-[10px] font-semibold text-emerald-600 hover:underline"
+                      >
+                        {dbCustomPartyMode ? 'Choose from List' : '+ Type Custom'}
+                      </button>
+                    )}
+                  </div>
+
+                  {!dbCustomPartyMode && dbType === 'Salary' && staffList.length > 0 ? (
+                    <select
+                      required
+                      value={dbParty}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          setDbCustomPartyMode(true);
+                          setDbParty('');
+                        } else {
+                          setDbParty(val);
+                          const st = staffList.find((s) => s.employeeName === val);
+                          if (st && !dbParticulars) {
+                            setDbParticulars(`Daily Salary - ${st.employeeName} (${st.employeeId})`);
+                          }
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-emerald-50/50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 rounded-md font-medium"
+                    >
+                      <option value="">-- Select Staff Member ({staffList.length}) --</option>
+                      {staffList.map((s) => (
+                        <option key={s.id} value={s.employeeName}>
+                          {s.employeeId} — {s.employeeName} ({s.designation})
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type Custom Name...</option>
+                    </select>
+                  ) : !dbCustomPartyMode &&
+                    (dbType === 'Sales' || dbType === 'Customer Receipt') &&
+                    unifiedCustomers.length > 0 ? (
+                    <select
+                      required
+                      value={dbParty}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          setDbCustomPartyMode(true);
+                          setDbParty('');
+                        } else {
+                          setDbParty(val);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-blue-50/50 dark:bg-slate-800 border border-blue-300 dark:border-blue-700 rounded-md font-medium"
+                    >
+                      <option value="">-- Select Customer ({unifiedCustomers.length}) --</option>
+                      {unifiedCustomers.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name} {c.code ? `(${c.code})` : ''}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type Custom Customer...</option>
+                    </select>
+                  ) : !dbCustomPartyMode &&
+                    (dbType === 'Purchase' || dbType === 'Vendor Payment') &&
+                    unifiedSuppliers.length > 0 ? (
+                    <select
+                      required
+                      value={dbParty}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          setDbCustomPartyMode(true);
+                          setDbParty('');
+                        } else {
+                          setDbParty(val);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-amber-50/50 dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-md font-medium"
+                    >
+                      <option value="">-- Select Supplier ({unifiedSuppliers.length}) --</option>
+                      {unifiedSuppliers.map((s) => (
+                        <option key={s.name} value={s.name}>
+                          {s.name} {s.code ? `(${s.code})` : ''}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type Custom Supplier...</option>
+                    </select>
+                  ) : !dbCustomPartyMode &&
+                    (dbType === 'Loan' || dbType === 'Contra (Cash/Bank)') ? (
+                    <select
+                      required
+                      value={dbParty}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          setDbCustomPartyMode(true);
+                          setDbParty('');
+                        } else {
+                          setDbParty(val);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-purple-50/50 dark:bg-slate-800 border border-purple-300 dark:border-purple-700 rounded-md font-medium"
+                    >
+                      <option value="">-- Select Bank from List ({allBankOptions.length}) --</option>
+                      {allBankOptions.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type Custom Bank/Party...</option>
+                    </select>
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        required
+                        list="rss-all-parties-list"
+                        placeholder="Type or select party name..."
+                        value={dbParty}
+                        onChange={(e) => setDbParty(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                      />
+                      <datalist id="rss-all-parties-list">
+                        {linkedProfiles.map((p) => (
+                          <option key={p.key} value={p.name}>
+                            {p.type.toUpperCase()}
+                            {p.code ? ` (${p.code})` : ''}
+                          </option>
+                        ))}
+                      </datalist>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -646,6 +998,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={dbCashIn === 0 ? '' : dbCashIn}
                     onChange={(e) => setDbCashIn(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -659,6 +1012,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={dbCashOut === 0 ? '' : dbCashOut}
                     onChange={(e) => setDbCashOut(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -672,6 +1026,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={dbBankIn === 0 ? '' : dbBankIn}
                     onChange={(e) => setDbBankIn(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -685,6 +1040,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={dbBankOut === 0 ? '' : dbBankOut}
                     onChange={(e) => setDbBankOut(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -740,31 +1096,59 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Customer / Retailer Name (From Customer Master)
-                  </label>
-                  <select
-                    required
-                    value={slCustomer}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSlCustomer(val);
-                      const found = customerProfiles.find(
-                        (p) => p.name.trim().toLowerCase() === val.trim().toLowerCase()
-                      );
-                      if (found?.contact) {
-                        setSlContact(found.contact);
-                      }
-                    }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
-                  >
-                    <option value="">-- Select Customer from List ({customerProfiles.length}) --</option>
-                    {customerProfiles.map((p) => (
-                      <option key={p.key} value={p.name}>
-                        {p.name} {p.code ? `(${p.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-medium text-slate-700 dark:text-slate-300">
+                      Customer / Retailer Name (Customer List)
+                    </label>
+                    {unifiedCustomers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSlCustomCustomerMode((prev) => !prev)}
+                        className="text-[10px] font-semibold text-emerald-600 hover:underline"
+                      >
+                        {slCustomCustomerMode ? 'Choose from List' : '+ Type New'}
+                      </button>
+                    )}
+                  </div>
+                  {!slCustomCustomerMode && unifiedCustomers.length > 0 ? (
+                    <select
+                      required
+                      value={slCustomer}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          setSlCustomCustomerMode(true);
+                          setSlCustomer('');
+                          return;
+                        }
+                        setSlCustomer(val);
+                        const found = unifiedCustomers.find(
+                          (p) => p.name.trim().toLowerCase() === val.trim().toLowerCase()
+                        );
+                        if (found?.contact) {
+                          setSlContact(found.contact);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
+                    >
+                      <option value="">-- Select Customer from List ({unifiedCustomers.length}) --</option>
+                      {unifiedCustomers.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name} {p.code ? `(${p.code})` : ''}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type New / Custom Customer...</option>
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Enter Customer / Retailer Name"
+                      value={slCustomer}
+                      onChange={(e) => setSlCustomer(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -772,7 +1156,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. +1 555-0192"
+                    placeholder="e.g. 077-1234567"
                     value={slContact}
                     onChange={(e) => setSlContact(e.target.value)}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
@@ -831,6 +1215,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="1"
+                    placeholder="1"
                     value={slQty === 0 ? '' : slQty}
                     onChange={(e) => setSlQty(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -844,6 +1229,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={slUnitPrice === 0 ? '' : slUnitPrice}
                     onChange={(e) => setSlUnitPrice(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -857,6 +1243,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={slTaxPercent === 0 ? '' : slTaxPercent}
                     onChange={(e) => setSlTaxPercent(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -873,6 +1260,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={slAmountPaid === 0 ? '' : slAmountPaid}
                     onChange={(e) => setSlAmountPaid(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -954,34 +1342,59 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Supplier / Manufacturer (From Supplier Master)
-                  </label>
-                  <select
-                    required
-                    value={purSupplier}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setPurSupplier(val);
-                      const found = supplierProfiles.find(
-                        (p) => p.name.trim().toLowerCase() === val.trim().toLowerCase()
-                      );
-                      if (found?.category) {
-                        setPurCategory(found.category);
-                      }
-                      if (found?.purchaseBills?.[0]?.paymentMode) {
-                        setPurMode(found.purchaseBills[0].paymentMode);
-                      }
-                    }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
-                  >
-                    <option value="">-- Select Supplier from List ({supplierProfiles.length}) --</option>
-                    {supplierProfiles.map((p) => (
-                      <option key={p.key} value={p.name}>
-                        {p.name} {p.code ? `(${p.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-medium text-slate-700 dark:text-slate-300">
+                      Supplier / Manufacturer (Supplier List)
+                    </label>
+                    {unifiedSuppliers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPurCustomSupplierMode((prev) => !prev)}
+                        className="text-[10px] font-semibold text-emerald-600 hover:underline"
+                      >
+                        {purCustomSupplierMode ? 'Choose from List' : '+ Type New'}
+                      </button>
+                    )}
+                  </div>
+                  {!purCustomSupplierMode && unifiedSuppliers.length > 0 ? (
+                    <select
+                      required
+                      value={purSupplier}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          setPurCustomSupplierMode(true);
+                          setPurSupplier('');
+                          return;
+                        }
+                        setPurSupplier(val);
+                        const found = unifiedSuppliers.find(
+                          (p) => p.name.trim().toLowerCase() === val.trim().toLowerCase()
+                        );
+                        if (found?.category) {
+                          setPurCategory(found.category);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 font-medium"
+                    >
+                      <option value="">-- Select Supplier from List ({unifiedSuppliers.length}) --</option>
+                      {unifiedSuppliers.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name} {p.code ? `(${p.code})` : ''}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type New / Custom Supplier...</option>
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Enter Supplier / Vendor Name"
+                      value={purSupplier}
+                      onChange={(e) => setPurSupplier(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1047,6 +1460,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={purTotal === 0 ? '' : purTotal}
                     onChange={(e) => setPurTotal(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -1060,6 +1474,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    placeholder="0"
                     value={purPaid === 0 ? '' : purPaid}
                     onChange={(e) => setPurPaid(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
@@ -1240,8 +1655,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={empDailyRate}
-                    onChange={(e) => setEmpDailyRate(Number(e.target.value))}
+                    placeholder="0"
+                    value={empDailyRate === 0 ? '' : empDailyRate}
+                    onChange={(e) => setEmpDailyRate(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -1254,8 +1671,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     min="0.5"
                     step="0.5"
                     max="31"
-                    value={empDays}
-                    onChange={(e) => setEmpDays(Number(e.target.value))}
+                    placeholder="1"
+                    value={empDays === 0 ? '' : empDays}
+                    onChange={(e) => setEmpDays(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -1266,8 +1685,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={empBonus}
-                    onChange={(e) => setEmpBonus(Number(e.target.value))}
+                    placeholder="0"
+                    value={empBonus === 0 ? '' : empBonus}
+                    onChange={(e) => setEmpBonus(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -1278,8 +1699,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     min="0"
-                    value={empDeduction}
-                    onChange={(e) => setEmpDeduction(Number(e.target.value))}
+                    placeholder="0"
+                    value={empDeduction === 0 ? '' : empDeduction}
+                    onChange={(e) => setEmpDeduction(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
                   />
                 </div>
@@ -1312,13 +1735,19 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     <input
                       type="number"
                       min="0"
+                      placeholder="0"
                       max={
                         selectedStaffStats.activeLoanBalance > 0
                           ? selectedStaffStats.activeLoanBalance
                           : undefined
                       }
-                      value={empLoanDeductions}
-                      onChange={(e) => setEmpLoanDeductions(Math.max(0, Number(e.target.value)))}
+                      value={empLoanDeductions === 0 ? '' : empLoanDeductions}
+                      onChange={(e) =>
+                        setEmpLoanDeductions(
+                          e.target.value === '' ? 0 : Math.max(0, Number(e.target.value))
+                        )
+                      }
+                      onFocus={(e) => e.target.select()}
                       className="w-full px-2.5 py-1.5 font-mono font-semibold bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 rounded text-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -1422,16 +1851,19 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Lender / Bank Name
+                    Lender / Bank Name (Bank List)
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. HDFC Commercial Loan"
+                  <select
                     value={loanLender}
                     onChange={(e) => setLoanLender(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  />
+                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md font-medium"
+                  >
+                    {allBankOptions.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1457,8 +1889,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="number"
-                    value={loanPrincipal}
-                    onChange={(e) => setLoanPrincipal(Number(e.target.value))}
+                    placeholder="0"
+                    value={loanPrincipal === 0 ? '' : loanPrincipal}
+                    onChange={(e) =>
+                      setLoanPrincipal(e.target.value === '' ? 0 : Number(e.target.value))
+                    }
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1469,8 +1905,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="number"
                     step="0.1"
-                    value={loanRate}
-                    onChange={(e) => setLoanRate(Number(e.target.value))}
+                    placeholder="0"
+                    value={loanRate === 0 ? '' : loanRate}
+                    onChange={(e) => setLoanRate(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1480,8 +1918,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="number"
-                    value={loanEMI}
-                    onChange={(e) => setLoanEMI(Number(e.target.value))}
+                    placeholder="0"
+                    value={loanEMI === 0 ? '' : loanEMI}
+                    onChange={(e) => setLoanEMI(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1506,33 +1946,49 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Drawee Bank Name
+                  <label className="block font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+                    Drawee Bank Name (Bank List)
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. State Bank / HDFC"
-                    value={chqBank}
+                  <select
+                    value={chqBank || allBankOptions[0] || SRI_LANKA_BANKS[0]}
                     onChange={(e) => setChqBank(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  />
+                    className="w-full px-3 py-1.5 bg-emerald-50/50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+                  >
+                    {allBankOptions.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Party Name
+                    Party Name (Customer or Supplier)
                   </label>
                   <input
                     type="text"
                     required
+                    list="rss-cheque-parties-list"
                     placeholder="Customer or Supplier"
                     value={chqParty}
                     onChange={(e) => setChqParty(e.target.value)}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
+                  <datalist id="rss-cheque-parties-list">
+                    {unifiedCustomers.map((c) => (
+                      <option key={`c-${c.name}`} value={c.name}>
+                        CUSTOMER
+                      </option>
+                    ))}
+                    {unifiedSuppliers.map((s) => (
+                      <option key={`s-${s.name}`} value={s.name}>
+                        SUPPLIER
+                      </option>
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1556,9 +2012,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="number"
-                    min="1"
-                    value={chqAmount}
-                    onChange={(e) => setChqAmount(Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    value={chqAmount === 0 ? '' : chqAmount}
+                    onChange={(e) =>
+                      setChqAmount(e.target.value === '' ? 0 : Number(e.target.value))
+                    }
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1606,9 +2066,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="number"
-                    min="1"
-                    value={expAmount}
-                    onChange={(e) => setExpAmount(Number(e.target.value))}
+                    min="0"
+                    placeholder="0"
+                    value={expAmount === 0 ? '' : expAmount}
+                    onChange={(e) =>
+                      setExpAmount(e.target.value === '' ? 0 : Number(e.target.value))
+                    }
+                    onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1684,7 +2148,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               type="submit"
               className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-2xs"
             >
-              Save to {tabTitleMap[activeTab] || 'Workbook'}
+              {isEditingCurrentTab ? 'Update' : 'Save to'} {tabTitleMap[activeTab] || 'Workbook'}
             </button>
           </div>
         </form>

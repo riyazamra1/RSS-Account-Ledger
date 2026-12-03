@@ -13,6 +13,7 @@ import {
   getDriveSyncConfig,
   saveDriveSyncConfig,
   GoogleDriveSyncConfig,
+  requestGoogleDriveToken,
 } from '../utils/googleDriveBackup';
 import { AppUpdateState } from '../utils/appUpdater';
 import { RSSLogo } from './RSSLogo';
@@ -73,6 +74,8 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   } | null>(null);
 
   const [driveConfig, setDriveConfig] = useState<GoogleDriveSyncConfig>(() => getDriveSyncConfig());
+  const [isEditingToken, setIsEditingToken] = useState(false);
+  const [tokenInputValue, setTokenInputValue] = useState('');
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -399,13 +402,18 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       value={driveConfig.frequency}
                       disabled={!driveConfig.enabled}
                       onChange={(e) => {
-                        const freq = e.target.value as 'daily' | '12h' | 'manual';
+                        const freq = e.target.value as any;
                         const updated = { ...driveConfig, frequency: freq };
                         setDriveConfig(updated);
                         saveDriveSyncConfig(updated);
                       }}
                       className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md disabled:opacity-50"
                     >
+                      <option value="every_change">Every Update / Change</option>
+                      <option value="5min">Every 5 Minutes</option>
+                      <option value="10min">Every 10 Minutes</option>
+                      <option value="30min">Every 30 Minutes</option>
+                      <option value="1h">Every 1 Hour</option>
                       <option value="daily">Daily (End of Day)</option>
                       <option value="12h">Every 12 Hours</option>
                       <option value="manual">Manual Trigger Only</option>
@@ -445,34 +453,62 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                     />
                     <span className="text-slate-600 dark:text-slate-400">
                       {driveConfig.accessToken
-                        ? 'Google Drive Account Connected'
-                        : 'Using Offline / Local Archive Mode (Token Optional)'}
+                        ? `Google Drive Connected${driveConfig.connectedEmail ? ` (${driveConfig.connectedEmail})` : ''}`
+                        : 'Offline / Local Auto-Sync Archive Active'}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
-                        const tokenInput = prompt(
-                          'Enter Google OAuth Access Token (or leave blank to save via secure local download archive):',
-                          driveConfig.accessToken || ''
+                        setRestoreError(null);
+                        requestGoogleDriveToken(
+                          driveConfig.clientId || '',
+                          (token, email) => {
+                            const updated: GoogleDriveSyncConfig = {
+                              ...driveConfig,
+                              enabled: true,
+                              accessToken: token,
+                              connectedEmail: email || driveConfig.connectedEmail,
+                            };
+                            setDriveConfig(updated);
+                            saveDriveSyncConfig(updated);
+                            setStatusMessage(
+                              `Google Drive connected${email ? ` as ${email}` : ''}! Auto-Sync enabled.`
+                            );
+                          },
+                          (errMsg) => {
+                            setRestoreError(errMsg);
+                          }
                         );
-                        if (tokenInput !== null) {
-                          const updated = { ...driveConfig, accessToken: tokenInput.trim() || undefined };
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-2xs"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {driveConfig.accessToken ? 'Switch Google Account' : 'Sign in with Google'}
+                      </span>
+                    </button>
+
+                    {driveConfig.accessToken && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated: GoogleDriveSyncConfig = {
+                            ...driveConfig,
+                            accessToken: undefined,
+                            connectedEmail: undefined,
+                          };
                           setDriveConfig(updated);
                           saveDriveSyncConfig(updated);
-                          setStatusMessage(
-                            tokenInput.trim()
-                              ? 'Google Drive Access Token connected successfully.'
-                              : 'Switched to local backup archive mode.'
-                          );
-                        }
-                      }}
-                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded"
-                    >
-                      {driveConfig.accessToken ? 'Change Drive Token' : 'Connect Drive Token'}
-                    </button>
+                          setStatusMessage('Disconnected Google account. Using local auto-sync mode.');
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded"
+                      >
+                        Disconnect
+                      </button>
+                    )}
 
                     <button
                       type="button"
