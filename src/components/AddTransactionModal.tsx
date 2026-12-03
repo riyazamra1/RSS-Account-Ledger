@@ -225,7 +225,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         map.set(c.name.trim().toLowerCase(), {
           name: c.name.trim(),
           code: c.customerId,
-          contact: c.phone,
+          contact: c.mobileNumber,
         });
       }
     });
