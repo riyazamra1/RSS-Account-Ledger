@@ -73,3 +73,4 @@ jobs:
           curl -fsS https://rssapps.net/accounts/ledger/ | grep -q '/accounts/ledger/assets/'
 
 # Rebuild and deploy latest merged Ledger application updates.
+# Deployment trigger: ensure the latest source is published to the isolated Ledger subpath.
