@@ -551,8 +551,10 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
                   max={repayLoan.balanceRemaining}
                   step="any"
                   required
-                  value={repayAmount}
-                  onChange={(e) => setRepayAmount(Number(e.target.value))}
+                  placeholder="0.00"
+                  value={repayAmount === 0 ? '' : repayAmount}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => setRepayAmount(e.target.value === '' ? 0 : Number(e.target.value))}
                   className="w-full px-3 py-2 font-mono font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
                 />
               </div>

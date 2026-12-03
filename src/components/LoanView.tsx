@@ -10,11 +10,13 @@ import {
   Clock,
   Calculator,
   ArrowRight,
+  Edit2,
 } from 'lucide-react';
 
 interface LoanViewProps {
   loans: LoanEntry[];
   onAddLoan: () => void;
+  onEditLoan?: (entry: LoanEntry) => void;
   onDeleteLoan: (id: string) => void;
   onRecordEMIPayment: (loanId: string, emiAmount: number) => void;
   currency: string;
@@ -24,6 +26,7 @@ interface LoanViewProps {
 export const LoanView: React.FC<LoanViewProps> = ({
   loans,
   onAddLoan,
+  onEditLoan,
   onDeleteLoan,
   onRecordEMIPayment,
   currency,
@@ -180,6 +183,15 @@ export const LoanView: React.FC<LoanViewProps> = ({
                       >
                         Pay EMI
                       </button>
+                      {onEditLoan && (
+                        <button
+                          onClick={() => onEditLoan(l)}
+                          className="p-1 text-slate-400 hover:text-blue-600 rounded transition-colors"
+                          title="Edit loan record"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => onDeleteLoan(l.id)}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"

@@ -240,9 +240,41 @@ export default function App() {
     return () => clearInterval(timer);
   }, [company, dayBook, sales, purchases, salary, staffList, staffLoans, loans, cheques, expenses, history, currency]);
 
+  // Automatic Sync on Every Update / Change (debounced 2s so rapid typing batches cleanly)
+  useEffect(() => {
+    const config = getDriveSyncConfig();
+    if (!config.enabled || !config.accessToken || config.frequency !== 'every_change') return;
+    const timeout = setTimeout(async () => {
+      try {
+        await backupToGoogleDrive(
+          {
+            company,
+            dayBook,
+            sales,
+            purchases,
+            salary,
+            staffList,
+            staffLoans,
+            loans,
+            cheques,
+            expenses,
+            history,
+            currency,
+          },
+          config.accessToken
+        );
+      } catch {}
+    }, 2000);
+    return () => clearTimeout(timeout);
+  }, [company, dayBook, sales, purchases, customers, suppliers, banks, salary, staffList, staffLoans, loans, cheques, expenses]);
+
   const [globalSearch, setGlobalSearch] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addModalTab, setAddModalTab] = useState<SheetTab>('daybook');
+  const [editingRecord, setEditingRecord] = useState<{
+    type: 'daybook' | 'sales' | 'purchases' | 'salary' | 'loans' | 'cheques' | 'expenses';
+    data: any;
+  } | null>(null);
   const [preselectedStaffId, setPreselectedStaffId] = useState<string | undefined>(undefined);
   const [preselectedExpenseCategory, setPreselectedExpenseCategory] = useState<
     ExpenseCategory | undefined
@@ -586,6 +618,8 @@ export default function App() {
         dayBook,
         sales,
         purchases,
+        customers,
+        suppliers,
         staffList,
         salary,
         staffLoans,
@@ -594,7 +628,7 @@ export default function App() {
         expenses,
         history,
       }),
-    [dayBook, sales, purchases, staffList, salary, staffLoans, loans, cheques, expenses, history]
+    [dayBook, sales, purchases, customers, suppliers, staffList, salary, staffLoans, loans, cheques, expenses, history]
   );
 
   const handleOpenEntityProfile = useCallback(
@@ -1553,10 +1587,64 @@ export default function App() {
     staffId?: string,
     expenseCategory?: ExpenseCategory
   ) => {
+    setEditingRecord(null);
     setAddModalTab(sheet || activeTab);
     setPreselectedStaffId(staffId);
     setPreselectedExpenseCategory(expenseCategory);
     setIsAddModalOpen(true);
+  };
+
+  const openEditModal = (
+    type: 'daybook' | 'sales' | 'purchases' | 'salary' | 'loans' | 'cheques' | 'expenses',
+    data: any
+  ) => {
+    setEditingRecord({ type, data });
+    setAddModalTab(type);
+    setIsAddModalOpen(true);
+  };
+
+  // Update Handlers for Editable Entries
+  const handleUpdateDayBook = (updated: DayBookEntry) => {
+    setDayBook((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    const amount = updated.cashIn || updated.cashOut || updated.bankIn || updated.bankOut;
+    logActivity('UPDATE', 'Day Book', `Updated voucher: ${updated.particulars}`, updated.partyName, updated.voucherNo, amount);
+    showToast(`Day Book entry ${updated.voucherNo} updated.`);
+  };
+
+  const handleUpdateSales = (updated: SalesEntry) => {
+    setSales((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    logActivity('UPDATE', 'Sales', `Updated sales invoice for ${updated.itemsDescription}`, updated.customerName, updated.invoiceNo, updated.totalAmount);
+    showToast(`Sales invoice ${updated.invoiceNo} updated.`);
+  };
+
+  const handleUpdatePurchase = (updated: PurchaseEntry) => {
+    setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    logActivity('UPDATE', 'Purchases', `Updated purchase bill for ${updated.itemsDescription}`, updated.supplierName, updated.billNo, updated.totalAmount);
+    showToast(`Purchase bill ${updated.billNo} updated.`);
+  };
+
+  const handleUpdateSalary = (updated: StaffSalaryEntry) => {
+    setSalary((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    logActivity('UPDATE', 'Staff Salary', `Updated salary record (${updated.attendanceDays}d @ ${updated.dailyRate}/day)`, updated.employeeName, updated.employeeId, updated.netPayable);
+    showToast(`Salary record for ${updated.employeeName} updated.`);
+  };
+
+  const handleUpdateLoan = (updated: LoanEntry) => {
+    setLoans((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    logActivity('UPDATE', 'Loans', `Updated loan facility (${updated.loanType})`, updated.lenderName, updated.loanNo, updated.principalAmount);
+    showToast(`Loan facility ${updated.loanNo} updated.`);
+  };
+
+  const handleUpdateCheque = (updated: ChequeEntry) => {
+    setCheques((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    logActivity('UPDATE', 'Cheques', `Updated cheque (${updated.bankName})`, updated.partyName, updated.chequeNo, updated.amount);
+    showToast(`Cheque ${updated.chequeNo} updated.`);
+  };
+
+  const handleUpdateExpense = (updated: DailyExpenseEntry) => {
+    setExpenses((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    logActivity('UPDATE', 'Daily Expenses', `Updated expense: ${updated.description}`, updated.paidTo, updated.voucherNo, updated.amount);
+    showToast(`Daily expense ${updated.voucherNo} updated.`);
   };
 
   if (!currentUser) {
@@ -1814,7 +1902,12 @@ export default function App() {
           <DayBookView
             company={company}
             dayBook={dayBook}
+            staffList={staffList}
+            customers={customers}
+            suppliers={suppliers}
+            banks={banks}
             onAddEntry={() => openAddModal('daybook')}
+            onEditEntry={(entry) => openEditModal('daybook', entry)}
             onQuickAddEntry={handleAddDayBook}
             onDeleteEntry={handleDeleteDayBook}
             onPrintVoucher={(entry) =>
@@ -1834,6 +1927,7 @@ export default function App() {
           <SalesView
             sales={sales}
             onAddSales={() => openAddModal('sales')}
+            onEditSales={(entry) => openEditModal('sales', entry)}
             onDeleteSales={handleDeleteSales}
             onUpdatePayment={handleUpdateSalesPayment}
             onPrintInvoice={(invoice) =>
@@ -1849,6 +1943,7 @@ export default function App() {
           <PurchaseView
             purchases={purchases}
             onAddPurchase={() => openAddModal('purchases')}
+            onEditPurchase={(entry) => openEditModal('purchases', entry)}
             onDeletePurchase={handleDeletePurchase}
             onUpdatePayment={handleUpdatePurchasePayment}
             onPrintPurchaseBill={(bill) =>
@@ -1906,6 +2001,7 @@ export default function App() {
             salary={salary}
             staffList={staffList}
             onAddSalary={(staffId) => openAddModal('salary', staffId)}
+            onEditSalary={(entry) => openEditModal('salary', entry)}
             onDeleteSalary={handleDeleteSalary}
             onMarkPaid={handleMarkSalaryPaid}
             onPrintPaySlip={(staff) =>
@@ -1937,6 +2033,7 @@ export default function App() {
           <LoanView
             loans={loans}
             onAddLoan={() => openAddModal('loans')}
+            onEditLoan={(entry) => openEditModal('loans', entry)}
             onDeleteLoan={handleDeleteLoan}
             onRecordEMIPayment={handleRecordEMIPayment}
             currency={currency}
@@ -1947,7 +2044,11 @@ export default function App() {
         {activeTab === 'cheques' && (
           <ChequeView
             cheques={cheques}
+            banks={banks}
             onAddCheque={() => openAddModal('cheques')}
+            onQuickAddCheque={handleAddCheque}
+            onEditCheque={(entry) => openEditModal('cheques', entry)}
+            onUpdateCheque={handleUpdateCheque}
             onDeleteCheque={handleDeleteCheque}
             onUpdateStatus={handleUpdateChequeStatus}
             currency={currency}
@@ -1959,6 +2060,7 @@ export default function App() {
           <ExpenseView
             expenses={expenses}
             onAddExpense={() => openAddModal('expenses')}
+            onEditExpense={(entry) => openEditModal('expenses', entry)}
             onDeleteExpense={handleDeleteExpense}
             onPrintExpenseVoucher={(expense) =>
               setPrintDocument({ type: 'expenseVoucher', data: expense })
@@ -2071,6 +2173,7 @@ export default function App() {
         isOpen={isAddModalOpen}
         onClose={() => {
           setIsAddModalOpen(false);
+          setEditingRecord(null);
           setPreselectedStaffId(undefined);
           setPreselectedExpenseCategory(undefined);
         }}
@@ -2078,12 +2181,14 @@ export default function App() {
         staffList={staffList}
         customers={customers}
         suppliers={suppliers}
+        banks={banks}
         staffLoans={staffLoans}
         salary={salary}
         linkedProfiles={linkedProfiles}
         currentUserName={currentUser?.fullName}
         preselectedStaffId={preselectedStaffId}
         preselectedExpenseCategory={preselectedExpenseCategory}
+        editingRecord={editingRecord}
         onAddStaffMember={handleAddStaffMember}
         onAddDayBook={handleAddDayBook}
         onAddSales={handleAddSales}
@@ -2092,6 +2197,13 @@ export default function App() {
         onAddLoan={handleAddLoan}
         onAddCheque={handleAddCheque}
         onAddExpense={handleAddExpense}
+        onUpdateDayBook={handleUpdateDayBook}
+        onUpdateSales={handleUpdateSales}
+        onUpdatePurchase={handleUpdatePurchase}
+        onUpdateSalary={handleUpdateSalary}
+        onUpdateLoan={handleUpdateLoan}
+        onUpdateCheque={handleUpdateCheque}
+        onUpdateExpense={handleUpdateExpense}
         currency={currency}
       />
 
