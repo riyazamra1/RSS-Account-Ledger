@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFormattedExcelBuffer } from './src/utils/excelExporter.ts';
 import type { ExcelWorkbookData } from './src/utils/excelExporter.ts';
+import { Pool } from '@neondatabase/serverless';
 
 const currentFile =
   typeof __filename !== 'undefined' ? __filename : fileURLToPath(import.meta.url);
@@ -28,6 +29,27 @@ const DATA_ROOT = process.env.RSS_DATA_DIR || path.resolve(APP_ROOT, '.rss-core-
 const RSS_CORE_DB_FILE = path.join(DATA_ROOT, 'rss-core-ecosystem.json');
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+const neonConnectionString = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL;
+let neonPool: Pool | null = null;
+if (neonConnectionString) {
+  try {
+    neonPool = new Pool({ connectionString: neonConnectionString });
+    neonPool.query(`
+      CREATE TABLE IF NOT EXISTS rss_core_ecosystem_store (
+        id VARCHAR(64) PRIMARY KEY,
+        payload TEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `).catch((err) => {
+      console.error('Failed to initialize Neon database table:', err);
+    });
+    console.log('Neon database integration initialized for RSS Core ecosystem.');
+  } catch (err) {
+    console.error('Failed to connect to Neon database:', err);
+    neonPool = null;
+  }
+}
 
 const ALLOWED_WORKSPACE_KEYS = new Set([
   'company',
@@ -137,10 +159,25 @@ function loadRssCoreDb(): RssCoreDatabase {
 }
 
 function saveRssCoreDb(db: RssCoreDatabase) {
-  fs.mkdirSync(DATA_ROOT, { recursive: true });
-  const tmpFile = `${RSS_CORE_DB_FILE}.tmp.${process.pid}`;
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
-  fs.renameSync(tmpFile, RSS_CORE_DB_FILE);
+  try {
+    fs.mkdirSync(DATA_ROOT, { recursive: true });
+    const tmpFile = `${RSS_CORE_DB_FILE}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, RSS_CORE_DB_FILE);
+  } catch (err) {
+    console.error('Failed to save local RSS Core DB:', err);
+  }
+
+  if (neonPool) {
+    const payloadStr = JSON.stringify(db);
+    neonPool.query(
+      `INSERT INTO rss_core_ecosystem_store (id, payload, updated_at) VALUES ('main_ecosystem', $1, CURRENT_TIMESTAMP)
+       ON CONFLICT (id) DO UPDATE SET payload = $1, updated_at = CURRENT_TIMESTAMP`,
+      [payloadStr]
+    ).catch((err) => {
+      console.error('Failed to sync RSS Core database state to Neon PostgreSQL:', err);
+    });
+  }
 }
 
 function hashSecretServer(secret: string, existingSalt?: string): { hash: string; salt: string } {
