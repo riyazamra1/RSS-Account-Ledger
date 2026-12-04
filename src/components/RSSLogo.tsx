@@ -96,18 +96,9 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
       <path d="M15 17H49" stroke={`url(#rss-accent-${uid})`} strokeWidth="2.5" strokeLinecap="round" />
       <rect x="15" y="12.5" width="11" height="2" rx="1" fill={accentGold} fillOpacity="0.9" />
       <rect x="40" y="12.5" width="9" height="2" rx="1" fill={accentEmerald} fillOpacity="0.65" />
-      <text
-        x="32"
-        y="37.5"
-        textAnchor="middle"
-        fill={inkColor}
-        fontFamily="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif"
-        fontWeight="800"
-        fontSize="18.5"
-        letterSpacing="0.8"
-      >
-        RSS
-      </text>
+      <rect x="18" y="31" width="7" height="13" rx="2" fill={accentGold} />
+      <rect x="28.5" y="25" width="7" height="19" rx="2" fill={accentEmerald} />
+      <rect x="39" y="19" width="7" height="25" rx="2" fill={accentGold} />
       <path d="M15 44.5H49" stroke={`url(#rss-accent-${uid})`} strokeWidth="2" strokeLinecap="round" />
       <path d="M21 49.5H43" stroke={accentGold} strokeWidth="2" strokeLinecap="round" strokeOpacity="0.85" />
     </svg>
