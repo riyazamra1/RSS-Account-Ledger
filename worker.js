@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-const APP_VERSION = "2.0.2";
+const APP_VERSION = "2.0.3";
 const BASE_PATH = "/accounts/ledger";
 
 export default {
@@ -49,12 +49,15 @@ export default {
           database: "connected",
         }, { headers: { "Cache-Control": "no-store" } });
       } catch (error) {
-        console.error("Ledger Neon health check failed:", String(error));
+        const message = String(error?.message || error || "Unknown database error").slice(0, 180);
+        const code = String(error?.code || error?.cause?.code || "DATABASE_QUERY_FAILED").slice(0, 40);
+        console.error("Ledger Neon health check failed:", code, message);
         return Response.json({
           status: "degraded",
           app: "RSS Account Ledger",
           version: APP_VERSION,
           database: "unavailable",
+          diagnostic: { code, message },
         }, { status: 503, headers: { "Cache-Control": "no-store" } });
       }
     }
