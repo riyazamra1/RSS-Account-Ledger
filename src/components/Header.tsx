@@ -456,7 +456,7 @@ export const Header: React.FC<HeaderProps> = ({
               <img
                 src={currentUser?.profileImageUrl || DEFAULT_APP_LOGO_URL}
                 alt={currentUser?.fullName || 'User'}
-                className="w-5 h-5 rounded-full object-contain bg-white border border-slate-200 dark:border-slate-600 shrink-0"
+                className="w-7 h-7 rounded-full object-contain bg-white border border-slate-200 dark:border-slate-600 shrink-0 p-0.5"
               />
               <span className="hidden sm:inline max-w-[100px] truncate">
                 {currentUser?.fullName || 'Users'}
