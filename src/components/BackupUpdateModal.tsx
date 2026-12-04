@@ -5,6 +5,7 @@ import {
   LocalRecoveryPoint,
   validateBackupFileText,
   exportBackupToFile,
+  decryptBackupText,
   getLocalRecoveryPoints,
   saveLocalRecoveryPoint,
   deleteLocalRecoveryPoint,
@@ -166,19 +167,22 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     setRestoreError(null);
     setStatusMessage(null);
     try {
+      const password = window.prompt('Set a backup password (minimum 8 characters). Keep it safe; it cannot be recovered.');
+      if (password === null) return;
+      if (password.length < 8) throw new Error('Backup password must contain at least 8 characters.');
       const payload = buildCurrentBackup(includeUsersInBackup);
       const updatedPoints = saveLocalRecoveryPoint('Manual Full Backup', payload, tenantId);
       setRecoveryPoints(updatedPoints);
 
-      const result = await exportBackupToFile(payload);
+      const result = await exportBackupToFile(payload, password);
       setLastBackupLink({
         fileName: result.fileName,
         downloadUrl: result.downloadUrl,
       });
       setStatusMessage(`Backup created and saved as ${result.fileName}.`);
       onBackupDownloaded?.(result.fileName);
-    } catch {
-      setRestoreError('Failed to create backup file. Please try again.');
+    } catch (error) {
+      setRestoreError(error instanceof Error ? error.message : 'Failed to create encrypted backup file.');
     } finally {
       setIsExporting(false);
     }
@@ -271,7 +275,10 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
         setRestoreError(dl.error || 'Unable to download backup from Google Drive.');
         return;
       }
-      const parsed = validateBackupFileText(dl.text);
+      const password = window.prompt('Enter the password for this encrypted backup.');
+      if (password === null) return;
+      const decrypted = await decryptBackupText(dl.text, password);
+      const parsed = validateBackupFileText(decrypted);
       if (!parsed.valid) {
         setRestoreError(parsed.error);
         return;
@@ -324,18 +331,20 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
-      const result = validateBackupFileText(text, file.size);
-      if (!result.valid) {
-        setPendingRestore(null);
-        setRestoreError(result.error);
-        return;
-      }
-      setPendingRestore({
-        fileName: file.name,
-        payload: result.payload,
-        summary: result.summary,
-      });
-      setRestoreUsersFlag(false);
+      void (async () => {
+        try {
+          const password = window.prompt('Enter the password for this encrypted backup.');
+          if (password === null) return;
+          const decrypted = await decryptBackupText(text, password);
+          const result = validateBackupFileText(decrypted, file.size);
+          if (!result.valid) { setPendingRestore(null); setRestoreError(result.error); return; }
+          setPendingRestore({ fileName: file.name, payload: result.payload, summary: result.summary });
+          setRestoreUsersFlag(false);
+        } catch (error) {
+          setPendingRestore(null);
+          setRestoreError(error instanceof Error ? error.message : 'Unable to decrypt backup.');
+        }
+      })();
     };
     reader.onerror = () => {
       setRestoreError('Unable to read the selected file.');
@@ -870,7 +879,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      2. Restore Data from Backup File (.json)
+                      2. Restore Data from Encrypted Backup File (.rssbackup)
                     </h3>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5">
                       Inspect any saved backup file (from device or Google Drive) before restoring. A safety snapshot is saved first.
@@ -879,7 +888,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json,application/json"
+                    accept=".rssbackup,.json,application/json"
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -889,7 +898,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
                   >
                     <Upload className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Select Backup File (.json)</span>
+                    <span>Select Encrypted Backup File (.rssbackup)</span>
                   </button>
                 </div>
 
