@@ -1840,8 +1840,21 @@ export default function App() {
     };
     hydrateWorkspaceData(cachedSnapshot, user.businessName || user.fullName, user.email);
 
-    // 2. Fetch authoritative isolated RSS Core workspace & staff list from server
-    const remote = await fetchRssCoreWorkspace(user.tenantId);
+    // 2. Fetch the authoritative Neon workspace. A failed read must never be
+    // treated as an empty workspace, otherwise default state could overwrite real data.
+    let remote;
+    try {
+      remote = await fetchRssCoreWorkspace(user.tenantId);
+    } catch (error) {
+      console.error('Neon workspace load blocked:', error);
+      showToast('Cloud data could not be loaded. Your saved records are protected; please sign in again when the connection is restored.');
+      logoutCurrentUser();
+      persistCurrentUser(null);
+      setCurrentUser(null);
+      currentUserRef.current = null;
+      hydratedTenantRef.current = null;
+      return;
+    }
     if (remote && remote.tenantId === user.tenantId && remote.data) {
       lastServerUpdatedAtRef.current = remote.updatedAt;
       hydrateWorkspaceData(remote.data, user.businessName || user.fullName, user.email);
