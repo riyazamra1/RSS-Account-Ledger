@@ -137,23 +137,26 @@ export async function fetchRssCoreWorkspace(
       },
       cache: 'no-store',
     });
-    if (!res.ok) return null;
-    const payload = (await res.json()) as RssCoreWorkspaceResponse;
-    if (payload && payload.tenantId === tenantId && Object.prototype.hasOwnProperty.call(payload, 'data')) {
-      if (Array.isArray(payload.users)) {
-        saveUsers(payload.users);
-      }
-      if (payload.data) {
-        for (const [k, v] of Object.entries(payload.data)) {
-          saveTenantLocalStorage(tenantId, k, v);
-        }
-      }
-      return payload;
+    if (!res.ok) {
+      throw new Error(`Cloud workspace could not be loaded (HTTP ${res.status}). Your saved data has not been changed.`);
     }
-  } catch {
-    // Offline fallback uses tenant-scoped localStorage cache
+    const payload = (await res.json()) as RssCoreWorkspaceResponse;
+    if (!payload || payload.tenantId !== tenantId || !Object.prototype.hasOwnProperty.call(payload, 'data')) {
+      throw new Error('The cloud workspace identity does not match this login. Your saved data has not been changed.');
+    }
+    if (Array.isArray(payload.users)) {
+      saveUsers(payload.users);
+    }
+    if (payload.data) {
+      for (const [k, v] of Object.entries(payload.data)) {
+        saveTenantLocalStorage(tenantId, k, v);
+      }
+    }
+    return payload;
+  } catch (error) {
+    if (error instanceof Error) throw error;
+    throw new Error('Cloud workspace could not be reached. Your saved data has not been changed.');
   }
-  return null;
 }
 
 export async function initializeRssCoreWorkspaceSnapshot(
