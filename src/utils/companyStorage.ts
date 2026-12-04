@@ -276,21 +276,29 @@ export async function saveRssCoreWorkspaceKey(
 
 export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void> {
   const token = getAuthToken();
-  if (!token) throw new Error('Sign in is required before resetting cloud workspace data.');
-  const res = await fetch('/accounts/ledger/api/rss-core/workspace/reset', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    throw new Error(`Cloud workspace reset failed (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+  if (!token) {
+    reportCloudSyncFailure('Sign in is required before resetting cloud workspace data.');
+    return;
   }
-  clearTenantLocalStorage(tenantId);
   try {
-    localStorage.removeItem(PENDING_CLOUD_WRITES_PREFIX + tenantId);
+    const res = await fetch('/accounts/ledger/api/rss-core/workspace/reset', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      reportCloudSyncFailure(`Cloud workspace reset failed (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+      return;
+    }
+    clearTenantLocalStorage(tenantId);
+    try {
+      localStorage.removeItem(PENDING_CLOUD_WRITES_PREFIX + tenantId);
+    } catch {
+      // ignore local cleanup errors after successful cloud reset
+    }
   } catch {
-    // ignore local cleanup errors after successful cloud reset
+    reportCloudSyncFailure('Cloud workspace reset could not reach the database. Local data was retained.');
   }
 }
