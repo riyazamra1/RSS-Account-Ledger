@@ -118,6 +118,13 @@ export function consumeLegacyLedgerSnapshot(): Record<string, unknown> | null {
   }
 }
 
+function reportCloudSyncFailure(message: string): void {
+  console.error('[RSS Account Ledger] Cloud database sync failed:', message);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('rss-ledger-cloud-sync-error', { detail: message }));
+  }
+}
+
 export interface RssCoreWorkspaceResponse {
   tenantId: string;
   updatedAt: string;
@@ -137,7 +144,15 @@ export async function fetchRssCoreWorkspace(
       },
       cache: 'no-store',
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      reportCloudSyncFailure(
+        res.status === 401
+          ? 'Your session expired. Please sign in again to sync with the cloud database.'
+          : `Cloud database could not load your workspace (HTTP ${res.status}). ${detail.slice(0, 180)}`
+      );
+      return null;
+    }
     const payload = (await res.json()) as RssCoreWorkspaceResponse;
     if (payload && payload.tenantId === tenantId && Object.prototype.hasOwnProperty.call(payload, 'data')) {
       if (Array.isArray(payload.users)) {
@@ -150,8 +165,8 @@ export async function fetchRssCoreWorkspace(
       }
       return payload;
     }
-  } catch {
-    // Offline fallback uses tenant-scoped localStorage cache
+  } catch (error) {
+    reportCloudSyncFailure('Could not reach the cloud database. Your local browser copy is still available.');
   }
   return null;
 }
@@ -170,7 +185,12 @@ export async function initializeRssCoreWorkspaceSnapshot(
     },
     body: JSON.stringify({ data }),
   });
-  if (!res.ok) throw new Error('Cloud database initialization failed (' + res.status + ').');
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    const message = 'Cloud database initialization failed (HTTP ' + res.status + '). ' + detail.slice(0, 180);
+    reportCloudSyncFailure(message);
+    throw new Error(message);
+  }
 }
 
 export async function saveRssCoreWorkspaceSnapshot(
@@ -183,7 +203,7 @@ export async function saveRssCoreWorkspaceSnapshot(
   const token = getAuthToken();
   if (!token) return;
   try {
-    await fetch('/accounts/ledger/api/rss-core/workspace', {
+    const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -191,8 +211,12 @@ export async function saveRssCoreWorkspaceSnapshot(
       },
       body: JSON.stringify({ data }),
     });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      reportCloudSyncFailure(`Cloud database save failed (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+    }
   } catch {
-    // Local cache already saved; ignore network errors offline
+    reportCloudSyncFailure('Cloud database is unreachable. Your change is saved only in this browser until sync succeeds.');
   }
 }
 
@@ -205,7 +229,7 @@ export async function saveRssCoreWorkspaceKey(
   const token = getAuthToken();
   if (!token) return;
   try {
-    await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+    const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -213,8 +237,12 @@ export async function saveRssCoreWorkspaceKey(
       },
       body: JSON.stringify({ value }),
     });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      reportCloudSyncFailure(`Cloud database save failed for ${key} (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+    }
   } catch {
-    // Ignore transient network errors
+    reportCloudSyncFailure(`Cloud database is unreachable while saving ${key}. Your local browser copy is retained.`);
   }
 }
 
