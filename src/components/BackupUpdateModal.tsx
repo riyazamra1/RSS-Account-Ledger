@@ -14,7 +14,6 @@ import {
   saveDriveSyncConfig,
   GoogleDriveSyncConfig,
   GoogleDriveBackupFileItem,
-  initGoogleDriveAuth,
   isGoogleDriveConnected,
   getGoogleDriveConnectedEmail,
   signInWithGoogleDriveGIS,
@@ -96,7 +95,6 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     isGoogleDriveConnected()
   );
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
-  const [showDirectGisFallback, setShowDirectGisFallback] = useState(false);
 
   // Customer Google Drive backup file list state
   const [driveFiles, setDriveFiles] = useState<GoogleDriveBackupFileItem[]>([]);
@@ -141,23 +139,6 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   }, [tenantId]);
 
   useEffect(() => {
-    const unsubscribe = initGoogleDriveAuth(
-      (user) => {
-        setIsDriveConnected(true);
-        setShowDirectGisFallback(false);
-        setDriveConfig((prev) => ({
-          ...prev,
-          connectedEmail: user.email || prev.connectedEmail,
-        }));
-      },
-      () => {
-        setIsDriveConnected(isGoogleDriveConnected());
-      }
-    );
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
       setRecoveryPoints(getLocalRecoveryPoints(tenantId));
@@ -169,7 +150,6 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
       setPendingRestore(null);
       setConfirmPointId(null);
       setConfirmDeleteDriveFile(null);
-      setShowDirectGisFallback(false);
       if (connected) {
         void loadDriveFilesList();
       } else {
