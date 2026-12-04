@@ -14,6 +14,7 @@ export interface UserAccount {
   hasRecoveryKey?: boolean;
   createdAt: string;
   passwordUpdatedAt?: string;
+  emailVerified?: boolean;
 }
 
 export interface ForgotPasswordLookupResult {
@@ -252,6 +253,45 @@ export async function rssCoreUpdateProfile(payload: {
   inMemoryCurrentUser = data.user;
   inMemoryTenantUsers = inMemoryTenantUsers.map((u) => (u.id === data.user.id ? data.user : u));
   return data;
+}
+
+export async function rssCoreVerifyEmail(code: string): Promise<UserAccount> {
+  const res = await fetch('/api/rss-core/verify-email', {
+    method: 'POST',
+    headers: buildAuthHeaders(),
+    body: JSON.stringify({ code }),
+  });
+  const data = await parseJsonSafe<{ user: UserAccount }>(res);
+  if (!res.ok || !data.user) {
+    throw new Error(data.error || 'Email verification failed.');
+  }
+  inMemoryCurrentUser = data.user;
+  inMemoryTenantUsers = inMemoryTenantUsers.map((u) => (u.id === data.user.id ? data.user : u));
+  return data.user;
+}
+
+export async function rssCoreFetchWelcomeEmail(): Promise<{
+  email: string;
+  fullName: string;
+  emailVerified: boolean;
+  welcomeEmailLog: string;
+  verificationCode: string;
+}> {
+  const res = await fetch('/api/rss-core/welcome-email', {
+    headers: buildAuthHeaders(),
+  });
+  const data = await parseJsonSafe<{
+    email: string;
+    fullName: string;
+    emailVerified: boolean;
+    welcomeEmailLog: string;
+    verificationCode: string;
+    error?: string;
+  }>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Failed to fetch welcome email inbox.');
+  }
+  return data as any;
 }
 
 export function formatUserAttribution(user: UserAccount | null): string {

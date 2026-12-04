@@ -94,6 +94,9 @@ interface RssCoreUserRecord {
   recoveryAnswerSalt?: string;
   createdAt: string;
   passwordUpdatedAt?: string;
+  emailVerified?: boolean;
+  verificationCode?: string;
+  welcomeEmailLog?: string;
 }
 
 interface RssCoreWorkspaceRecord {
@@ -277,6 +280,7 @@ function toPublicUser(user: RssCoreUserRecord) {
     hasRecoveryKey: Boolean(user.recoveryKeyHash),
     createdAt: user.createdAt,
     passwordUpdatedAt: user.passwordUpdatedAt,
+    emailVerified: Boolean(user.emailVerified),
   };
 }
 
@@ -586,6 +590,20 @@ async function startServer() {
         securityQuestion && securityAnswer ? hashSecretServer(securityAnswer) : null;
 
       const now = new Date().toISOString();
+      const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const welcomeEmailLog = `Subject: Welcome to Razeen Smart Solution RSS Core Ecosystem!
+Dear ${fullName},
+
+Welcome to Razeen Smart Solution Account Ledger & RSS Core Ecosystem!
+Your isolated corporate customer workspace has been successfully provisioned.
+
+Your Email Verification Code is: ${verificationCode}
+
+Please enter this 6-digit code in your ledger security settings to verify your email address and activate full ecosystem sync.
+
+Best regards,
+Razeen Smart Solution Security & Cloud Team`;
+
       const newUser: RssCoreUserRecord = {
         id: userId,
         tenantId,
@@ -605,6 +623,9 @@ async function startServer() {
         recoveryAnswerSalt: secHashed?.salt,
         createdAt: now,
         passwordUpdatedAt: now,
+        emailVerified: false,
+        verificationCode,
+        welcomeEmailLog,
       };
 
       db.users.push(newUser);
@@ -1143,6 +1164,58 @@ async function startServer() {
     res.json({
       user: toPublicUser(db.users[idx]),
       ...(generatedRecoveryKey ? { recoveryKey: generatedRecoveryKey } : {}),
+    });
+  });
+
+  // Verify Email with 6-digit code
+  app.post('/api/rss-core/verify-email', (req, res) => {
+    const ctx = requireRssCoreAuth(req, res);
+    if (!ctx) return;
+    const { auth, db } = ctx;
+    const body = req.body as Record<string, unknown>;
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
+
+    const idx = db.users.findIndex((u) => u.id === auth.userId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    const user = db.users[idx];
+    if (user.emailVerified) {
+      res.json({ ok: true, user: toPublicUser(user) });
+      return;
+    }
+
+    if (!user.verificationCode || user.verificationCode !== code) {
+      res.status(400).json({ error: 'Invalid verification code. Please check your Welcome Email inbox.' });
+      return;
+    }
+
+    db.users[idx] = {
+      ...user,
+      emailVerified: true,
+    };
+    saveRssCoreDb(db);
+    res.json({ ok: true, user: toPublicUser(db.users[idx]) });
+  });
+
+  // Get Welcome Email & Verification Inbox
+  app.get('/api/rss-core/welcome-email', (req, res) => {
+    const ctx = requireRssCoreAuth(req, res);
+    if (!ctx) return;
+    const { auth, db } = ctx;
+    const user = db.users.find((u) => u.id === auth.userId);
+    if (!user) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    res.json({
+      email: user.email,
+      fullName: user.fullName,
+      emailVerified: Boolean(user.emailVerified),
+      welcomeEmailLog: user.welcomeEmailLog || 'Welcome email log unavailable.',
+      verificationCode: user.verificationCode || '------',
     });
   });
 
