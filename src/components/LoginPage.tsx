@@ -276,7 +276,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <img
             src={DEFAULT_APP_LOGO_URL}
             alt="Razeen Smart Solution"
-            className="h-7 w-auto rounded bg-white p-0.5 border border-slate-200 dark:border-slate-700 object-contain"
+            className="h-7 max-w-[150px] w-auto object-contain"
           />
           <span>Razeen Smart Solution · RSS Core Ecosystem</span>
         </div>
@@ -296,7 +296,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <img
               src={DEFAULT_APP_LOGO_URL}
               alt="Razeen Smart Solution Account Ledger Logo"
-              className="h-12 sm:h-16 max-w-full w-auto object-contain"
+              className="h-12 sm:h-16 max-w-[280px] w-auto object-contain"
             />
           </div>
           <div>
