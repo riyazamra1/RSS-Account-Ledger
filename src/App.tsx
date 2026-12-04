@@ -911,6 +911,20 @@ export default function App() {
     }, 3500);
   };
 
+  // Surface Neon failures instead of silently leaving changes only in local browser storage.
+  const lastCloudSyncNoticeRef = useRef(0);
+  useEffect(() => {
+    const handleCloudSyncError = (event: Event) => {
+      const now = Date.now();
+      if (now - lastCloudSyncNoticeRef.current < 12000) return;
+      lastCloudSyncNoticeRef.current = now;
+      const detail = (event as CustomEvent<string>).detail;
+      showToast(detail || 'Cloud database sync failed. Your local copy is retained.');
+    };
+    window.addEventListener('rss-ledger-cloud-sync-error', handleCloudSyncError);
+    return () => window.removeEventListener('rss-ledger-cloud-sync-error', handleCloudSyncError);
+  }, []);
+
   // Activity Logger Helper — Always records WHO did it & exact WHEN, persisted immediately
   const logActivity = useCallback(
     (
