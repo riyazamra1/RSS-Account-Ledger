@@ -106,6 +106,7 @@ import {
   loadTenantLocalStorage,
   saveTenantLocalStorage,
   fetchRssCoreWorkspace,
+  RssCoreWorkspaceResponse,
   initializeRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceKey,
@@ -1842,7 +1843,7 @@ export default function App() {
 
     // 2. Fetch the authoritative Neon workspace. A failed read must never be
     // treated as an empty workspace, otherwise default state could overwrite real data.
-    let remote;
+    let remote: RssCoreWorkspaceResponse;
     try {
       remote = await fetchRssCoreWorkspace(user.tenantId);
     } catch (error) {
