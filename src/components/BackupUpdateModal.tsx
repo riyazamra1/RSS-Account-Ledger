@@ -55,7 +55,7 @@ interface BackupUpdateModalProps {
   onRestoreBackup: (
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
-  ) => void;
+  ) => Promise<void> | void;
   onGoogleDriveBackup: (accessToken?: string) => Promise<{ success: boolean; message: string; needsReauth?: boolean }> | void;
   updateState: AppUpdateState;
   onCheckForUpdates: () => void;
@@ -353,7 +353,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     e.target.value = '';
   };
 
-  const handleConfirmFileRestore = () => {
+  const handleConfirmFileRestore = async () => {
     if (!pendingRestore) return;
     const safetySnapshot = buildCurrentBackup(false);
     const nextPoints = saveLocalRecoveryPoint(
@@ -363,18 +363,19 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     );
     setRecoveryPoints(nextPoints);
 
-    onRestoreBackup(pendingRestore.payload, {
-      restoreUsers: restoreUsersFlag && pendingRestore.summary.includesUsers,
-      sourceLabel: pendingRestore.fileName,
-    });
-
-    setStatusMessage(
-      `Restored ledger data from "${pendingRestore.fileName}". A pre-restore safety snapshot was saved automatically.`
-    );
-    setPendingRestore(null);
+    try {
+      await onRestoreBackup(pendingRestore.payload, {
+        restoreUsers: restoreUsersFlag && pendingRestore.summary.includesUsers,
+        sourceLabel: pendingRestore.fileName,
+      });
+      setStatusMessage(`Restored and saved ledger data from "${pendingRestore.fileName}".`);
+      setPendingRestore(null);
+    } catch (error) {
+      setRestoreError(error instanceof Error ? error.message : 'Restore could not be saved to Neon.');
+    }
   };
 
-  const handleRestoreRecoveryPoint = (point: LocalRecoveryPoint) => {
+  const handleRestoreRecoveryPoint = async (point: LocalRecoveryPoint) => {
     const safetySnapshot = buildCurrentBackup(false);
     const nextPoints = saveLocalRecoveryPoint(
       'Pre-Restore Safety Snapshot',
@@ -383,12 +384,16 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     );
     setRecoveryPoints(nextPoints);
 
-    onRestoreBackup(point.payload, {
-      restoreUsers: false,
-      sourceLabel: `Local Snapshot (${point.label})`,
-    });
-    setConfirmPointId(null);
-    setStatusMessage(`Restored local recovery snapshot: "${point.label}".`);
+    try {
+      await onRestoreBackup(point.payload, {
+        restoreUsers: false,
+        sourceLabel: `Local Snapshot (${point.label})`,
+      });
+      setConfirmPointId(null);
+      setStatusMessage(`Restored and saved local recovery snapshot: "${point.label}".`);
+    } catch (error) {
+      setRestoreError(error instanceof Error ? error.message : 'Recovery snapshot could not be saved to Neon.');
+    }
   };
 
   const handleDeleteRecoveryPoint = (id: string) => {
