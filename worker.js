@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-const APP_VERSION = "2.0.4";
+const APP_VERSION = "2.0.5";
 const BASE_PATH = "/accounts/ledger";
 
 export default {
@@ -236,6 +236,31 @@ export default {
             );
             return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
+          if (assetPath === "/api/rss-core/user-preferences/sheet-order") {
+            await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_user_preferences (customer_id TEXT NOT NULL, user_id TEXT NOT NULL, preference_key TEXT NOT NULL, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (customer_id, user_id, preference_key))");
+            const userId = String(principal.user?.id || "");
+            if (!userId) return sendJson({ error: "Unable to identify the signed-in user." }, 401);
+            if (request.method === "GET") {
+              const rows = await sql.query(
+                "SELECT value FROM rss_account_ledger_user_preferences WHERE customer_id = $1 AND user_id = $2 AND preference_key = 'sheet_order' LIMIT 1",
+                [customerId, userId]
+              );
+              return sendJson({ value: rows[0]?.value ?? null }, 200);
+            }
+            if (request.method === "PUT") {
+              const body = await readBody();
+              if (!Array.isArray(body.value) || body.value.length > 40 || body.value.some((item) => typeof item !== "string")) {
+                return sendJson({ error: "Invalid sheet order." }, 400);
+              }
+              const value = JSON.stringify(body.value);
+              await sql.query(
+                "INSERT INTO rss_account_ledger_user_preferences (customer_id, user_id, preference_key, value, updated_at) VALUES ($1, $2, 'sheet_order', $3::jsonb, NOW()) ON CONFLICT (customer_id, user_id, preference_key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()",
+                [customerId, userId, value]
+              );
+              return sendJson({ ok: true }, 200);
+            }
+            return sendJson({ error: "Method not allowed." }, 405);
+          }
           if (request.method === "POST" && assetPath === "/api/rss-core/workspace/reset") {
             await sql.query("DELETE FROM rss_account_ledger_workspaces WHERE customer_id = $1", [customerId]);
             return sendJson({ ok: true }, 200);
@@ -249,7 +274,8 @@ export default {
       if (assetPath === "/api/rss-core/workspace" ||
           assetPath === "/api/rss-core/workspace/reset" ||
           assetPath === "/api/rss-core/workspace/initialize" ||
-          assetPath.startsWith("/api/rss-core/workspace/key/")) {
+          assetPath.startsWith("/api/rss-core/workspace/key/") ||
+          assetPath === "/api/rss-core/user-preferences/sheet-order") {
         return handleWorkspace();
       }
       if (assetPath === "/api/rss-core/staff" || assetPath.startsWith("/api/rss-core/staff/")) {
