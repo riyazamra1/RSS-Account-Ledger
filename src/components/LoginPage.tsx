@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import {
   UserAccount,
+  CompanyLoginChoice,
   ForgotPasswordLookupResult,
   rssCoreRegister,
   rssCoreLogin,
+  rssCoreSelectCompany,
   rssCoreLookupForgotPassword,
   rssCoreResetPassword,
 } from '../utils/authStore';
@@ -52,6 +54,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   // Sign In state
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [companyChoices, setCompanyChoices] = useState<CompanyLoginChoice[]>([]);
+  const [companySelectionToken, setCompanySelectionToken] = useState('');
 
   // Register Customer Workspace state
   const [regFullName, setRegFullName] = useState('');
@@ -109,13 +113,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     setIsBusy(true);
     try {
-      const { user } = await rssCoreLogin(loginIdentifier.trim(), loginPassword);
-      setSuccessMsg(`Welcome back, ${user.fullName}! Opening isolated workspace...`);
+      const result = await rssCoreLogin(loginIdentifier.trim(), loginPassword);
+      if (result.requiresCompanySelection && result.selectionToken && result.companies) {
+        setCompanySelectionToken(result.selectionToken);
+        setCompanyChoices(result.companies);
+        setSuccessMsg('Sign-in verified. Select the company ledger you want to open.');
+        setIsBusy(false);
+        return;
+      }
+      if (!result.user) throw new Error('Unable to complete sign-in.');
+      setSuccessMsg(`Welcome back, ${result.user.fullName}! Opening isolated workspace...`);
       setTimeout(() => {
-        onLoginSuccess(user);
+        onLoginSuccess(result.user!);
       }, 300);
     } catch (err: any) {
       setError(err?.message || 'Invalid email/username or password.');
+      setIsBusy(false);
+    }
+  };
+
+  const handleSelectCompany = async (choice: CompanyLoginChoice) => {
+    if (!companySelectionToken) return;
+    setError(null);
+    setIsBusy(true);
+    try {
+      const { user } = await rssCoreSelectCompany(companySelectionToken, choice.staffId);
+      setCompanyChoices([]);
+      setCompanySelectionToken('');
+      setSuccessMsg(`Opening ${choice.businessName}...`);
+      setTimeout(() => onLoginSuccess(user), 250);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to open this company.');
       setIsBusy(false);
     }
   };
@@ -390,6 +418,38 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               {/* SIGN IN */}
               {tab === 'login' && (
+                companyChoices.length > 0 ? (
+                  <div className="space-y-3 text-xs">
+                    <div className="text-center space-y-1">
+                      <Building2 className="w-8 h-8 mx-auto text-emerald-600" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">Choose Company Ledger</h2>
+                      <p className="text-slate-500 dark:text-slate-400">Your login is verified. Select which company's data you want to access.</p>
+                    </div>
+                    {companyChoices.map((choice) => (
+                      <button
+                        key={choice.staffId}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleSelectCompany(choice)}
+                        className="w-full flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 text-left transition-colors disabled:opacity-60"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <span className="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
+                            <Building2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block font-bold text-slate-900 dark:text-white truncate">{choice.businessName}</span>
+                            <span className="block text-[11px] text-slate-500 dark:text-slate-400">{choice.role}</span>
+                          </span>
+                        </span>
+                        <ArrowRight className="w-4 h-4 shrink-0 text-emerald-600" />
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => { setCompanyChoices([]); setCompanySelectionToken(''); setSuccessMsg(null); }} className="w-full py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+                      Back to Sign In
+                    </button>
+                  </div>
+                ) : (
                 <form onSubmit={handleSignIn} className="space-y-4 text-xs">
                   <div>
                     <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
@@ -465,6 +525,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </button>
                   </div>
                 </form>
+                )
               )}
 
               {/* REGISTER CUSTOMER WORKSPACE */}
