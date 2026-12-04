@@ -275,7 +275,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               </tr>
               {filteredEntries.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                  <td className="py-2 px-3">{row.date}</td>
+                  <td className="py-2 px-3">{formatDate(row.date)}</td>
                   <td className="py-2 px-3 font-semibold">{row.voucherNo}</td>
                   <td className="py-2 px-3 font-sans">{row.particulars}</td>
                   <td className="py-2 px-3 font-sans">{row.partyName}</td>

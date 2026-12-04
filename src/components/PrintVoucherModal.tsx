@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CompanyProfile } from '../types';
-import { formatCurrency, formatDate, numberToWords } from '../utils/formatters';
+import { formatCurrency, formatDate, formatDateTime, numberToWords } from '../utils/formatters';
 import {
   PrintableDocument,
   PdfOrientation,
@@ -633,7 +633,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                 <div>
                   <span className="text-slate-500 block text-[11px] font-semibold">Pay Period</span>
                   <span className="text-xs font-semibold text-slate-800">
-                    {documentData.data.monthYear}
+                    {formatDate(documentData.data.monthYear)}
                   </span>
                   <span className="text-xs text-slate-500 block">
                     Attendance: {documentData.data.attendanceDays} Days · Mode:{' '}
@@ -1332,7 +1332,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                   <tbody className="divide-y divide-slate-200">
                     {documentData.data.rows.map((h) => (
                       <tr key={h.id} className="even:bg-slate-50">
-                        <td className="py-1.5 px-2 font-mono whitespace-nowrap">{h.timestamp}</td>
+                        <td className="py-1.5 px-2 font-mono whitespace-nowrap">{formatDateTime(h.timestamp)}</td>
                         <td className="py-1.5 px-2 font-semibold whitespace-nowrap">{h.user}</td>
                         <td className="py-1.5 px-2 font-mono">{h.action}</td>
                         <td className="py-1.5 px-2 whitespace-nowrap">{h.module}</td>
@@ -1521,7 +1521,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                       <tbody className="divide-y divide-slate-200">
                         {p.salaryRecords.map((s) => (
                           <tr key={s.id} className="even:bg-slate-50">
-                            <td className="py-1.5 px-2 font-mono">{s.monthYear}</td>
+                            <td className="py-1.5 px-2 font-mono">{formatDate(s.monthYear)}</td>
                             <td className="py-1.5 px-2 text-right font-mono">{s.attendanceDays}</td>
                             <td className="py-1.5 px-2 text-right font-mono">
                               {formatCurrency(s.baseSalary, currency)}

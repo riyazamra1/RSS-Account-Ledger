@@ -841,7 +841,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="pt-1 flex items-center justify-between text-xs text-slate-500">
               <span>Next Cheque Due Date:</span>
               <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
-                {pendingIssuedCheques[0]?.dueDate || 'None pending'}
+                {pendingIssuedCheques[0]?.dueDate ? formatDate(pendingIssuedCheques[0].dueDate) : 'None pending'}
               </span>
             </div>
           </div>

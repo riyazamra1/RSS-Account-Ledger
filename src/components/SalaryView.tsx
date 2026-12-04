@@ -444,7 +444,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
                       {s.designation}
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                      {s.monthYear}
+                      {formatDate(s.monthYear)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                       {formatCurrency(rate, currency)}

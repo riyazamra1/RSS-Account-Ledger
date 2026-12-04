@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { HistoryLogEntry } from '../types';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatDateTime } from '../utils/formatters';
 import { matchesHistory } from '../utils/searchUtils';
 import { HistoryReportPdfPayload } from '../utils/pdfExporter';
 import {
@@ -198,7 +198,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     {filteredHistory.length - idx}
                   </td>
                   <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                    {item.timestamp}
+                    {formatDateTime(item.timestamp)}
                   </td>
                   <td className="py-2.5 px-3 text-slate-900 dark:text-slate-100 whitespace-nowrap font-semibold">
                     {item.user}

@@ -17,7 +17,7 @@ export function formatDate(dateString: string): string {
     if (parts.length === 3) {
       const year = parts[0];
       const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parseInt(parts[1], 10) - 1];
-      const day = parts[2].slice(0, 2);
+      const day = parts[2].slice(0, 2).padStart(2, '0');
       if (month) return `${day}-${month}-${year}`;
     }
     return dateString;
@@ -78,4 +78,16 @@ export function numberToWords(amount: number): string {
     words += ` and ${decimalPart}/100`;
   }
   return words + ' Only';
+}
+
+
+export function formatDateTime(value: string): string {
+  if (!value) return '-';
+  const existing = value.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})(.*)$/);
+  if (existing) return `${existing[1].padStart(2, '0')}-${existing[2]}-${existing[3]}${existing[4]}`;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const date = formatDate(parsed.toISOString().slice(0, 10));
+  const time = parsed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  return `${date} ${time}`;
 }
