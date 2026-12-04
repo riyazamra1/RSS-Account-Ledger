@@ -30,7 +30,9 @@ const RSS_CORE_DB_FILE = path.join(DATA_ROOT, 'rss-core-ecosystem.json');
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-const neonConnectionString = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL;
+// This optional desktop-side mirror may connect only to the Ledger's dedicated database.
+// Never fall back to generic/shared DATABASE_URL or another product's Neon connection.
+const neonConnectionString = process.env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
 let neonPool: Pool | null = null;
 if (neonConnectionString) {
   try {
