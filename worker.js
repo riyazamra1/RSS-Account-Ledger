@@ -106,7 +106,7 @@ export default {
       });
 
       const handleWorkspace = async () => {
-        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
         const sessionResponse = await fetch(coreBase + "/api/v1/customer-auth/me", {
           method: "GET",
