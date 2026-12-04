@@ -117,7 +117,7 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
             RSS Account Ledger
           </span>
         </div>
-        {subtitle && (
+        {(subtitle || 'Account Ledger') && (
           <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
             {subtitle}
           </p>
