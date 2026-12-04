@@ -125,6 +125,55 @@ function reportCloudSyncFailure(message: string): void {
   }
 }
 
+const PENDING_CLOUD_WRITES_PREFIX = 'rss_core_pending_cloud_writes_';
+
+function readPendingCloudWrites(tenantId: string): Record<string, unknown> {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_CLOUD_WRITES_PREFIX + tenantId) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writePendingCloudWrites(tenantId: string, writes: Record<string, unknown>): void {
+  try {
+    const key = PENDING_CLOUD_WRITES_PREFIX + tenantId;
+    if (Object.keys(writes).length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(writes));
+  } catch {
+    reportCloudSyncFailure('Unable to store pending cloud changes in this browser. Export a backup to protect your data.');
+  }
+}
+
+export async function flushPendingRssCoreWorkspaceWrites(tenantId: string): Promise<boolean> {
+  const token = getAuthToken();
+  if (!token || !tenantId) return false;
+  const pending = readPendingCloudWrites(tenantId);
+  for (const [key, value] of Object.entries(pending)) {
+    try {
+      const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ value }),
+      });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => '');
+        reportCloudSyncFailure(`Cloud retry failed for ${key} (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+        return false;
+      }
+      delete pending[key];
+      writePendingCloudWrites(tenantId, pending);
+    } catch {
+      reportCloudSyncFailure(`Cloud database is still unreachable while retrying ${key}. Changes remain queued on this device.`);
+      return false;
+    }
+  }
+  return true;
+}
+
 export interface RssCoreWorkspaceResponse {
   tenantId: string;
   updatedAt: string;
@@ -197,27 +246,13 @@ export async function saveRssCoreWorkspaceSnapshot(
   tenantId: string,
   data: Record<string, unknown>
 ): Promise<void> {
-  for (const [k, v] of Object.entries(data)) {
-    saveTenantLocalStorage(tenantId, k, v);
+  for (const [key, value] of Object.entries(data)) {
+    saveTenantLocalStorage(tenantId, key, value);
   }
-  const token = getAuthToken();
-  if (!token) return;
-  try {
-    const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ data }),
-    });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      reportCloudSyncFailure(`Cloud database save failed (HTTP ${res.status}). ${detail.slice(0, 180)}`);
-    }
-  } catch {
-    reportCloudSyncFailure('Cloud database is unreachable. Your change is saved only in this browser until sync succeeds.');
-  }
+  const pending = readPendingCloudWrites(tenantId);
+  Object.assign(pending, data);
+  writePendingCloudWrites(tenantId, pending);
+  await flushPendingRssCoreWorkspaceWrites(tenantId);
 }
 
 export async function saveRssCoreWorkspaceKey(
@@ -226,24 +261,10 @@ export async function saveRssCoreWorkspaceKey(
   value: unknown
 ): Promise<void> {
   saveTenantLocalStorage(tenantId, key, value);
-  const token = getAuthToken();
-  if (!token) return;
-  try {
-    const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ value }),
-    });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      reportCloudSyncFailure(`Cloud database save failed for ${key} (HTTP ${res.status}). ${detail.slice(0, 180)}`);
-    }
-  } catch {
-    reportCloudSyncFailure(`Cloud database is unreachable while saving ${key}. Your local browser copy is retained.`);
-  }
+  const pending = readPendingCloudWrites(tenantId);
+  pending[key] = value;
+  writePendingCloudWrites(tenantId, pending);
+  await flushPendingRssCoreWorkspaceWrites(tenantId);
 }
 
 export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void> {
