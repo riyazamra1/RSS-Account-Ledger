@@ -209,8 +209,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setIsBusy(true);
     setError(null);
     try {
-      const { user } = await rssCoreLogin(targetUser.username, loginPassword);
-      onLogin(user);
+      const result = await rssCoreLogin(targetUser.username, loginPassword);
+      if (!result.user) {
+        throw new Error(
+          'This account has access to multiple company ledgers. Sign out and sign in again to choose the company.'
+        );
+      }
+      onLogin(result.user);
       handleClose();
     } catch (err: any) {
       setError(err?.message || 'Incorrect password.');
