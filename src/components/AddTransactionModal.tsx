@@ -160,6 +160,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [selectedStaffKey, setSelectedStaffKey] = useState<string>(
     staffList[0]?.employeeId || '__NEW__'
   );
+  const [saveNewStaffToRoster, setSaveNewStaffToRoster] = useState<boolean>(true);
   const [empId, setEmpId] = useState(staffList[0]?.employeeId || 'EMP-01');
   const [empName, setEmpName] = useState(staffList[0]?.employeeName || '');
   const [empDesignation, setEmpDesignation] = useState(
@@ -190,6 +191,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [chqNo, setChqNo] = useState(`CHQ-${Math.floor(100000 + Math.random() * 900000)}`);
   const [chqBank, setChqBank] = useState<string>(SRI_LANKA_BANKS[0]);
   const [chqParty, setChqParty] = useState('');
+  const [chqCustomPartyMode, setChqCustomPartyMode] = useState(false);
   const [chqType, setChqType] = useState<'Received' | 'Issued'>('Received');
   const [chqIssueDate, setChqIssueDate] = useState(todayStr);
   const [chqDueDate, setChqDueDate] = useState(todayStr);
@@ -225,7 +227,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         map.set(c.name.trim().toLowerCase(), {
           name: c.name.trim(),
           code: c.customerId,
-          contact: c.phone,
+          contact: c.mobileNumber,
         });
       }
     });
@@ -402,6 +404,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setChqNo(d.chequeNo || '');
           setChqBank(d.bankName || SRI_LANKA_BANKS[0]);
           setChqParty(d.partyName || '');
+          setChqCustomPartyMode(false);
           setChqType(d.type || 'Received');
           setChqIssueDate(d.issueDate || todayStr);
           setChqDueDate(d.dueDate || todayStr);
@@ -425,6 +428,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setDbCustomPartyMode(false);
       setSlCustomCustomerMode(false);
       setPurCustomSupplierMode(false);
+      setChqCustomPartyMode(false);
       setPurMode('Cash');
       setEmpMode('Cash');
       setExpMode('Cash');
@@ -566,11 +570,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       const loanDed = Number(empLoanDeductions) || 0;
       const net = base + bonus - ded - loanDed;
 
-      // Save new staff member into Staff List automatically if not already present
+      // Save new staff member into Staff List when enabled and not already present
       const existsInRoster = staffList.some(
-        (m) => m.employeeId.toLowerCase() === empId.trim().toLowerCase()
+        (m) =>
+          m.employeeId.toLowerCase() === empId.trim().toLowerCase() ||
+          m.employeeName.trim().toLowerCase() === empName.trim().toLowerCase()
       );
-      if (selectedStaffKey === '__NEW__' || !existsInRoster) {
+      if (saveNewStaffToRoster && (selectedStaffKey === '__NEW__' || !existsInRoster)) {
         onAddStaffMember({
           id: `staff-${Date.now()}`,
           employeeId: empId.trim() || `EMP-0${staffList.length + 1}`,
@@ -821,7 +827,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         onClick={() => setDbCustomPartyMode((prev) => !prev)}
                         className="text-[10px] font-semibold text-emerald-600 hover:underline"
                       >
-                        {dbCustomPartyMode ? 'Choose from List' : '+ Type Custom'}
+                        {dbCustomPartyMode ? 'Choose from List' : 'Type Manually'}
                       </button>
                     )}
                   </div>
@@ -1106,7 +1112,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         onClick={() => setSlCustomCustomerMode((prev) => !prev)}
                         className="text-[10px] font-semibold text-emerald-600 hover:underline"
                       >
-                        {slCustomCustomerMode ? 'Choose from List' : '+ Type New'}
+                        {slCustomCustomerMode ? 'Choose from List' : 'Type Manually'}
                       </button>
                     )}
                   </div>
@@ -1137,17 +1143,25 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                           {p.name} {p.code ? `(${p.code})` : ''}
                         </option>
                       ))}
-                      <option value="__CUSTOM__">+ Type New / Custom Customer...</option>
+                      <option value="__CUSTOM__">+ Type Customer Manually...</option>
                     </select>
                   ) : (
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter Customer / Retailer Name"
-                      value={slCustomer}
-                      onChange={(e) => setSlCustomer(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                    />
+                    <>
+                      <input
+                        type="text"
+                        required
+                        list="rss-sales-customers-list"
+                        placeholder="Type Customer / Retailer Name manually"
+                        value={slCustomer}
+                        onChange={(e) => setSlCustomer(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                      />
+                      <datalist id="rss-sales-customers-list">
+                        {unifiedCustomers.map((p) => (
+                          <option key={p.name} value={p.name} />
+                        ))}
+                      </datalist>
+                    </>
                   )}
                 </div>
                 <div>
@@ -1352,7 +1366,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         onClick={() => setPurCustomSupplierMode((prev) => !prev)}
                         className="text-[10px] font-semibold text-emerald-600 hover:underline"
                       >
-                        {purCustomSupplierMode ? 'Choose from List' : '+ Type New'}
+                        {purCustomSupplierMode ? 'Choose from List' : 'Type Manually'}
                       </button>
                     )}
                   </div>
@@ -1383,17 +1397,25 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                           {p.name} {p.code ? `(${p.code})` : ''}
                         </option>
                       ))}
-                      <option value="__CUSTOM__">+ Type New / Custom Supplier...</option>
+                      <option value="__CUSTOM__">+ Type Supplier Manually...</option>
                     </select>
                   ) : (
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter Supplier / Vendor Name"
-                      value={purSupplier}
-                      onChange={(e) => setPurSupplier(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                    />
+                    <>
+                      <input
+                        type="text"
+                        required
+                        list="rss-purchase-suppliers-list"
+                        placeholder="Type Supplier / Vendor Name manually"
+                        value={purSupplier}
+                        onChange={(e) => setPurSupplier(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                      />
+                      <datalist id="rss-purchase-suppliers-list">
+                        {unifiedSuppliers.map((p) => (
+                          <option key={p.name} value={p.name} />
+                        ))}
+                      </datalist>
+                    </>
                   )}
                 </div>
                 <div>
@@ -1503,12 +1525,27 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           {/* DAILY-BASED STAFF SALARY FORM WITH STAFF LIST */}
           {activeTab === 'salary' && (
             <div className="space-y-4">
-              {/* Staff List Dropdown Selector */}
+              {/* Staff List Dropdown Selector + Manual Entry Toggle */}
               <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900 rounded-lg space-y-2.5">
                 <div>
-                  <label className="block font-semibold text-emerald-900 dark:text-emerald-300 mb-1.5">
-                    Select Staff Member (Auto-Links ID, Position, Salary &amp; Staff Loan Balance)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block font-semibold text-emerald-900 dark:text-emerald-300">
+                      Select Staff Member (or Type Staff Manually)
+                    </label>
+                    {staffList.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyStaffSelection(
+                            selectedStaffKey === '__NEW__' ? staffList[0].employeeId : '__NEW__'
+                          )
+                        }
+                        className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+                      >
+                        {selectedStaffKey === '__NEW__' ? 'Choose from Staff List' : '+ Type Staff Manually'}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={selectedStaffKey}
                     onChange={(e) => applyStaffSelection(e.target.value)}
@@ -1532,9 +1569,21 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                         </option>
                       );
                     })}
-                    <option value="__NEW__">+ Add New Staff Member...</option>
+                    <option value="__NEW__">+ Type Staff Manually (Not in List)...</option>
                   </select>
                 </div>
+
+                {selectedStaffKey === '__NEW__' && (
+                  <label className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={saveNewStaffToRoster}
+                      onChange={(e) => setSaveNewStaffToRoster(e.target.checked)}
+                      className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Also save this staff member to the Staff List for future entries</span>
+                  </label>
+                )}
 
                 {selectedStaffKey !== '__NEW__' && empName && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-200/70 dark:border-emerald-900/60 text-[11px]">
@@ -1966,42 +2015,98 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Party Name (Customer or Supplier)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    list="rss-cheque-parties-list"
-                    placeholder="Customer or Supplier"
-                    value={chqParty}
-                    onChange={(e) => setChqParty(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  />
-                  <datalist id="rss-cheque-parties-list">
-                    {unifiedCustomers.map((c) => (
-                      <option key={`c-${c.name}`} value={c.name}>
-                        CUSTOMER
-                      </option>
-                    ))}
-                    {unifiedSuppliers.map((s) => (
-                      <option key={`s-${s.name}`} value={s.name}>
-                        SUPPLIER
-                      </option>
-                    ))}
-                  </datalist>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Cheque Flow Type
                   </label>
                   <select
                     value={chqType}
-                    onChange={(e) => setChqType(e.target.value as any)}
+                    onChange={(e) => {
+                      setChqType(e.target.value as 'Received' | 'Issued');
+                      setChqParty('');
+                      setChqCustomPartyMode(false);
+                    }}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   >
                     <option value="Received">Received from Customer (Inflow)</option>
                     <option value="Issued">Issued to Supplier/Vendor (Outflow)</option>
                   </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-semibold text-emerald-700 dark:text-emerald-400">
+                      {chqType === 'Received'
+                        ? `Customer / Party (Customer List · ${unifiedCustomers.length})`
+                        : `Supplier / Party (Supplier List · ${unifiedSuppliers.length})`}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setChqCustomPartyMode((prev) => !prev)}
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    >
+                      {chqCustomPartyMode ? 'Choose from List' : 'Type Manually'}
+                    </button>
+                  </div>
+                  {!chqCustomPartyMode &&
+                  (chqType === 'Received' ? unifiedCustomers : unifiedSuppliers).length > 0 ? (
+                    <select
+                      required
+                      value={chqParty}
+                      onChange={(e) => {
+                        if (e.target.value === '__CUSTOM__') {
+                          setChqCustomPartyMode(true);
+                          setChqParty('');
+                        } else {
+                          setChqParty(e.target.value);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 bg-emerald-50/50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+                    >
+                      <option value="">
+                        {chqType === 'Received'
+                          ? '-- Select Customer from Customer List --'
+                          : '-- Select Supplier from Supplier List --'}
+                      </option>
+                      {chqParty &&
+                        !(chqType === 'Received' ? unifiedCustomers : unifiedSuppliers).some(
+                          (item) => item.name === chqParty
+                        ) && <option value={chqParty}>{chqParty}</option>}
+                      {(chqType === 'Received' ? unifiedCustomers : unifiedSuppliers).map(
+                        (item) => (
+                          <option key={item.name} value={item.name}>
+                            {item.code ? `${item.name} (${item.code})` : item.name}
+                          </option>
+                        )
+                      )}
+                      <option value="__CUSTOM__">
+                        {chqType === 'Received'
+                          ? '+ Type Customer Manually...'
+                          : '+ Type Supplier Manually...'}
+                      </option>
+                    </select>
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        required
+                        list="rss-cheque-parties-list"
+                        placeholder={
+                          chqType === 'Received'
+                            ? 'Type Customer Name manually'
+                            : 'Type Supplier Name manually'
+                        }
+                        value={chqParty}
+                        onChange={(e) => setChqParty(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                      />
+                      <datalist id="rss-cheque-parties-list">
+                        {(chqType === 'Received' ? unifiedCustomers : unifiedSuppliers).map(
+                          (item) => (
+                            <option key={item.name} value={item.name} />
+                          )
+                        )}
+                      </datalist>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -2100,11 +2205,23 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="e.g. City Fuel Station"
+                    list="rss-expense-payees-list"
+                    placeholder="Type Payee / Supplier / Staff manually"
                     value={expPayee}
                     onChange={(e) => setExpPayee(e.target.value)}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
+                  <datalist id="rss-expense-payees-list">
+                    {unifiedSuppliers.map((s) => (
+                      <option key={`sup-${s.name}`} value={s.name} />
+                    ))}
+                    {staffList.map((st) => (
+                      <option key={`st-${st.id}`} value={st.employeeName} />
+                    ))}
+                    {unifiedCustomers.map((c) => (
+                      <option key={`cu-${c.name}`} value={c.name} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">

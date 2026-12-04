@@ -1723,6 +1723,14 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Razeen Smart Solution Document Branding Footer */}
+          <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
+            <span>
+              <strong className="text-emerald-700 font-bold">Razeen Smart Solution</strong> · RSS Account Ledger ({company.name})
+            </span>
+            <span className="font-mono">Official Accounting Record</span>
+          </div>
         </div>
       </div>
     </div>

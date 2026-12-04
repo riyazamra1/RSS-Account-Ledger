@@ -1,5 +1,14 @@
 import React, { useState, useMemo } from 'react';
-import { ChequeEntry, SRI_LANKA_BANKS, BankMaster, CustomerMaster, SupplierMaster } from '../types';
+import {
+  ChequeEntry,
+  SRI_LANKA_BANKS,
+  BankMaster,
+  CustomerMaster,
+  SupplierMaster,
+  SalesEntry,
+  PurchaseEntry,
+} from '../types';
+import { EntityType } from '../utils/entityLinkUtils';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { matchesCheque } from '../utils/searchUtils';
 import {
@@ -8,6 +17,7 @@ import {
   Trash2,
   Edit2,
   Landmark,
+  ExternalLink,
 } from 'lucide-react';
 
 interface ChequeViewProps {
@@ -15,12 +25,15 @@ interface ChequeViewProps {
   banks?: BankMaster[];
   customers?: CustomerMaster[];
   suppliers?: SupplierMaster[];
+  sales?: SalesEntry[];
+  purchases?: PurchaseEntry[];
   onAddCheque: () => void;
   onQuickAddCheque?: (entry: ChequeEntry) => void;
   onEditCheque?: (entry: ChequeEntry) => void;
   onUpdateCheque?: (entry: ChequeEntry) => void;
   onDeleteCheque: (id: string) => void;
   onUpdateStatus: (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => void;
+  onSelectEntity?: (nameOrId: string, type?: EntityType) => void;
   currency: string;
   globalSearch?: string;
 }
@@ -30,12 +43,15 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   banks = [],
   customers = [],
   suppliers = [],
+  sales = [],
+  purchases = [],
   onAddCheque,
   onQuickAddCheque,
   onEditCheque,
   onUpdateCheque,
   onDeleteCheque,
   onUpdateStatus,
+  onSelectEntity,
   currency,
   globalSearch = '',
 }) => {
@@ -61,23 +77,72 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   const [qBankName, setQBankName] = useState<string>(SRI_LANKA_BANKS[0]);
   const [qType, setQType] = useState<'Received' | 'Issued'>('Received');
   const [qPartyName, setQPartyName] = useState('');
+  const [qCustomPartyMode, setQCustomPartyMode] = useState(false);
   const [qIssueDate, setQIssueDate] = useState(todayStr);
   const [qDueDate, setQDueDate] = useState(todayStr);
   const [qAmount, setQAmount] = useState<number>(0);
   const [qNotes, setQNotes] = useState('');
 
-  const partyOptionsForQuick = useMemo(() => {
-    const names = new Set<string>();
-    if (qType === 'Received') {
-      customers.forEach((c) => c.name && names.add(c.name));
-    } else {
-      suppliers.forEach((s) => s.name && names.add(s.name));
-    }
-    cheques.forEach((c) => {
-      if (c.type === qType && c.partyName) names.add(c.partyName);
+  // Separate Customer List & Supplier List so Flow Type strictly switches between them
+  const customerOptions = useMemo(() => {
+    const map = new Map<string, { name: string; code?: string }>();
+    customers.forEach((c) => {
+      if (c.name?.trim()) {
+        map.set(c.name.trim().toLowerCase(), {
+          name: c.name.trim(),
+          code: c.customerId,
+        });
+      }
     });
-    return Array.from(names);
-  }, [qType, customers, suppliers, cheques]);
+    sales.forEach((s) => {
+      if (s.customerName?.trim()) {
+        const key = s.customerName.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { name: s.customerName.trim() });
+        }
+      }
+    });
+    cheques.forEach((c) => {
+      if (c.type === 'Received' && c.partyName?.trim()) {
+        const key = c.partyName.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { name: c.partyName.trim() });
+        }
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [customers, sales, cheques]);
+
+  const supplierOptions = useMemo(() => {
+    const map = new Map<string, { name: string; code?: string }>();
+    suppliers.forEach((s) => {
+      if (s.name?.trim()) {
+        map.set(s.name.trim().toLowerCase(), {
+          name: s.name.trim(),
+          code: s.supplierId,
+        });
+      }
+    });
+    purchases.forEach((p) => {
+      if (p.supplierName?.trim()) {
+        const key = p.supplierName.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { name: p.supplierName.trim() });
+        }
+      }
+    });
+    cheques.forEach((c) => {
+      if (c.type === 'Issued' && c.partyName?.trim()) {
+        const key = c.partyName.trim().toLowerCase();
+        if (!map.has(key)) {
+          map.set(key, { name: c.partyName.trim() });
+        }
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [suppliers, purchases, cheques]);
+
+  const partyOptionsForQuick = qType === 'Received' ? customerOptions : supplierOptions;
 
   const handleQuickAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,42 +316,61 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
 
             <div>
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
-                Flow Type
+                Cheque Flow Type
               </label>
               <select
                 value={qType}
                 onChange={(e) => {
                   setQType(e.target.value as 'Received' | 'Issued');
                   setQPartyName('');
+                  setQCustomPartyMode(false);
                 }}
                 className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
               >
-                <option value="Received">Received (Customer)</option>
-                <option value="Issued">Issued (Supplier)</option>
+                <option value="Received">Received from Customer</option>
+                <option value="Issued">Issued to Supplier</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
-                {qType === 'Received' ? 'Customer / Party' : 'Supplier / Party'}
-              </label>
-              {partyOptionsForQuick.length > 0 ? (
+              <div className="flex items-center justify-between mb-0.5">
+                <label className="block text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 truncate">
+                  {qType === 'Received'
+                    ? `Party Name · Customer List (${partyOptionsForQuick.length})`
+                    : `Party Name · Supplier List (${partyOptionsForQuick.length})`}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setQCustomPartyMode((prev) => !prev)}
+                  className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap"
+                >
+                  {qCustomPartyMode ? 'Use List' : '+ Custom'}
+                </button>
+              </div>
+              {!qCustomPartyMode ? (
                 <select
+                  required
                   value={qPartyName}
                   onChange={(e) => setQPartyName(e.target.value)}
-                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                  aria-label={qType === 'Received' ? 'Party Name (Customer List)' : 'Party Name (Supplier List)'}
+                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-800 rounded-md text-slate-900 dark:text-slate-100 font-medium"
                 >
-                  <option value="">-- Select {qType === 'Received' ? 'Customer' : 'Supplier'} --</option>
-                  {partyOptionsForQuick.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
+                  <option value="">
+                    {partyOptionsForQuick.length > 0
+                      ? `-- Select ${qType === 'Received' ? 'Customer' : 'Supplier'} --`
+                      : `-- No ${qType === 'Received' ? 'Customers' : 'Suppliers'} Yet (+ Custom) --`}
+                  </option>
+                  {partyOptionsForQuick.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.code ? `${item.name} (${item.code})` : item.name}
                     </option>
                   ))}
                 </select>
               ) : (
                 <input
                   type="text"
-                  placeholder={qType === 'Received' ? 'Customer Name' : 'Supplier Name'}
+                  required
+                  placeholder={qType === 'Received' ? 'Type Customer Name...' : 'Type Supplier Name...'}
                   value={qPartyName}
                   onChange={(e) => setQPartyName(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
@@ -418,19 +502,101 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                         c.bankName
                       )}
                     </td>
-                    <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      {c.partyName}
+                    <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      {onUpdateCheque ? (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={c.partyName}
+                            onChange={(e) =>
+                              onUpdateCheque({
+                                ...c,
+                                partyName: e.target.value,
+                              })
+                            }
+                            aria-label={
+                              c.type === 'Received'
+                                ? 'Party Name (Customer List)'
+                                : 'Party Name (Supplier List)'
+                            }
+                            className="px-2 py-1 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 max-w-[190px]"
+                          >
+                            {c.partyName &&
+                              !(c.type === 'Received' ? customerOptions : supplierOptions).some(
+                                (opt) => opt.name === c.partyName
+                              ) && <option value={c.partyName}>{c.partyName}</option>}
+                            {(c.type === 'Received' ? customerOptions : supplierOptions).map(
+                              (opt) => (
+                                <option key={opt.name} value={opt.name}>
+                                  {opt.code ? `${opt.name} (${opt.code})` : opt.name}
+                                </option>
+                              )
+                            )}
+                          </select>
+                          {onSelectEntity && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectEntity(
+                                  c.partyName,
+                                  c.type === 'Received' ? 'customer' : 'supplier'
+                                )
+                              }
+                              className="p-1 text-slate-400 hover:text-emerald-600 rounded transition-colors"
+                              title="View linked customer/supplier ledger"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ) : onSelectEntity ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSelectEntity(
+                              c.partyName,
+                              c.type === 'Received' ? 'customer' : 'supplier'
+                            )
+                          }
+                          className="text-left hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors"
+                          title="View linked customer/supplier ledger"
+                        >
+                          {c.partyName}
+                        </button>
+                      ) : (
+                        c.partyName
+                      )}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span
-                        className={`text-[11px] font-medium ${
-                          c.type === 'Received'
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {c.type === 'Received' ? 'Received (Inflow)' : 'Issued (Outflow)'}
-                      </span>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      {onUpdateCheque ? (
+                        <select
+                          value={c.type}
+                          onChange={(e) =>
+                            onUpdateCheque({
+                              ...c,
+                              type: e.target.value as 'Received' | 'Issued',
+                            })
+                          }
+                          aria-label="Cheque Flow Type"
+                          className={`px-2 py-1 text-[11px] font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded ${
+                            c.type === 'Received'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          <option value="Received">Received (Customer)</option>
+                          <option value="Issued">Issued (Supplier)</option>
+                        </select>
+                      ) : (
+                        <span
+                          className={`text-[11px] font-medium ${
+                            c.type === 'Received'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {c.type === 'Received' ? 'Received (Inflow)' : 'Issued (Outflow)'}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {formatDate(c.issueDate)}

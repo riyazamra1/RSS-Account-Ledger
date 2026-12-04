@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import {
   UserAccount,
-  getStoredUsers,
-  saveUsers,
-  hashPassword,
-  verifyUserPassword,
-  hasPassword,
+  ForgotPasswordLookupResult,
+  rssCoreRegister,
+  rssCoreLogin,
+  rssCoreLookupForgotPassword,
+  rssCoreResetPassword,
 } from '../utils/authStore';
-import { RSSLogo } from './RSSLogo';
+import { DEFAULT_APP_LOGO_URL } from './RSSLogo';
+import { ThemeMode, ThemeToggle } from './ThemeToggle';
 import {
   Lock,
   User,
@@ -15,89 +16,106 @@ import {
   ShieldCheck,
   CheckCircle2,
   ArrowRight,
+  ArrowLeft,
   Eye,
   EyeOff,
   Building2,
-  Sparkles,
+  Mail,
+  KeyRound,
+  Copy,
+  Check,
+  HelpCircle,
 } from 'lucide-react';
 
 interface LoginPageProps {
   onLoginSuccess: (user: UserAccount) => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   currency: string;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const [tab, setTab] = useState<'login' | 'register'>('login');
-  const [users, setUsers] = useState<UserAccount[]>(() => getStoredUsers());
+const PRESET_SECURITY_QUESTIONS = [
+  'What is the name of your first business or school?',
+  'What city were you born in?',
+  'What is your favorite accounting bank or branch name?',
+  'What was the name of your childhood best friend?',
+  'Custom security question...',
+];
 
-  // Login form state
-  const [loginUser, setLoginUser] = useState<UserAccount | null>(users[0] || null);
+export const LoginPage: React.FC<LoginPageProps> = ({
+  onLoginSuccess,
+  theme,
+  onToggleTheme,
+}) => {
+  const [tab, setTab] = useState<'login' | 'register' | 'forgot'>('login');
+
+  // Sign In state
+  const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [manualUsername, setManualUsername] = useState('');
-  const [manualLoginPassword, setManualLoginPassword] = useState('');
-  const [useManualLogin, setUseManualLogin] = useState(false);
 
-  // Register form state
+  // Register Customer Workspace state
   const [regFullName, setRegFullName] = useState('');
+  const [regBusinessName, setRegBusinessName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regUsername, setRegUsername] = useState('');
-  const [regRole, setRegRole] = useState<'Admin' | 'Manager' | 'Accountant'>('Accountant');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [regSecurityPreset, setRegSecurityPreset] = useState(PRESET_SECURITY_QUESTIONS[0]);
+  const [regCustomQuestion, setRegCustomQuestion] = useState('');
+  const [regSecurityAnswer, setRegSecurityAnswer] = useState('');
+
+  // Post-registration Recovery Key acknowledgment screen
+  const [registeredResult, setRegisteredResult] = useState<{
+    user: UserAccount;
+    recoveryKey: string;
+  } | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  // Forgot Password state
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotLookup, setForgotLookup] = useState<ForgotPasswordLookupResult | null>(null);
+  const [forgotMethod, setForgotMethod] = useState<'security_answer' | 'recovery_key'>('security_answer');
+  const [forgotProof, setForgotProof] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
 
   const [showPassword, setShowPassword] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const switchTab = (next: 'login' | 'register' | 'forgot') => {
+    setTab(next);
+    setError(null);
+    setSuccessMsg(null);
+    setShowPassword(false);
+    if (next !== 'forgot') {
+      setForgotLookup(null);
+      setForgotProof('');
+      setForgotNewPassword('');
+      setForgotConfirmPassword('');
+    }
+  };
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
+
+    if (!loginIdentifier.trim() || !loginPassword) {
+      setError('Please enter your Email or Username and Password.');
+      return;
+    }
+
     setIsBusy(true);
-
     try {
-      let target: UserAccount | undefined;
-      let pwd = '';
-
-      if (useManualLogin) {
-        const clean = manualUsername.trim().toLowerCase();
-        target = users.find((u) => u.username.toLowerCase() === clean);
-        pwd = manualLoginPassword;
-        if (!target) {
-          setError(`User "@${clean}" not found. Please check username or create an account.`);
-          setIsBusy(false);
-          return;
-        }
-      } else {
-        target = loginUser || users[0];
-        pwd = loginPassword;
-      }
-
-      if (!target) {
-        setError('Please select or enter a valid user account.');
-        setIsBusy(false);
-        return;
-      }
-
-      if (hasPassword(target)) {
-        if (!pwd) {
-          setError('Please enter your password to sign in.');
-          setIsBusy(false);
-          return;
-        }
-        const ok = await verifyUserPassword(target, pwd);
-        if (!ok) {
-          setError('Incorrect password. Please try again.');
-          setIsBusy(false);
-          return;
-        }
-      }
-
-      setSuccessMsg(`Welcome back, ${target.fullName}! Loading your isolated ledger...`);
+      const { user } = await rssCoreLogin(loginIdentifier.trim(), loginPassword);
+      setSuccessMsg(`Welcome back, ${user.fullName}! Opening isolated workspace...`);
       setTimeout(() => {
-        onLoginSuccess(target);
-      }, 500);
-    } catch {
-      setError('Sign in failed. Please check credentials and try again.');
+        onLoginSuccess(user);
+      }, 300);
+    } catch (err: any) {
+      setError(err?.message || 'Invalid email/username or password.');
       setIsBusy(false);
     }
   };
@@ -105,341 +123,707 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
 
-    if (!regFullName.trim() || !regUsername.trim()) {
-      setError('Please fill in both Full Name and Username.');
+    const securityQuestion =
+      regSecurityPreset === 'Custom security question...'
+        ? regCustomQuestion.trim()
+        : regSecurityPreset;
+
+    if (!regFullName.trim() || !regEmail.trim() || !regUsername.trim()) {
+      setError('Please fill in Full Name, Email Address, and Username.');
       return;
     }
-
-    const cleanUsername = regUsername.trim().toLowerCase().replace(/\s+/g, '_');
-    const existing = users.some((u) => u.username.toLowerCase() === cleanUsername);
-    if (existing) {
-      setError(`Username "@${cleanUsername}" is already taken. Choose another.`);
-      return;
-    }
-
     if (regPassword.length < 4) {
       setError('Password must be at least 4 characters long.');
       return;
     }
-
     if (regPassword !== regConfirmPassword) {
       setError('Passwords do not match. Please re-enter.');
+      return;
+    }
+    if (!securityQuestion || !regSecurityAnswer.trim()) {
+      setError('Please provide a Security Question and Answer for Forgot Password recovery.');
       return;
     }
 
     setIsBusy(true);
     try {
-      const { hash, salt } = await hashPassword(regPassword);
-      const newUser: UserAccount = {
-        id: `usr-${Date.now()}`,
-        username: cleanUsername,
+      const res = await rssCoreRegister({
         fullName: regFullName.trim(),
-        role: regRole,
-        createdAt: new Date().toISOString(),
-        passwordHash: hash,
-        passwordSalt: salt,
-        passwordUpdatedAt: new Date().toISOString(),
-      };
-
-      const updatedUsers = [...users, newUser];
-      saveUsers(updatedUsers);
-      setUsers(updatedUsers);
-
-      setSuccessMsg(`Account created successfully for ${newUser.fullName}! Initializing isolated workspace...`);
-      setTimeout(() => {
-        onLoginSuccess(newUser);
-      }, 700);
-    } catch {
-      setError('Registration failed. Please try again.');
+        businessName: regBusinessName.trim() || regFullName.trim(),
+        email: regEmail.trim().toLowerCase(),
+        username: regUsername.trim(),
+        password: regPassword,
+        securityQuestion,
+        securityAnswer: regSecurityAnswer.trim(),
+      });
+      setRegisteredResult({ user: res.user, recoveryKey: res.recoveryKey });
+      setSuccessMsg(`RSS Core workspace created for ${res.user.businessName || res.user.fullName}!`);
+    } catch (err: any) {
+      setError(err?.message || 'Registration failed. Please verify your details.');
+    } finally {
       setIsBusy(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 relative overflow-hidden">
-      {/* Background ambient glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-600/10 blur-[140px] rounded-full pointer-events-none"></div>
+  const handleLookupAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
 
-      <div className="w-full max-w-md relative z-10 space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-3">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-600 flex items-center justify-center mx-auto shadow-xl shadow-emerald-900/40 text-white">
-            <RSSLogo size={36} className="text-white" />
+    if (!forgotIdentifier.trim()) {
+      setError('Enter your registered Email address or Username.');
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const lookup = await rssCoreLookupForgotPassword(forgotIdentifier.trim());
+      if (!lookup.found) {
+        setError('No RSS Core account matched that Email or Username.');
+        setForgotLookup(null);
+      } else {
+        setForgotLookup(lookup);
+        setForgotMethod(lookup.hasSecurityQuestion ? 'security_answer' : 'recovery_key');
+        setForgotProof('');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to look up account.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+
+    if (!forgotProof.trim()) {
+      setError(
+        forgotMethod === 'security_answer'
+          ? 'Please enter your Security Answer.'
+          : 'Please enter your 12-character RSS Core Recovery Key.'
+      );
+      return;
+    }
+    if (forgotNewPassword.length < 4) {
+      setError('New password must be at least 4 characters long.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const res = await rssCoreResetPassword({
+        identifier: forgotIdentifier.trim(),
+        method: forgotMethod,
+        proof: forgotProof.trim(),
+        newPassword: forgotNewPassword,
+      });
+      setTab('login');
+      setLoginIdentifier(forgotIdentifier.trim());
+      setLoginPassword('');
+      setForgotLookup(null);
+      setSuccessMsg(res.message || 'Password updated! Sign in with your new password.');
+    } catch (err: any) {
+      setError(err?.message || 'Unable to verify recovery proof.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleCopyRecoveryKey = async (key: string) => {
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopiedKey(true);
+      setTimeout(() => setCopiedKey(false), 2000);
+    } catch {
+      // ignore clipboard restriction
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden">
+      {/* Subtle Ambient Glow */}
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] bg-emerald-500/10 dark:bg-emerald-600/10 blur-[140px] rounded-full pointer-events-none" />
+
+      {/* Top Platform Header Bar with Theme Toggle */}
+      <div className="w-full max-w-5xl mx-auto flex items-center justify-between relative z-10">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+          <img
+            src={DEFAULT_APP_LOGO_URL}
+            alt="Razeen Smart Solution"
+            className="h-7 w-auto rounded bg-white p-0.5 border border-slate-200 dark:border-slate-700 object-contain"
+          />
+          <span>Razeen Smart Solution · RSS Core Ecosystem</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hidden sm:inline">
+            {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+          </span>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
+      </div>
+
+      {/* Main Centered Auth Card */}
+      <div className="w-full max-w-md mx-auto my-6 relative z-10 space-y-5">
+        {/* Brand Logo Header */}
+        <div className="text-center space-y-2.5">
+          <div className="inline-flex items-center justify-center rounded-2xl bg-white p-2 shadow-lg border border-slate-200 dark:border-slate-800 mx-auto">
+            <img
+              src={DEFAULT_APP_LOGO_URL}
+              alt="Razeen Smart Solution Account Ledger Logo"
+              className="h-16 w-auto object-contain"
+            />
           </div>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               RSS Account Ledger
             </h1>
-            <p className="text-xs text-slate-400 mt-1 flex items-center justify-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Isolated Core Ecosystem &amp; Enterprise Ledger</span>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Private Multi-Customer Ledgers · Email &amp; Staff Sync in RSS Core
             </p>
           </div>
         </div>
 
-        {/* Auth Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
-          {/* Tab Switcher */}
-          <div className="grid grid-cols-2 border-b border-slate-800 bg-slate-900/50 p-1.5 gap-1">
+        {/* Registration Complete -> Recovery Key Display */}
+        {registeredResult ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 text-xs">
+            <div className="flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="w-6 h-6 shrink-0" />
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Customer Workspace Created!
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Saved {registeredResult.user.email} securely in RSS Core Ecosystem.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+              <div className="font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span>Save Your RSS Core Recovery Key</span>
+              </div>
+              <p className="text-[11px] text-amber-800 dark:text-amber-200/90 leading-relaxed">
+                Keep this recovery key in a safe place. You can use it anytime alongside your Security Question to reset your password offline or online.
+              </p>
+              <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-950 border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-2 font-mono text-sm font-bold text-slate-900 dark:text-emerald-400">
+                <span className="tracking-wider select-all">{registeredResult.recoveryKey}</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyRecoveryKey(registeredResult.recoveryKey)}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-sans font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200"
+                >
+                  {copiedKey ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Key</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setTab('login');
-                setError(null);
-                setSuccessMsg(null);
-              }}
-              className={`py-2.5 text-xs font-bold rounded-xl transition-all ${
-                tab === 'login'
-                  ? 'bg-emerald-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
+              onClick={() => onLoginSuccess(registeredResult.user)}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-900/20 transition-colors flex items-center justify-center gap-2"
             >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab('register');
-                setError(null);
-                setSuccessMsg(null);
-              }}
-              className={`py-2.5 text-xs font-bold rounded-xl transition-all ${
-                tab === 'register'
-                  ? 'bg-emerald-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              Create Account
+              <span>Continue to My Ledger</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
+        ) : (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+            {/* Tab Switcher */}
+            <div className="grid grid-cols-3 border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 p-1.5 gap-1">
+              <button
+                type="button"
+                onClick={() => switchTab('login')}
+                className={`py-2 text-xs font-bold rounded-xl transition-all ${
+                  tab === 'login'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => switchTab('register')}
+                className={`py-2 text-xs font-bold rounded-xl transition-all ${
+                  tab === 'register'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                Register
+              </button>
+              <button
+                type="button"
+                onClick={() => switchTab('forgot')}
+                className={`py-2 text-xs font-bold rounded-xl transition-all ${
+                  tab === 'forgot'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/60'
+                }`}
+              >
+                Forgot Pass
+              </button>
+            </div>
 
-          <div className="p-6 space-y-5">
-            {error && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs">
-                {error}
-              </div>
-            )}
-
-            {successMsg && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{successMsg}</span>
-              </div>
-            )}
-
-            {tab === 'login' ? (
-              <form onSubmit={handleSignIn} className="space-y-4 text-xs">
-                <div className="flex items-center justify-between">
-                  <label className="font-semibold text-slate-300">Select User Profile</label>
-                  <button
-                    type="button"
-                    onClick={() => setUseManualLogin((prev) => !prev)}
-                    className="text-emerald-400 hover:underline text-[11px]"
-                  >
-                    {useManualLogin ? 'Pick from profiles list' : 'Sign in by username'}
-                  </button>
+            <div className="p-6 space-y-4">
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-400 text-xs">
+                  {error}
                 </div>
+              )}
 
-                {!useManualLogin ? (
-                  <div className="space-y-2">
-                    <select
-                      value={loginUser?.id || ''}
-                      onChange={(e) => {
-                        const found = users.find((u) => u.id === e.target.value);
-                        if (found) setLoginUser(found);
-                      }}
-                      className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
-                    >
-                      {users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.fullName} (@{u.username}) — {u.role}
-                        </option>
-                      ))}
-                    </select>
-
-                    {loginUser && hasPassword(loginUser) && (
-                      <div className="space-y-1">
-                        <label className="block text-slate-400">Password for @{loginUser.username}</label>
-                        <div className="relative">
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            value={loginPassword}
-                            onChange={(e) => setLoginPassword(e.target.value)}
-                            placeholder="Enter account password..."
-                            autoComplete="current-password"
-                            className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          />
-                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-                          >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-slate-400 mb-1">Username</label>
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value={manualUsername}
-                          onChange={(e) => setManualUsername(e.target.value)}
-                          placeholder="e.g. admin or riyaz"
-                          autoComplete="username"
-                          className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 mb-1">Password</label>
-                      <div className="relative">
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          value={manualLoginPassword}
-                          onChange={(e) => setManualLoginPassword(e.target.value)}
-                          placeholder="Enter password..."
-                          autoComplete="current-password"
-                          className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-                        >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isBusy}
-                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-900/50 transition-colors flex items-center justify-center gap-2 mt-2"
-                >
-                  <span>{isBusy ? 'Authenticating...' : 'Sign In to Workspace'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleRegister} className="space-y-4 text-xs">
-                <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">Full Name / Business Name</label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      required
-                      value={regFullName}
-                      onChange={(e) => setRegFullName(e.target.value)}
-                      placeholder="e.g. Riyaz Zamra or I & J Distributors"
-                      autoComplete="name"
-                      className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  </div>
+              {successMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{successMsg}</span>
                 </div>
+              )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* SIGN IN */}
+              {tab === 'login' && (
+                <form onSubmit={handleSignIn} className="space-y-4 text-xs">
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">Username</label>
+                    <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
+                      Email Address or Username
+                    </label>
                     <div className="relative">
                       <input
                         type="text"
                         required
-                        value={regUsername}
-                        onChange={(e) => setRegUsername(e.target.value)}
-                        placeholder="e.g. riyaz_admin"
+                        autoFocus
+                        value={loginIdentifier}
+                        onChange={(e) => setLoginIdentifier(e.target.value)}
+                        placeholder="you@company.com or username"
                         autoComplete="username"
-                        className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full px-3.5 py-2.5 pl-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
-                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">Role</label>
-                    <select
-                      value={regRole}
-                      onChange={(e) => setRegRole(e.target.value as any)}
-                      className="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
-                    >
-                      <option value="Admin">Admin</option>
-                      <option value="Manager">Manager</option>
-                      <option value="Accountant">Accountant</option>
-                    </select>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="font-semibold text-slate-600 dark:text-slate-300">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => switchTab('forgot')}
+                        className="text-emerald-600 dark:text-emerald-400 hover:underline font-medium text-[11px]"
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="Enter password..."
+                        autoComplete="current-password"
+                        className="w-full px-3.5 py-2.5 pl-9 pr-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">Password (min 4 chars)</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={regPassword}
-                      onChange={(e) => setRegPassword(e.target.value)}
-                      placeholder="Create secure password..."
-                      autoComplete="new-password"
-                      className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <button
+                    type="submit"
+                    disabled={isBusy}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span>{isBusy ? 'Signing In...' : 'Sign In to Workspace'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+
+                  <div className="pt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                    New customer?{' '}
                     <button
                       type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                      onClick={() => switchTab('register')}
+                      className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      Register an isolated ledger workspace
                     </button>
                   </div>
-                </div>
+                </form>
+              )}
 
-                <div>
-                  <label className="block text-slate-400 mb-1 font-semibold">Confirm Password</label>
-                  <div className="relative">
+              {/* REGISTER CUSTOMER WORKSPACE */}
+              {tab === 'register' && (
+                <form onSubmit={handleRegister} className="space-y-3.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        Full Name *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          value={regFullName}
+                          onChange={(e) => setRegFullName(e.target.value)}
+                          placeholder="Your Name"
+                          autoComplete="name"
+                          className="w-full px-3 py-2 pl-8 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        Business / Company
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={regBusinessName}
+                          onChange={(e) => setRegBusinessName(e.target.value)}
+                          placeholder="Company Ledger Name"
+                          className="w-full px-3 py-2 pl-8 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        Email (RSS Core) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="email"
+                          required
+                          value={regEmail}
+                          onChange={(e) => setRegEmail(e.target.value)}
+                          placeholder="owner@company.com"
+                          autoComplete="email"
+                          className="w-full px-3 py-2 pl-8 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        Username *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          value={regUsername}
+                          onChange={(e) => setRegUsername(e.target.value)}
+                          placeholder="e.g. riyaz_admin"
+                          autoComplete="username"
+                          className="w-full px-3 py-2 pl-8 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        Password (min 4) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          minLength={4}
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          placeholder="Password"
+                          autoComplete="new-password"
+                          className="w-full px-3 py-2 pl-8 pr-8 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        >
+                          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        Confirm Password *
+                      </label>
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={4}
+                        value={regConfirmPassword}
+                        onChange={(e) => setRegConfirmPassword(e.target.value)}
+                        placeholder="Confirm password"
+                        autoComplete="new-password"
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Security Question for Forgot Password */}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Password Recovery Security Question *
+                    </label>
+                    <select
+                      value={regSecurityPreset}
+                      onChange={(e) => setRegSecurityPreset(e.target.value)}
+                      className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {PRESET_SECURITY_QUESTIONS.map((q) => (
+                        <option key={q} value={q}>
+                          {q}
+                        </option>
+                      ))}
+                    </select>
+                    {regSecurityPreset === 'Custom security question...' && (
+                      <input
+                        type="text"
+                        required
+                        value={regCustomQuestion}
+                        onChange={(e) => setRegCustomQuestion(e.target.value)}
+                        placeholder="Enter your custom security question"
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                      />
+                    )}
                     <input
-                      type={showPassword ? 'text' : 'password'}
+                      type="text"
                       required
-                      value={regConfirmPassword}
-                      onChange={(e) => setRegConfirmPassword(e.target.value)}
-                      placeholder="Confirm secure password..."
-                      autoComplete="new-password"
-                      className="w-full px-3.5 py-2.5 pl-9 bg-slate-800 border border-slate-700 rounded-xl text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      value={regSecurityAnswer}
+                      onChange={(e) => setRegSecurityAnswer(e.target.value)}
+                      placeholder="Your secret recovery answer..."
+                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isBusy}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl shadow-md transition-colors flex items-center justify-center gap-2"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>{isBusy ? 'Creating Isolated Workspace...' : 'Create Customer Account'}</span>
+                  </button>
+                </form>
+              )}
+
+              {/* FORGOT PASSWORD */}
+              {tab === 'forgot' && (
+                <div className="space-y-4 text-xs">
+                  {!forgotLookup ? (
+                    <form onSubmit={handleLookupAccount} className="space-y-4">
+                      <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
+                        Enter your registered Email address or Username to recover access using your Security Question or RSS Core Recovery Key.
+                      </p>
+                      <div>
+                        <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
+                          Registered Email or Username
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="text"
+                            required
+                            value={forgotIdentifier}
+                            onChange={(e) => setForgotIdentifier(e.target.value)}
+                            placeholder="you@company.com or username"
+                            className="w-full px-3.5 py-2.5 pl-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          />
+                          <HelpCircle className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={isBusy}
+                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+                      >
+                        <span>{isBusy ? 'Finding Account...' : 'Find My Account'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleResetPassword} className="space-y-3.5">
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-slate-100">
+                            {forgotLookup.fullName}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Email: {forgotLookup.maskedEmail}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotLookup(null);
+                            setError(null);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          <span>Change</span>
+                        </button>
+                      </div>
+
+                      {forgotLookup.hasSecurityQuestion && forgotLookup.hasRecoveryKey && (
+                        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForgotMethod('security_answer');
+                              setForgotProof('');
+                            }}
+                            className={`py-1.5 text-[11px] font-semibold rounded-lg transition-colors ${
+                              forgotMethod === 'security_answer'
+                                ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-xs'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            Security Question
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForgotMethod('recovery_key');
+                              setForgotProof('');
+                            }}
+                            className={`py-1.5 text-[11px] font-semibold rounded-lg transition-colors ${
+                              forgotMethod === 'recovery_key'
+                                ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-xs'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            RSS Recovery Key
+                          </button>
+                        </div>
+                      )}
+
+                      {forgotMethod === 'security_answer' && forgotLookup.securityQuestion ? (
+                        <div>
+                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                            {forgotLookup.securityQuestion}
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={forgotProof}
+                            onChange={(e) => setForgotProof(e.target.value)}
+                            placeholder="Enter your secret answer..."
+                            className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                            RSS Core Recovery Key (RSS-XXXX-XXXX-XXXX)
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={forgotProof}
+                            onChange={(e) => setForgotProof(e.target.value)}
+                            placeholder="RSS-XXXX-XXXX-XXXX"
+                            className="w-full px-3.5 py-2.5 font-mono uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                            New Password
+                          </label>
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            minLength={4}
+                            value={forgotNewPassword}
+                            onChange={(e) => setForgotNewPassword(e.target.value)}
+                            placeholder="Min 4 chars"
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                            Confirm Password
+                          </label>
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            minLength={4}
+                            value={forgotConfirmPassword}
+                            onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                            placeholder="Re-enter password"
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={isBusy}
+                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
+                      >
+                        <KeyRound className="w-4 h-4" />
+                        <span>{isBusy ? 'Resetting...' : 'Reset Password'}</span>
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                    Staff user? Your company Workspace Owner or Admin can also reset your password inside <strong>Users &amp; Staff</strong>.
                   </div>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={isBusy}
-                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-900/50 transition-colors flex items-center justify-center gap-2 mt-2"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>{isBusy ? 'Creating Account...' : 'Register & Create Isolated Workspace'}</span>
-                </button>
-              </form>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )}
+      </div>
 
-        {/* Footer Guarantee */}
-        <div className="text-center text-[11px] text-slate-500 space-y-1">
-          <p className="flex items-center justify-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-            <span>PBKDF2-SHA256 Salted Encryption · 100% Data Isolation</span>
-          </p>
-          <p>RSS Core Ecosystem v2.0 · Offline &amp; Desktop Ready</p>
-        </div>
+      {/* Footer Branding */}
+      <div className="text-center text-[11px] text-slate-500 dark:text-slate-500 space-y-1 relative z-10 pb-2">
+        <p className="flex items-center justify-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+          <span>Isolated Customer Ledgers · Shared Staff Access per Company · Salted Scrypt Auth</span>
+        </p>
+        <p>Razeen Smart Solution · RSS Core Ecosystem (Web &amp; Windows PC)</p>
       </div>
     </div>
   );

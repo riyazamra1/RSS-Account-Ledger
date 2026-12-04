@@ -3,6 +3,9 @@ import {
   DayBookEntry,
   SalesEntry,
   PurchaseEntry,
+  CustomerMaster,
+  SupplierMaster,
+  BankMaster,
   StaffMember,
   StaffSalaryEntry,
   StaffLoanEntry,
@@ -25,6 +28,9 @@ export interface LedgerSnapshotData {
   dayBook: DayBookEntry[];
   sales: SalesEntry[];
   purchases: PurchaseEntry[];
+  customers?: CustomerMaster[];
+  suppliers?: SupplierMaster[];
+  banks?: BankMaster[];
   staffList: StaffMember[];
   salary: StaffSalaryEntry[];
   staffLoans: StaffLoanEntry[];
@@ -210,6 +216,9 @@ export function validateBackupFileText(
     dayBook: rawData.dayBook as DayBookEntry[],
     sales: rawData.sales as SalesEntry[],
     purchases: rawData.purchases as PurchaseEntry[],
+    customers: Array.isArray(rawData.customers) ? (rawData.customers as CustomerMaster[]) : [],
+    suppliers: Array.isArray(rawData.suppliers) ? (rawData.suppliers as SupplierMaster[]) : [],
+    banks: Array.isArray(rawData.banks) ? (rawData.banks as BankMaster[]) : [],
     staffList: Array.isArray(rawData.staffList) ? (rawData.staffList as StaffMember[]) : [],
     salary: rawData.salary as StaffSalaryEntry[],
     staffLoans: Array.isArray(rawData.staffLoans) ? (rawData.staffLoans as StaffLoanEntry[]) : [],
@@ -288,9 +297,15 @@ export async function exportBackupToFile(
   return { fileName, downloadUrl: blobUrl, isServerUrl: false };
 }
 
-export function getLocalRecoveryPoints(): LocalRecoveryPoint[] {
+function getRecoveryPointsKey(tenantId?: string): string {
+  return tenantId
+    ? `${RECOVERY_POINTS_KEY}_${tenantId}`
+    : RECOVERY_POINTS_KEY;
+}
+
+export function getLocalRecoveryPoints(tenantId?: string): LocalRecoveryPoint[] {
   try {
-    const saved = localStorage.getItem(RECOVERY_POINTS_KEY);
+    const saved = localStorage.getItem(getRecoveryPointsKey(tenantId));
     if (!saved) return [];
     const parsed = safeJsonParse(saved);
     if (Array.isArray(parsed)) return parsed as LocalRecoveryPoint[];
@@ -302,7 +317,8 @@ export function getLocalRecoveryPoints(): LocalRecoveryPoint[] {
 
 export function saveLocalRecoveryPoint(
   label: string,
-  payload: LedgerBackupPayload
+  payload: LedgerBackupPayload,
+  tenantId?: string
 ): LocalRecoveryPoint[] {
   const point: LocalRecoveryPoint = {
     id: `rp-${Date.now()}`,
@@ -312,15 +328,16 @@ export function saveLocalRecoveryPoint(
     summary: buildBackupSummary(payload),
     payload,
   };
-  const existing = getLocalRecoveryPoints();
+  const storageKey = getRecoveryPointsKey(tenantId);
+  const existing = getLocalRecoveryPoints(tenantId);
   const next = [point, ...existing].slice(0, MAX_RECOVERY_POINTS);
   try {
-    localStorage.setItem(RECOVERY_POINTS_KEY, JSON.stringify(next));
+    localStorage.setItem(storageKey, JSON.stringify(next));
   } catch {
     // If quota is tight, keep just the newest 2 checkpoints
     try {
       const trimmed = next.slice(0, 2);
-      localStorage.setItem(RECOVERY_POINTS_KEY, JSON.stringify(trimmed));
+      localStorage.setItem(storageKey, JSON.stringify(trimmed));
       return trimmed;
     } catch {
       return existing;
@@ -329,10 +346,13 @@ export function saveLocalRecoveryPoint(
   return next;
 }
 
-export function deleteLocalRecoveryPoint(id: string): LocalRecoveryPoint[] {
-  const next = getLocalRecoveryPoints().filter((p) => p.id !== id);
+export function deleteLocalRecoveryPoint(
+  id: string,
+  tenantId?: string
+): LocalRecoveryPoint[] {
+  const next = getLocalRecoveryPoints(tenantId).filter((p) => p.id !== id);
   try {
-    localStorage.setItem(RECOVERY_POINTS_KEY, JSON.stringify(next));
+    localStorage.setItem(getRecoveryPointsKey(tenantId), JSON.stringify(next));
   } catch {
     // ignore
   }

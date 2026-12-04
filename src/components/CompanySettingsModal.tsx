@@ -191,7 +191,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 rounded-md transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{logoDataUrl ? 'Change Image' : 'Upload Logo Image'}</span>
+                    <span>{logoDataUrl ? 'Change Custom Logo' : 'Upload Custom Logo'}</span>
                   </button>
                   {logoDataUrl && (
                     <button
@@ -203,7 +203,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Remove</span>
+                      <span>Use Default Logo</span>
                     </button>
                   )}
                 </div>

@@ -539,12 +539,17 @@ function addPageFooters(pdf: jsPDF, company: CompanyProfile) {
     pdf.setLineWidth(0.25);
     pdf.line(margin, pageH - 12, pageW - margin, pageH - 12);
 
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(...RGB.emerald700);
+    pdf.text('Razeen Smart Solution', margin, pageH - 7.5);
+    const rssBrandWidth = pdf.getTextWidth('Razeen Smart Solution');
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7);
     pdf.setTextColor(...RGB.slate500);
     pdf.text(
-      `RSS Account Ledger (${company.name})  ·  A4 Official Accounting Document  ·  Generated ${generatedOn}`,
-      margin,
+      `  ·  RSS Account Ledger (${company.name})  ·  Generated ${generatedOn}`,
+      margin + rssBrandWidth,
       pageH - 7.5
     );
     pdf.text(`Page ${p} of ${pageCount}`, pageW - margin, pageH - 7.5, {

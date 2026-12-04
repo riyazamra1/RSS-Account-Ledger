@@ -230,7 +230,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
         {/* Printable Sheet Header */}
         <div className="text-center space-y-1 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-center gap-3">
-            <RSSLogo size={36} />
+            <RSSLogo size={36} customLogoUrl={company.logoDataUrl} />
             <h1 className="text-xl font-bold uppercase text-slate-900 dark:text-slate-100 tracking-wider">
               {company.name}
             </h1>

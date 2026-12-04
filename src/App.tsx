@@ -58,6 +58,7 @@ import { BudgetingView } from './components/BudgetingView';
 import { HistoryView } from './components/HistoryView';
 import { LinkedProfilesView } from './components/LinkedProfilesView';
 import { RSSLogo } from './components/RSSLogo';
+import { useThemeMode } from './components/ThemeToggle';
 import { AddTransactionModal } from './components/AddTransactionModal';
 import { FormulaAuditorModal } from './components/FormulaAuditorModal';
 import { CompanySettingsModal } from './components/CompanySettingsModal';
@@ -72,11 +73,17 @@ import {
   UserAccount,
   getCurrentUser,
   getStoredUsers,
-  saveUsers,
   setCurrentUser as persistCurrentUser,
+  logoutCurrentUser,
+  rssCoreFetchStaffUsers,
   formatUserAttribution,
 } from './utils/authStore';
-import { backupToGoogleDrive, getDriveSyncConfig } from './utils/googleDriveBackup';
+import {
+  backupToGoogleDrive,
+  getDriveSyncConfig,
+  getGoogleDriveAccessToken,
+  setActiveDriveTenant,
+} from './utils/googleDriveBackup';
 import {
   createBackupPayload,
   LedgerBackupPayload,
@@ -90,7 +97,21 @@ import {
   isElectronUpdaterAvailable,
   getAutoCheckPreference,
   setAutoCheckPreference,
+  hasRealUpdateAvailable,
+  dismissUpdateVersion,
+  isUpdateVersionDismissed,
+  compareSemver,
 } from './utils/appUpdater';
+import {
+  loadTenantLocalStorage,
+  saveTenantLocalStorage,
+  fetchRssCoreWorkspace,
+  saveRssCoreWorkspaceSnapshot,
+  saveRssCoreWorkspaceKey,
+  resetRssCoreWorkspaceData,
+  hasUnclaimedLegacyLedgerData,
+  consumeLegacyLedgerSnapshot,
+} from './utils/companyStorage';
 import {
   buildAllLinkedProfiles,
   findLinkedProfile,
@@ -110,102 +131,115 @@ import {
 import { GlobalDateRange, EMPTY_DATE_RANGE } from './utils/dateRangeUtils';
 import { History, CheckCircle, Download, X, Copy, Check, RefreshCw, HardDriveDownload } from 'lucide-react';
 
-const STORAGE_KEY = 'rss_account_ledger_v2';
+const DEFAULT_SHEET_ORDER: SheetTab[] = [
+  'dashboard', 'reports', 'directory', 'daybook', 'sales', 'purchases',
+  'customers', 'suppliers', 'staff', 'banks', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
+];
 
 export default function App() {
+  const { theme, toggleTheme } = useThemeMode();
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => getCurrentUser());
   const currentUserRef = useRef<UserAccount | null>(currentUser);
+  const hydratedTenantRef = useRef<string | null>(null);
+  const lastServerUpdatedAtRef = useRef<string | null>(null);
+  const [tenantUsers, setTenantUsers] = useState<UserAccount[]>(() => getStoredUsers());
+  const [legacyImportAvailable, setLegacyImportAvailable] = useState(false);
+
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
 
-  const getUserId = () => currentUser?.id || 'admin_default';
-  const getUserStorageKey = (key: string) => `rss_ecosystem_user_${getUserId()}_${key}`;
+  // Isolated customer workspace state (hydrated per tenantId after RSS Core login)
+  const [company, setCompany] = useState<CompanyProfile>(initialCompanyProfile);
+  const [dayBook, setDayBook] = useState<DayBookEntry[]>(initialDayBookEntries);
+  const [sales, setSales] = useState<SalesEntry[]>(initialSalesEntries);
+  const [purchases, setPurchases] = useState<PurchaseEntry[]>(initialPurchaseEntries);
+  const [customers, setCustomers] = useState<CustomerMaster[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierMaster[]>([]);
+  const [salary, setSalary] = useState<StaffSalaryEntry[]>(initialStaffSalaryEntries);
+  const [loans, setLoans] = useState<LoanEntry[]>(initialLoanEntries);
+  const [cheques, setCheques] = useState<ChequeEntry[]>(initialChequeEntries);
+  const [expenses, setExpenses] = useState<DailyExpenseEntry[]>(initialDailyExpenses);
+  const [staffList, setStaffList] = useState<StaffMember[]>(initialStaffList);
+  const [history, setHistory] = useState<HistoryLogEntry[]>(initialHistoryEntries);
+  const [expenseBudgets, setExpenseBudgets] = useState<ExpenseBudgets>(initialExpenseBudgets);
+  const [staffLoans, setStaffLoans] = useState<StaffLoanEntry[]>([]);
+  const [banks, setBanks] = useState<BankMaster[]>([]);
 
-  const loadUserStorage = <T,>(key: string, fallback: T): T => {
-    try {
-      const saved = localStorage.getItem(getUserStorageKey(key));
-      return saved ? JSON.parse(saved) : fallback;
-    } catch {
-      return fallback;
-    }
-  };
-
-  // Load state isolated to current user in RSS core ecosystem
-  const [company, setCompany] = useState<CompanyProfile>(() => loadUserStorage('company', initialCompanyProfile));
-  const [dayBook, setDayBook] = useState<DayBookEntry[]>(() => loadUserStorage('daybook', initialDayBookEntries));
-  const [sales, setSales] = useState<SalesEntry[]>(() => loadUserStorage('sales', initialSalesEntries));
-  const [purchases, setPurchases] = useState<PurchaseEntry[]>(() => loadUserStorage('purchases', initialPurchaseEntries));
-  const [customers, setCustomers] = useState<CustomerMaster[]>(() => loadUserStorage('customers', []));
-  const [suppliers, setSuppliers] = useState<SupplierMaster[]>(() => loadUserStorage('suppliers', []));
-  const [salary, setSalary] = useState<StaffSalaryEntry[]>(() => loadUserStorage('salary', initialStaffSalaryEntries));
-  const [loans, setLoans] = useState<LoanEntry[]>(() => loadUserStorage('loans', initialLoanEntries));
-  const [cheques, setCheques] = useState<ChequeEntry[]>(() => loadUserStorage('cheques', initialChequeEntries));
-  const [expenses, setExpenses] = useState<DailyExpenseEntry[]>(() => loadUserStorage('expenses', initialDailyExpenses));
-  const [staffList, setStaffList] = useState<StaffMember[]>(() => loadUserStorage('staffList', initialStaffList));
-  const [history, setHistory] = useState<HistoryLogEntry[]>(() => loadUserStorage('history', initialHistoryEntries));
-  const [expenseBudgets, setExpenseBudgets] = useState<ExpenseBudgets>(() => {
-    const saved = loadUserStorage<any>('budgets', null);
-    return saved ? { ...initialExpenseBudgets, ...saved } : initialExpenseBudgets;
-  });
-  const [staffLoans, setStaffLoans] = useState<StaffLoanEntry[]>(() => loadUserStorage('staff_loans', []));
-  const [banks, setBanks] = useState<BankMaster[]>(() => loadUserStorage('banks', []));
-
-  const DEFAULT_SHEET_ORDER: SheetTab[] = [
-    'dashboard', 'reports', 'directory', 'daybook', 'sales', 'purchases',
-    'customers', 'suppliers', 'staff', 'banks', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
-  ];
-  const [sheetOrder, setSheetOrder] = useState<SheetTab[]>(() => loadUserStorage('sheet_order', DEFAULT_SHEET_ORDER));
+  const [sheetOrder, setSheetOrder] = useState<SheetTab[]>(DEFAULT_SHEET_ORDER);
 
   const handleReorderSheets = (newOrder: SheetTab[]) => {
     setSheetOrder(newOrder);
-    try {
-      localStorage.setItem(getUserStorageKey('sheet_order'), JSON.stringify(newOrder));
-    } catch {}
+    if (currentUser?.tenantId && hydratedTenantRef.current === currentUser.tenantId) {
+      void saveRssCoreWorkspaceKey(currentUser.tenantId, 'sheet_order', newOrder);
+    }
   };
 
   const [dateRange, setDateRange] = useState<GlobalDateRange>(EMPTY_DATE_RANGE);
 
   // UI state
   const [activeTab, setActiveTab] = useState<SheetTab>('dashboard');
-  const [currency, setCurrency] = useState<string>(() => loadUserStorage('currency_v2', 'Rs.'));
+  const [currency, setCurrency] = useState<string>('Rs.');
 
-  // Reload isolated data whenever logged-in user changes
-  useEffect(() => {
-    try {
-      setCompany(loadUserStorage('company', initialCompanyProfile));
-      setDayBook(loadUserStorage('daybook', initialDayBookEntries));
-      setSales(loadUserStorage('sales', initialSalesEntries));
-      setPurchases(loadUserStorage('purchases', initialPurchaseEntries));
-      setCustomers(loadUserStorage('customers', []));
-      setSuppliers(loadUserStorage('suppliers', []));
-      setSalary(loadUserStorage('salary', initialStaffSalaryEntries));
-      setLoans(loadUserStorage('loans', initialLoanEntries));
-      setCheques(loadUserStorage('cheques', initialChequeEntries));
-      setExpenses(loadUserStorage('expenses', initialDailyExpenses));
-      setStaffList(loadUserStorage('staffList', initialStaffList));
-      setHistory(loadUserStorage('history', initialHistoryEntries));
-      const bSaved = loadUserStorage<any>('budgets', null);
-      setExpenseBudgets(bSaved ? { ...initialExpenseBudgets, ...bSaved } : initialExpenseBudgets);
-      setStaffLoans(loadUserStorage('staff_loans', []));
-      setBanks(loadUserStorage('banks', []));
-      setCurrency(loadUserStorage('currency_v2', 'Rs.'));
-      setSheetOrder(loadUserStorage('sheet_order', DEFAULT_SHEET_ORDER));
-    } catch {}
-  }, [currentUser?.id]);
+  const hydrateWorkspaceData = useCallback(
+    (data: Record<string, unknown>, fallbackBusinessName?: string, fallbackEmail?: string) => {
+      const rawCompany =
+        data.company && typeof data.company === 'object'
+          ? (data.company as Partial<CompanyProfile>)
+          : {};
+      setCompany({
+        ...initialCompanyProfile,
+        name: fallbackBusinessName || initialCompanyProfile.name,
+        email: fallbackEmail || initialCompanyProfile.email,
+        ...rawCompany,
+      });
+      setDayBook(Array.isArray(data.daybook) ? (data.daybook as DayBookEntry[]) : []);
+      setSales(Array.isArray(data.sales) ? (data.sales as SalesEntry[]) : []);
+      setPurchases(Array.isArray(data.purchases) ? (data.purchases as PurchaseEntry[]) : []);
+      setCustomers(Array.isArray(data.customers) ? (data.customers as CustomerMaster[]) : []);
+      setSuppliers(Array.isArray(data.suppliers) ? (data.suppliers as SupplierMaster[]) : []);
+      setBanks(Array.isArray(data.banks) ? (data.banks as BankMaster[]) : []);
+      setSalary(Array.isArray(data.salary) ? (data.salary as StaffSalaryEntry[]) : []);
+      setStaffLoans(Array.isArray(data.staff_loans) ? (data.staff_loans as StaffLoanEntry[]) : []);
+      setLoans(Array.isArray(data.loans) ? (data.loans as LoanEntry[]) : []);
+      setCheques(Array.isArray(data.cheques) ? (data.cheques as ChequeEntry[]) : []);
+      setExpenses(Array.isArray(data.expenses) ? (data.expenses as DailyExpenseEntry[]) : []);
+      setStaffList(Array.isArray(data.staffList) ? (data.staffList as StaffMember[]) : []);
+      setHistory(Array.isArray(data.history) ? (data.history as HistoryLogEntry[]) : []);
+      const rawBudgets =
+        data.budgets && typeof data.budgets === 'object'
+          ? (data.budgets as Partial<ExpenseBudgets>)
+          : {};
+      setExpenseBudgets({ ...initialExpenseBudgets, ...rawBudgets });
+      setCurrency(
+        typeof data.currency_v2 === 'string' && data.currency_v2
+          ? data.currency_v2
+          : rawCompany.currencySymbol || 'Rs.'
+      );
+      setSheetOrder(
+        Array.isArray(data.sheet_order) && data.sheet_order.length > 0
+          ? (data.sheet_order as SheetTab[])
+          : DEFAULT_SHEET_ORDER
+      );
+    },
+    []
+  );
 
-  // Periodic background auto-sync timer (5m, 10m, 30m, 1h, etc.)
+  // Periodic background Google Drive auto-sync timer (5m, 10m, 30m, 1h, etc.) scoped to active tenant
   useEffect(() => {
+    const tid = currentUser?.tenantId;
+    if (!tid) return;
+
     const timer = setInterval(async () => {
       try {
-        const config = getDriveSyncConfig();
-        if (!config.enabled || !config.accessToken) return;
+        const config = getDriveSyncConfig(tid);
+        const token = getGoogleDriveAccessToken();
+        if (!config.enabled || !token) return;
         const freq = config.frequency;
         if (freq === 'every_change' || freq === 'manual') return;
 
         const lastSynced = config.lastSyncedAt ? new Date(config.lastSyncedAt).getTime() : 0;
-        const now = Date.now();
-        const diffMs = now - lastSynced;
+        const diffMs = Date.now() - lastSynced;
 
         let intervalMs = 0;
         if (freq === '5min') intervalMs = 5 * 60 * 1000;
@@ -216,6 +250,29 @@ export default function App() {
         else if (freq === 'daily') intervalMs = 24 * 60 * 60 * 1000;
 
         if (intervalMs > 0 && diffMs >= intervalMs) {
+          const payload = createBackupPayload({
+            data: {
+              company,
+              dayBook,
+              sales,
+              purchases,
+              customers,
+              suppliers,
+              banks,
+              staffList,
+              salary,
+              staffLoans,
+              loans,
+              cheques,
+              expenses,
+              expenseBudgets,
+              history,
+              currency,
+            },
+            appVersion: APP_VERSION,
+            createdBy: formatUserAttribution(currentUserRef.current),
+            includeUsers: false,
+          });
           await backupToGoogleDrive(
             {
               company,
@@ -231,21 +288,73 @@ export default function App() {
               history,
               currency,
             },
-            config.accessToken
+            {
+              accessToken: token,
+              tenantId: tid,
+              backupPayload: payload,
+              mode: 'auto',
+            }
           );
         }
       } catch {}
-    }, 30000); // Check every 30 seconds
+    }, 30000);
 
     return () => clearInterval(timer);
-  }, [company, dayBook, sales, purchases, salary, staffList, staffLoans, loans, cheques, expenses, history, currency]);
+  }, [
+    currentUser?.tenantId,
+    company,
+    dayBook,
+    sales,
+    purchases,
+    customers,
+    suppliers,
+    banks,
+    salary,
+    staffList,
+    staffLoans,
+    loans,
+    cheques,
+    expenses,
+    expenseBudgets,
+    history,
+    currency,
+  ]);
 
-  // Automatic Sync on Every Update / Change (debounced 2s so rapid typing batches cleanly)
+  // Automatic Google Drive Sync on Every Update / Change (debounced 2.5s, scoped per customer tenantId)
   useEffect(() => {
-    const config = getDriveSyncConfig();
-    if (!config.enabled || !config.accessToken || config.frequency !== 'every_change') return;
+    const tid = currentUser?.tenantId;
+    if (!tid || hydratedTenantRef.current !== tid) return;
+    const config = getDriveSyncConfig(tid);
+    const token = getGoogleDriveAccessToken();
+    if (!config.enabled || !token || config.frequency !== 'every_change') return;
+
     const timeout = setTimeout(async () => {
       try {
+        const latestToken = getGoogleDriveAccessToken();
+        if (!latestToken) return;
+        const payload = createBackupPayload({
+          data: {
+            company,
+            dayBook,
+            sales,
+            purchases,
+            customers,
+            suppliers,
+            banks,
+            staffList,
+            salary,
+            staffLoans,
+            loans,
+            cheques,
+            expenses,
+            expenseBudgets,
+            history,
+            currency,
+          },
+          appVersion: APP_VERSION,
+          createdBy: formatUserAttribution(currentUserRef.current),
+          includeUsers: false,
+        });
         await backupToGoogleDrive(
           {
             company,
@@ -261,12 +370,35 @@ export default function App() {
             history,
             currency,
           },
-          config.accessToken
+          {
+            accessToken: latestToken,
+            tenantId: tid,
+            backupPayload: payload,
+            mode: 'auto',
+          }
         );
       } catch {}
-    }, 2000);
+    }, 2500);
     return () => clearTimeout(timeout);
-  }, [company, dayBook, sales, purchases, customers, suppliers, banks, salary, staffList, staffLoans, loans, cheques, expenses]);
+  }, [
+    currentUser?.tenantId,
+    company,
+    dayBook,
+    sales,
+    purchases,
+    customers,
+    suppliers,
+    banks,
+    salary,
+    staffList,
+    staffLoans,
+    loans,
+    cheques,
+    expenses,
+    expenseBudgets,
+    history,
+    currency,
+  ]);
 
   const [globalSearch, setGlobalSearch] = useState<string>('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -318,27 +450,42 @@ export default function App() {
   }, []);
 
   const handleGoogleDriveBackup = async () => {
-    showToast('Uploading End-of-Day backup to Google Drive...');
-    const result = await backupToGoogleDrive({
-      company,
-      dayBook,
-      sales,
-      purchases,
-      salary,
-      staffList,
-      staffLoans,
-      loans,
-      cheques,
-      expenses,
-      history,
-      currency,
-    });
+    const tid = currentUser?.tenantId;
+    if (!getGoogleDriveAccessToken()) {
+      const msg = 'Please click "Sign in with Google" first to back up to your Google Drive.';
+      showToast(msg);
+      return { success: false, needsReauth: true, message: msg };
+    }
+    showToast('Uploading complete backup (.json + .xlsx) to your Google Drive...');
+    const payload = buildCurrentBackup(false);
+    const result = await backupToGoogleDrive(
+      {
+        company,
+        dayBook,
+        sales,
+        purchases,
+        salary,
+        staffList,
+        staffLoans,
+        loans,
+        cheques,
+        expenses,
+        history,
+        currency,
+      },
+      {
+        tenantId: tid,
+        backupPayload: payload,
+        mode: 'manual',
+      }
+    );
     if (result.success) {
       logActivity('EXPORT', 'Settings', result.message, company.name);
       showToast(result.message);
     } else {
       showToast(result.message);
     }
+    return result;
   };
 
   // Build complete portable backup payload
@@ -350,6 +497,9 @@ export default function App() {
           dayBook,
           sales,
           purchases,
+          customers,
+          suppliers,
+          banks,
           staffList,
           salary,
           staffLoans,
@@ -371,6 +521,9 @@ export default function App() {
       dayBook,
       sales,
       purchases,
+      customers,
+      suppliers,
+      banks,
       staffList,
       salary,
       staffLoans,
@@ -397,7 +550,13 @@ export default function App() {
         ...prev,
         ...result,
       }));
-      if (!silent && result.status === 'downloaded') {
+      if (
+        !silent &&
+        (result.status === 'downloaded' || result.status === 'available') &&
+        result.latestVersion &&
+        compareSemver(result.latestVersion, updateState.currentVersion) > 0 &&
+        !isUpdateVersionDismissed(result.latestVersion)
+      ) {
         setDismissedUpdateBanner(false);
       }
     },
@@ -417,19 +576,32 @@ export default function App() {
         .catch(() => {});
 
       cleanupElectron = window.rssUpdater.onUpdateStatus((payload) => {
-        setUpdateState((prev) => ({
-          ...prev,
-          status: payload.status,
-          latestVersion: payload.version || prev.latestVersion,
-          releaseNotes: payload.releaseNotes || prev.releaseNotes,
-          progressPercent:
-            typeof payload.percent === 'number' ? payload.percent : prev.progressPercent,
-          message: payload.message || prev.message,
-          lastCheckedAt: new Date().toISOString(),
-        }));
-        if (payload.status === 'available' || payload.status === 'downloaded') {
-          setDismissedUpdateBanner(false);
-        }
+        setUpdateState((prev) => {
+          const nextLatest = payload.version || prev.latestVersion;
+          const isRealNewer =
+            nextLatest && compareSemver(nextLatest, prev.currentVersion) > 0;
+          const normalizedStatus =
+            (payload.status === 'available' || payload.status === 'downloaded') && !isRealNewer
+              ? 'up-to-date'
+              : payload.status;
+          if (
+            (normalizedStatus === 'available' || normalizedStatus === 'downloaded') &&
+            nextLatest &&
+            !isUpdateVersionDismissed(nextLatest)
+          ) {
+            setDismissedUpdateBanner(false);
+          }
+          return {
+            ...prev,
+            status: normalizedStatus,
+            latestVersion: nextLatest,
+            releaseNotes: payload.releaseNotes || prev.releaseNotes,
+            progressPercent:
+              typeof payload.percent === 'number' ? payload.percent : prev.progressPercent,
+            message: payload.message || prev.message,
+            lastCheckedAt: new Date().toISOString(),
+          };
+        });
       });
     }
 
@@ -486,7 +658,10 @@ export default function App() {
     } catch {
       // continue update even if storage is tight
     }
-    await applyUpdateInPlace();
+    await applyUpdateInPlace(
+      updateState.latestVersion || undefined,
+      updateState.currentVersion
+    );
   };
 
   const handleToggleAutoCheck = (enabled: boolean) => {
@@ -508,46 +683,103 @@ export default function App() {
   // Print & Save as PDF document state
   const [printDocument, setPrintDocument] = useState<PrintableDocument | null>(null);
 
-  // Save to isolated user localStorage namespace in RSS core ecosystem
+  // Persist changes strictly to the authenticated customer's isolated RSS Core workspace
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('company'), JSON.stringify(company));
-  }, [company, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'company', company);
+  }, [currentUser, company]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('daybook'), JSON.stringify(dayBook));
-  }, [dayBook, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'daybook', dayBook);
+  }, [currentUser, dayBook]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('sales'), JSON.stringify(sales));
-  }, [sales, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'sales', sales);
+  }, [currentUser, sales]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('purchases'), JSON.stringify(purchases));
-  }, [purchases, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'purchases', purchases);
+  }, [currentUser, purchases]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('salary'), JSON.stringify(salary));
-  }, [salary, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'customers', customers);
+  }, [currentUser, customers]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('loans'), JSON.stringify(loans));
-  }, [loans, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'suppliers', suppliers);
+  }, [currentUser, suppliers]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('cheques'), JSON.stringify(cheques));
-  }, [cheques, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'banks', banks);
+  }, [currentUser, banks]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('expenses'), JSON.stringify(expenses));
-  }, [expenses, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'salary', salary);
+  }, [currentUser, salary]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(staffList));
-  }, [staffList, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'loans', loans);
+  }, [currentUser, loans]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('history'), JSON.stringify(history));
-  }, [history, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'cheques', cheques);
+  }, [currentUser, cheques]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('budgets'), JSON.stringify(expenseBudgets));
-  }, [expenseBudgets, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'expenses', expenses);
+  }, [currentUser, expenses]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('staff_loans'), JSON.stringify(staffLoans));
-  }, [staffLoans, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'staffList', staffList);
+  }, [currentUser, staffList]);
   useEffect(() => {
-    localStorage.setItem(getUserStorageKey('currency_v2'), currency);
-  }, [currency, currentUser?.id]);
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'history', history);
+  }, [currentUser, history]);
+  useEffect(() => {
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'budgets', expenseBudgets);
+  }, [currentUser, expenseBudgets]);
+  useEffect(() => {
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'staff_loans', staffLoans);
+  }, [currentUser, staffLoans]);
+  useEffect(() => {
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'currency_v2', currency);
+  }, [currentUser, currency]);
+  useEffect(() => {
+    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'sheet_order', sheetOrder);
+  }, [currentUser, sheetOrder]);
+
+  // Multi-staff shared data live sync polling (every 15 seconds while workspace active)
+  useEffect(() => {
+    const tid = currentUser?.tenantId;
+    if (!tid) return;
+    const interval = setInterval(async () => {
+      if (isAddModalOpen || isCompanySettingsOpen) return;
+      const latest = await fetchRssCoreWorkspace(tid);
+      if (latest && latest.tenantId === tid) {
+        if (Array.isArray(latest.users)) {
+          setTenantUsers(latest.users);
+        }
+        if (
+          lastServerUpdatedAtRef.current &&
+          latest.updatedAt &&
+          latest.updatedAt !== lastServerUpdatedAtRef.current
+        ) {
+          lastServerUpdatedAtRef.current = latest.updatedAt;
+          hydrateWorkspaceData(
+            latest.data,
+            currentUserRef.current?.businessName || currentUserRef.current?.fullName,
+            currentUserRef.current?.email
+          );
+        }
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [currentUser?.tenantId, isAddModalOpen, isCompanySettingsOpen, hydrateWorkspaceData]);
 
   const currentCashBalance = useMemo(() => {
     let c = company.openingCash;
@@ -713,10 +945,9 @@ export default function App() {
 
       setHistory((prev) => {
         const next = [newEntry, ...prev];
-        try {
-          localStorage.setItem(`${STORAGE_KEY}_history`, JSON.stringify(next));
-        } catch {
-          // ignore quota issues
+        const activeTenant = currentUserRef.current?.tenantId;
+        if (activeTenant && hydratedTenantRef.current === activeTenant) {
+          void saveRssCoreWorkspaceKey(activeTenant, 'history', next);
         }
         return next;
       });
@@ -784,7 +1015,9 @@ export default function App() {
         return prev;
       }
       const next = [...prev, member];
-      try { localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(next)); } catch {}
+      if (currentUserRef.current?.tenantId && hydratedTenantRef.current === currentUserRef.current.tenantId) {
+        saveTenantLocalStorage(currentUserRef.current.tenantId, 'staffList', next);
+      }
       return next;
     });
     logActivity(
@@ -992,32 +1225,20 @@ export default function App() {
   };
 
   const handleAddCustomer = (c: CustomerMaster) => {
-    setCustomers((prev) => {
-      const next = [...prev, c];
-      try { localStorage.setItem(getUserStorageKey('customers'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setCustomers((prev) => [...prev, c]);
     logActivity('ADD', 'Customers', `Added customer ${c.name}`, c.name, c.customerId);
     showToast(`Customer ${c.name} added successfully.`);
   };
 
   const handleUpdateCustomer = (c: CustomerMaster) => {
-    setCustomers((prev) => {
-      const next = prev.map((item) => (item.id === c.id ? c : item));
-      try { localStorage.setItem(getUserStorageKey('customers'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setCustomers((prev) => prev.map((item) => (item.id === c.id ? c : item)));
     logActivity('UPDATE', 'Customers', `Updated customer ${c.name}`, c.name, c.customerId);
     showToast(`Customer ${c.name} updated.`);
   };
 
   const handleDeleteCustomer = (id: string) => {
     const item = customers.find((c) => c.id === id);
-    setCustomers((prev) => {
-      const next = prev.filter((c) => c.id !== id);
-      try { localStorage.setItem(getUserStorageKey('customers'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setCustomers((prev) => prev.filter((c) => c.id !== id));
     if (item) {
       logActivity('DELETE', 'Customers', `Deleted customer ${item.name}`, item.name, item.customerId);
       showToast(`Customer ${item.name} deleted.`);
@@ -1025,32 +1246,20 @@ export default function App() {
   };
 
   const handleAddSupplier = (s: SupplierMaster) => {
-    setSuppliers((prev) => {
-      const next = [...prev, s];
-      try { localStorage.setItem(getUserStorageKey('suppliers'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setSuppliers((prev) => [...prev, s]);
     logActivity('ADD', 'Suppliers', `Added supplier ${s.name}`, s.name, s.supplierId);
     showToast(`Supplier ${s.name} added successfully.`);
   };
 
   const handleUpdateSupplier = (s: SupplierMaster) => {
-    setSuppliers((prev) => {
-      const next = prev.map((item) => (item.id === s.id ? s : item));
-      try { localStorage.setItem(getUserStorageKey('suppliers'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setSuppliers((prev) => prev.map((item) => (item.id === s.id ? s : item)));
     logActivity('UPDATE', 'Suppliers', `Updated supplier ${s.name}`, s.name, s.supplierId);
     showToast(`Supplier ${s.name} updated.`);
   };
 
   const handleDeleteSupplier = (id: string) => {
     const item = suppliers.find((s) => s.id === id);
-    setSuppliers((prev) => {
-      const next = prev.filter((s) => s.id !== id);
-      try { localStorage.setItem(getUserStorageKey('suppliers'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setSuppliers((prev) => prev.filter((s) => s.id !== id));
     if (item) {
       logActivity('DELETE', 'Suppliers', `Deleted supplier ${item.name}`, item.name, item.supplierId);
       showToast(`Supplier ${item.name} deleted.`);
@@ -1062,32 +1271,20 @@ export default function App() {
       ...b,
       id: 'bank_' + Math.random().toString(36).substring(2, 9),
     };
-    setBanks((prev) => {
-      const next = [...prev, newBank];
-      try { localStorage.setItem(getUserStorageKey('banks'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setBanks((prev) => [...prev, newBank]);
     logActivity('ADD', 'Settings', `Added bank account ${newBank.accountName} (${newBank.bankName})`, newBank.bankName);
     showToast(`Bank account ${newBank.accountName} added successfully.`);
   };
 
   const handleUpdateBank = (b: BankMaster) => {
-    setBanks((prev) => {
-      const next = prev.map((item) => (item.id === b.id ? b : item));
-      try { localStorage.setItem(getUserStorageKey('banks'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setBanks((prev) => prev.map((item) => (item.id === b.id ? b : item)));
     logActivity('UPDATE', 'Settings', `Updated bank account ${b.accountName} (${b.bankName})`, b.bankName);
     showToast(`Bank account ${b.accountName} updated.`);
   };
 
   const handleDeleteBank = (id: string) => {
     const item = banks.find((b) => b.id === id);
-    setBanks((prev) => {
-      const next = prev.filter((b) => b.id !== id);
-      try { localStorage.setItem(getUserStorageKey('banks'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setBanks((prev) => prev.filter((b) => b.id !== id));
     if (item) {
       logActivity('DELETE', 'Settings', `Deleted bank account ${item.accountName} (${item.bankName})`, item.bankName);
       showToast(`Bank account ${item.accountName} deleted.`);
@@ -1095,22 +1292,14 @@ export default function App() {
   };
 
   const handleUpdateStaffMember = (s: StaffMember) => {
-    setStaffList((prev) => {
-      const next = prev.map((item) => (item.id === s.id ? s : item));
-      try { localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setStaffList((prev) => prev.map((item) => (item.id === s.id ? s : item)));
     logActivity('UPDATE', 'Staff', `Updated staff member ${s.employeeName}`, s.employeeName, s.employeeId);
     showToast(`Staff member ${s.employeeName} updated.`);
   };
 
   const handleDeleteStaffMember = (id: string) => {
     const item = staffList.find((s) => s.id === id);
-    setStaffList((prev) => {
-      const next = prev.filter((s) => s.id !== id);
-      try { localStorage.setItem(getUserStorageKey('staffList'), JSON.stringify(next)); } catch {}
-      return next;
-    });
+    setStaffList((prev) => prev.filter((s) => s.id !== id));
     if (item) {
       logActivity('DELETE', 'Staff', `Removed staff member ${item.employeeName}`, item.employeeName, item.employeeId);
       showToast(`Staff member ${item.employeeName} removed.`);
@@ -1495,77 +1684,103 @@ export default function App() {
     }
   };
 
-  // Clear All Data & Start Fresh (preserves offline user accounts & logs the RESET audit event)
+  // Clear All Data & Start Fresh inside current customer workspace only (preserves users & audit trail)
   const handleResetData = () => {
-    setCompany(initialCompanyProfile);
-    setDayBook(initialDayBookEntries);
-    setSales(initialSalesEntries);
-    setPurchases(initialPurchaseEntries);
-    setStaffList(initialStaffList);
-    setSalary(initialStaffSalaryEntries);
+    const cleanCompany: CompanyProfile = {
+      ...initialCompanyProfile,
+      name: currentUser?.businessName || currentUser?.fullName || initialCompanyProfile.name,
+      email: currentUser?.email || '',
+    };
+    setCompany(cleanCompany);
+    setDayBook([]);
+    setSales([]);
+    setPurchases([]);
+    setCustomers([]);
+    setSuppliers([]);
+    setBanks([]);
+    setStaffList([]);
+    setSalary([]);
     setStaffLoans([]);
-    setLoans(initialLoanEntries);
-    setCheques(initialChequeEntries);
-    setExpenses(initialDailyExpenses);
+    setLoans([]);
+    setCheques([]);
+    setExpenses([]);
     setExpenseBudgets(initialExpenseBudgets);
     setCurrency('Rs.');
     setGlobalSearch('');
     setDateRange(EMPTY_DATE_RANGE);
     setSelectedProfileKey(null);
-    [
-      'company',
-      'daybook',
-      'sales',
-      'purchases',
-      'salary',
-      'loans',
-      'cheques',
-      'expenses',
-      'staffList',
-      'budgets',
-      'staff_loans',
-      'currency_v2',
-    ].forEach((suffix) => localStorage.removeItem(`${STORAGE_KEY}_${suffix}`));
+    if (currentUser?.tenantId) {
+      void resetRssCoreWorkspaceData(currentUser.tenantId);
+    }
 
     logActivity(
       'RESET',
       'Settings',
-      'Cleared all ledger data to start fresh (user accounts & audit trail preserved)',
-      initialCompanyProfile.name
+      'Cleared all ledger data to start fresh (users & audit trail preserved)',
+      cleanCompany.name
     );
-    showToast('All ledger data cleared. Ready for fresh entries.');
+    showToast('Workspace ledger cleared. Ready for fresh entries.');
   };
 
-  // Restore full ledger snapshot from a validated .json backup file or local recovery point
+  // Restore full ledger snapshot from a validated .json backup file, Google Drive, or local recovery point
   const handleRestoreBackup = (
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
   ) => {
     const d = payload.data;
-    setCompany(d.company);
-    setDayBook(d.dayBook || []);
-    setSales(d.sales || []);
-    setPurchases(d.purchases || []);
-    setStaffList(d.staffList || []);
-    setSalary(d.salary || []);
-    setStaffLoans(d.staffLoans || []);
-    setLoans(d.loans || []);
-    setCheques(d.cheques || []);
-    setExpenses(d.expenses || []);
-    setExpenseBudgets({ ...initialExpenseBudgets, ...(d.expenseBudgets || {}) });
-    setCurrency(d.currency || d.company.currencySymbol || 'Rs.');
-    if (Array.isArray(d.history)) {
-      setHistory(d.history);
-    }
+    const nextCompany = d.company || initialCompanyProfile;
+    const nextDayBook = d.dayBook || [];
+    const nextSales = d.sales || [];
+    const nextPurchases = d.purchases || [];
+    const nextCustomers = Array.isArray(d.customers) ? d.customers : customers;
+    const nextSuppliers = Array.isArray(d.suppliers) ? d.suppliers : suppliers;
+    const nextBanks = Array.isArray(d.banks) ? d.banks : banks;
+    const nextStaffList = d.staffList || [];
+    const nextSalary = d.salary || [];
+    const nextStaffLoans = d.staffLoans || [];
+    const nextLoans = d.loans || [];
+    const nextCheques = d.cheques || [];
+    const nextExpenses = d.expenses || [];
+    const nextBudgets = { ...initialExpenseBudgets, ...(d.expenseBudgets || {}) };
+    const nextCurrency = d.currency || nextCompany.currencySymbol || 'Rs.';
+    const nextHistory = Array.isArray(d.history) ? d.history : history;
 
-    if (options.restoreUsers && Array.isArray(d.users) && d.users.length > 0) {
-      saveUsers(d.users);
-      const matched = d.users.find((u) => u.id === currentUserRef.current?.id) || d.users[0];
-      if (matched) {
-        persistCurrentUser(matched);
-        setCurrentUser(matched);
-        currentUserRef.current = matched;
-      }
+    setCompany(nextCompany);
+    setDayBook(nextDayBook);
+    setSales(nextSales);
+    setPurchases(nextPurchases);
+    setCustomers(nextCustomers);
+    setSuppliers(nextSuppliers);
+    setBanks(nextBanks);
+    setStaffList(nextStaffList);
+    setSalary(nextSalary);
+    setStaffLoans(nextStaffLoans);
+    setLoans(nextLoans);
+    setCheques(nextCheques);
+    setExpenses(nextExpenses);
+    setExpenseBudgets(nextBudgets);
+    setCurrency(nextCurrency);
+    setHistory(nextHistory);
+
+    if (currentUser?.tenantId) {
+      void saveRssCoreWorkspaceSnapshot(currentUser.tenantId, {
+        company: nextCompany,
+        daybook: nextDayBook,
+        sales: nextSales,
+        purchases: nextPurchases,
+        customers: nextCustomers,
+        suppliers: nextSuppliers,
+        banks: nextBanks,
+        staffList: nextStaffList,
+        salary: nextSalary,
+        staff_loans: nextStaffLoans,
+        loans: nextLoans,
+        cheques: nextCheques,
+        expenses: nextExpenses,
+        budgets: nextBudgets,
+        currency_v2: nextCurrency,
+        history: nextHistory,
+      });
     }
 
     setGlobalSearch('');
@@ -1575,10 +1790,139 @@ export default function App() {
     logActivity(
       'IMPORT',
       'Settings',
-      `Restored full ledger backup from "${options.sourceLabel}" (${d.dayBook.length} Day Book, ${d.sales.length} Sales, ${d.purchases.length} Purchases, ${d.staffLoans.length} Staff Loans)`,
-      d.company.name
+      `Restored full ledger backup from "${options.sourceLabel}" (${nextDayBook.length} Day Book, ${nextSales.length} Sales, ${nextPurchases.length} Purchases, ${nextStaffLoans.length} Staff Loans)`,
+      nextCompany.name
     );
     showToast(`Backup restored cleanly from ${options.sourceLabel}.`);
+  };
+
+  // Auth Lifecycle: Login / Register -> Hydrate isolated RSS Core customer workspace
+  const handleAuthSuccess = async (user: UserAccount) => {
+    hydratedTenantRef.current = null;
+    lastServerUpdatedAtRef.current = null;
+    setActiveDriveTenant(user.tenantId);
+    persistCurrentUser(user);
+    setCurrentUser(user);
+    currentUserRef.current = user;
+    setActiveTab('dashboard');
+    setGlobalSearch('');
+    setDateRange(EMPTY_DATE_RANGE);
+    setSelectedProfileKey(null);
+
+    // 1. Load fast tenant cache immediately so offline or desktop start is instant
+    const cachedSnapshot: Record<string, unknown> = {
+      company: loadTenantLocalStorage(user.tenantId, 'company', {
+        ...initialCompanyProfile,
+        name: user.businessName || user.fullName || initialCompanyProfile.name,
+        email: user.email,
+      }),
+      daybook: loadTenantLocalStorage(user.tenantId, 'daybook', []),
+      sales: loadTenantLocalStorage(user.tenantId, 'sales', []),
+      purchases: loadTenantLocalStorage(user.tenantId, 'purchases', []),
+      customers: loadTenantLocalStorage(user.tenantId, 'customers', []),
+      suppliers: loadTenantLocalStorage(user.tenantId, 'suppliers', []),
+      banks: loadTenantLocalStorage(user.tenantId, 'banks', []),
+      salary: loadTenantLocalStorage(user.tenantId, 'salary', []),
+      staff_loans: loadTenantLocalStorage(user.tenantId, 'staff_loans', []),
+      loans: loadTenantLocalStorage(user.tenantId, 'loans', []),
+      cheques: loadTenantLocalStorage(user.tenantId, 'cheques', []),
+      expenses: loadTenantLocalStorage(user.tenantId, 'expenses', []),
+      staffList: loadTenantLocalStorage(user.tenantId, 'staffList', []),
+      history: loadTenantLocalStorage(user.tenantId, 'history', []),
+      budgets: loadTenantLocalStorage(user.tenantId, 'budgets', initialExpenseBudgets),
+      currency_v2: loadTenantLocalStorage(user.tenantId, 'currency_v2', 'Rs.'),
+      sheet_order: loadTenantLocalStorage(user.tenantId, 'sheet_order', DEFAULT_SHEET_ORDER),
+    };
+    hydrateWorkspaceData(cachedSnapshot, user.businessName || user.fullName, user.email);
+
+    // 2. Fetch authoritative isolated RSS Core workspace & staff list from server
+    const remote = await fetchRssCoreWorkspace(user.tenantId);
+    if (remote && remote.tenantId === user.tenantId) {
+      lastServerUpdatedAtRef.current = remote.updatedAt;
+      hydrateWorkspaceData(remote.data, user.businessName || user.fullName, user.email);
+      if (Array.isArray(remote.users)) {
+        setTenantUsers(remote.users);
+      }
+      const isEmptyWorkspace =
+        (!Array.isArray(remote.data.daybook) || remote.data.daybook.length === 0) &&
+        (!Array.isArray(remote.data.sales) || remote.data.sales.length === 0) &&
+        (!Array.isArray(remote.data.purchases) || remote.data.purchases.length === 0);
+      setLegacyImportAvailable(isEmptyWorkspace && hasUnclaimedLegacyLedgerData());
+    } else {
+      const staff = await rssCoreFetchStaffUsers();
+      setTenantUsers(staff.length > 0 ? staff : [user]);
+      setLegacyImportAvailable(false);
+    }
+
+    hydratedTenantRef.current = user.tenantId;
+    logActivity(
+      'LOGIN',
+      'Users',
+      `Signed into isolated RSS Core workspace (${user.businessName || user.fullName})`,
+      user.fullName,
+      user.username,
+      undefined,
+      formatUserAttribution(user)
+    );
+    showToast(`Signed in as ${user.fullName} (${user.role})`);
+  };
+
+  const handleImportLegacyData = async () => {
+    if (!currentUser) return;
+    const snapshot = consumeLegacyLedgerSnapshot();
+    setLegacyImportAvailable(false);
+    if (!snapshot) return;
+    hydrateWorkspaceData(snapshot, currentUser.businessName || currentUser.fullName, currentUser.email);
+    await saveRssCoreWorkspaceSnapshot(currentUser.tenantId, snapshot);
+    logActivity(
+      'IMPORT',
+      'Settings',
+      'Imported previous browser ledger snapshot into isolated workspace',
+      currentUser.businessName || currentUser.fullName
+    );
+    showToast('Previous browser ledger imported into your isolated workspace.');
+  };
+
+  const handleLogout = () => {
+    const active = currentUserRef.current;
+    if (active) {
+      logActivity(
+        'LOGOUT',
+        'Users',
+        `Signed out & locked workspace (${active.fullName})`,
+        active.fullName,
+        active.username,
+        undefined,
+        formatUserAttribution(active)
+      );
+    }
+    hydratedTenantRef.current = null;
+    lastServerUpdatedAtRef.current = null;
+    logoutCurrentUser();
+    setActiveDriveTenant(null);
+    setTenantUsers([]);
+    setLegacyImportAvailable(false);
+    setCurrentUser(null);
+    currentUserRef.current = null;
+    setIsLoginModalOpen(false);
+    setIsBackupUpdateOpen(false);
+    setIsAddModalOpen(false);
+    setIsCompanySettingsOpen(false);
+    setCompany(initialCompanyProfile);
+    setDayBook([]);
+    setSales([]);
+    setPurchases([]);
+    setCustomers([]);
+    setSuppliers([]);
+    setBanks([]);
+    setStaffList([]);
+    setSalary([]);
+    setStaffLoans([]);
+    setLoans([]);
+    setCheques([]);
+    setExpenses([]);
+    setHistory([]);
+    setExpenseBudgets(initialExpenseBudgets);
   };
 
   // Open Unified Add Transaction Modal (always synced to current sheet unless overridden)
@@ -1651,14 +1995,19 @@ export default function App() {
     return (
       <LoginPage
         onLoginSuccess={(user) => {
-          setCurrentUser(user);
-          persistCurrentUser(user);
-          showToast(`Welcome to ${user.fullName}'s isolated workspace.`);
+          void handleAuthSuccess(user);
         }}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         currency={currency}
       />
     );
   }
+
+  const showUpdateBanner =
+    !dismissedUpdateBanner &&
+    hasRealUpdateAvailable(updateState) &&
+    !isUpdateVersionDismissed(updateState.latestVersion);
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
@@ -1684,20 +2033,48 @@ export default function App() {
         onDateRangeChange={setDateRange}
         currentUser={currentUser}
         onOpenLogin={() => setIsLoginModalOpen(true)}
+        onLogout={handleLogout}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onOpenBackupUpdate={(tab = 'backup') => {
           setBackupModalTab(tab);
           setIsBackupUpdateOpen(true);
         }}
         hasUpdateAvailable={
-          updateState.status === 'available' ||
-          updateState.status === 'downloading' ||
-          updateState.status === 'downloaded'
+          hasRealUpdateAvailable(updateState) || updateState.status === 'downloading'
         }
       />
 
-      {/* Seamless In-Place Auto-Update Banner (appears only when a newer version is available) */}
-      {!dismissedUpdateBanner &&
-        (updateState.status === 'available' || updateState.status === 'downloaded') && (
+      {/* Optional one-time legacy data import prompt for empty new workspaces */}
+      {legacyImportAvailable && (
+        <div className="no-print bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-3">
+          <span className="text-amber-900 dark:text-amber-200 font-medium">
+            Previous browser ledger data was found on this device. Would you like to import it into this isolated customer workspace?
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleImportLegacyData()}
+              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-md transition-colors"
+            >
+              Import Previous Data
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                consumeLegacyLedgerSnapshot();
+                setLegacyImportAvailable(false);
+              }}
+              className="px-2.5 py-1 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded-md"
+            >
+              Start Clean
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Seamless In-Place Auto-Update Banner (appears ONLY when a genuinely newer installable version is available) */}
+      {showUpdateBanner && (
           <div className="no-print bg-emerald-700 text-white px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
@@ -1721,7 +2098,10 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setDismissedUpdateBanner(true)}
+                onClick={() => {
+                  dismissUpdateVersion(updateState.latestVersion);
+                  setDismissedUpdateBanner(true);
+                }}
                 className="p-1 text-emerald-100 hover:text-white rounded"
                 aria-label="Dismiss update banner"
               >
@@ -1958,9 +2338,13 @@ export default function App() {
         {activeTab === 'customers' && (
           <CustomersView
             customers={customers}
+            cheques={cheques}
             onAddCustomer={handleAddCustomer}
             onUpdateCustomer={handleUpdateCustomer}
             onDeleteCustomer={handleDeleteCustomer}
+            onUpdateChequeStatus={handleUpdateChequeStatus}
+            onEditCheque={(entry) => openEditModal('cheques', entry)}
+            onAddCheque={() => openAddModal('cheques')}
             currencySymbol={currency}
           />
         )}
@@ -2045,12 +2429,17 @@ export default function App() {
           <ChequeView
             cheques={cheques}
             banks={banks}
+            customers={customers}
+            suppliers={suppliers}
+            sales={sales}
+            purchases={purchases}
             onAddCheque={() => openAddModal('cheques')}
             onQuickAddCheque={handleAddCheque}
             onEditCheque={(entry) => openEditModal('cheques', entry)}
             onUpdateCheque={handleUpdateCheque}
             onDeleteCheque={handleDeleteCheque}
             onUpdateStatus={handleUpdateChequeStatus}
+            onSelectEntity={handleOpenEntityProfile}
             currency={currency}
             globalSearch={globalSearch}
           />
@@ -2231,13 +2620,15 @@ export default function App() {
       <LoginModal
         isOpen={isLoginModalOpen}
         currentUser={currentUser}
+        users={tenantUsers}
         onLogin={(user) => {
+          persistCurrentUser(user);
           setCurrentUser(user);
           currentUserRef.current = user;
           logActivity(
             'LOGIN',
             'Users',
-            `Signed in / switched active operator to ${user.fullName} (@${user.username})`,
+            `Switched active operator to ${user.fullName} (@${user.username})`,
             user.fullName,
             user.username,
             undefined,
@@ -2246,32 +2637,58 @@ export default function App() {
           showToast(`Logged in as ${user.fullName} (${user.role})`);
         }}
         onUserCreated={(user) => {
+          setTenantUsers((prev) => [...prev.filter((u) => u.id !== user.id), user]);
           logActivity(
             'USER_CREATED',
             'Users',
-            `Created password-protected offline user account ${user.fullName} (@${user.username} · ${user.role})`,
+            `Created staff account ${user.fullName} (@${user.username} · ${user.role}) in RSS Core`,
             user.fullName,
-            user.username,
-            undefined,
-            formatUserAttribution(user)
+            user.username
           );
         }}
         onPasswordUpdated={(user) => {
+          setTenantUsers((prev) => prev.map((u) => (u.id === user.id ? user : u)));
+          if (currentUser?.id === user.id) {
+            setCurrentUser(user);
+            persistCurrentUser(user);
+          }
           logActivity(
             'UPDATE',
             'Users',
-            `Updated login password for ${user.fullName} (@${user.username})`,
+            `Updated password for ${user.fullName} (@${user.username})`,
             user.fullName,
             user.username
           );
           showToast(`Password updated for ${user.fullName}.`);
         }}
+        onProfileUpdated={(user) => {
+          setTenantUsers((prev) => prev.map((u) => (u.id === user.id ? user : u)));
+          if (currentUser?.id === user.id) {
+            setCurrentUser(user);
+            persistCurrentUser(user);
+            currentUserRef.current = user;
+          }
+          showToast(`Profile updated for ${user.fullName}.`);
+        }}
+        onUserDeleted={(deletedUser) => {
+          setTenantUsers((prev) => prev.filter((u) => u.id !== deletedUser.id));
+          logActivity(
+            'DELETE',
+            'Users',
+            `Removed staff user ${deletedUser.fullName} (@${deletedUser.username})`,
+            deletedUser.fullName,
+            deletedUser.username
+          );
+        }}
+        onLogout={handleLogout}
         onClose={() => setIsLoginModalOpen(false)}
         currency={currency}
       />
 
       <BackupUpdateModal
         isOpen={isBackupUpdateOpen}
+        tenantId={currentUser.tenantId}
+        companyName={company.name}
         initialTab={backupModalTab}
         onClose={() => setIsBackupUpdateOpen(false)}
         buildCurrentBackup={buildCurrentBackup}
@@ -2337,12 +2754,12 @@ export default function App() {
       {/* 6. Subtle Footer */}
       <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-4 px-6 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2 mt-auto">
         <div className="flex items-center gap-2">
-          <RSSLogo size={20} className="shrink-0" />
+          <RSSLogo size={20} customLogoUrl={company.logoDataUrl} className="shrink-0" />
           <span className="font-semibold text-slate-700 dark:text-slate-300">
             {company.name}
           </span>
           <span>·</span>
-          <span>Offline Accounting &amp; Day Book Suite</span>
+          <span>Razeen Smart Solution · RSS Core Ledger Suite</span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <button

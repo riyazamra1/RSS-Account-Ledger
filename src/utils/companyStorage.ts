@@ -1,0 +1,216 @@
+import { getAuthToken, saveUsers, UserAccount } from './authStore';
+
+const TENANT_STORAGE_PREFIX = 'rss_core_tenant_';
+const LEGACY_SHARED_PREFIX = 'rss_company_ledger_';
+const LEGACY_V2_PREFIX = 'rss_account_ledger_v2_';
+const LEGACY_CLAIMED_KEY = 'rss_core_legacy_claimed_v1';
+
+const LEDGER_KEYS = [
+  'company',
+  'daybook',
+  'sales',
+  'purchases',
+  'customers',
+  'suppliers',
+  'banks',
+  'salary',
+  'staff_loans',
+  'loans',
+  'cheques',
+  'expenses',
+  'staffList',
+  'history',
+  'budgets',
+  'currency_v2',
+  'sheet_order',
+] as const;
+
+export function getTenantStorageKey(tenantId: string, key: string): string {
+  return `${TENANT_STORAGE_PREFIX}${tenantId}_${key}`;
+}
+
+function safeParseJson<T>(raw: string | null): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function loadTenantLocalStorage<T>(tenantId: string, key: string, fallback: T): T {
+  try {
+    if (!tenantId) return fallback;
+    const raw = localStorage.getItem(getTenantStorageKey(tenantId, key));
+    if (raw === null) return fallback;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      if (typeof fallback === 'string') {
+        return raw as unknown as T;
+      }
+      return fallback;
+    }
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveTenantLocalStorage(tenantId: string, key: string, value: unknown): void {
+  try {
+    if (!tenantId) return;
+    localStorage.setItem(getTenantStorageKey(tenantId, key), JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearTenantLocalStorage(tenantId: string): void {
+  try {
+    if (!tenantId) return;
+    LEDGER_KEYS.forEach((suffix) => {
+      localStorage.removeItem(getTenantStorageKey(tenantId, suffix));
+    });
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Checks whether unclaimed pre-isolation browser ledger data exists so a first-time user
+ * migrating from the earlier preview can optionally import it once into their workspace.
+ */
+export function hasUnclaimedLegacyLedgerData(): boolean {
+  try {
+    if (localStorage.getItem(LEGACY_CLAIMED_KEY) === 'true') return false;
+    const checkArrays = ['daybook', 'sales', 'purchases', 'customers', 'suppliers', 'cheques', 'expenses'];
+    for (const k of checkArrays) {
+      const parsed =
+        safeParseJson<unknown>(localStorage.getItem(`${LEGACY_SHARED_PREFIX}${k}`)) ||
+        safeParseJson<unknown>(localStorage.getItem(`${LEGACY_V2_PREFIX}${k}`));
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function consumeLegacyLedgerSnapshot(): Record<string, unknown> | null {
+  try {
+    if (!hasUnclaimedLegacyLedgerData()) return null;
+    const snapshot: Record<string, unknown> = {};
+    for (const k of LEDGER_KEYS) {
+      const raw =
+        localStorage.getItem(`${LEGACY_SHARED_PREFIX}${k}`) ??
+        localStorage.getItem(`${LEGACY_V2_PREFIX}${k}`);
+      if (raw !== null) {
+        const parsed = safeParseJson<unknown>(raw);
+        snapshot[k] = parsed !== null ? parsed : raw;
+      }
+    }
+    localStorage.setItem(LEGACY_CLAIMED_KEY, 'true');
+    return snapshot;
+  } catch {
+    return null;
+  }
+}
+
+export interface RssCoreWorkspaceResponse {
+  tenantId: string;
+  updatedAt: string;
+  data: Record<string, unknown>;
+  users: UserAccount[];
+}
+
+export async function fetchRssCoreWorkspace(
+  tenantId: string
+): Promise<RssCoreWorkspaceResponse | null> {
+  const token = getAuthToken();
+  if (!token) return null;
+  try {
+    const res = await fetch('/api/rss-core/workspace', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as RssCoreWorkspaceResponse;
+    if (payload && payload.tenantId === tenantId && payload.data) {
+      if (Array.isArray(payload.users)) {
+        saveUsers(payload.users);
+      }
+      for (const [k, v] of Object.entries(payload.data)) {
+        saveTenantLocalStorage(tenantId, k, v);
+      }
+      return payload;
+    }
+  } catch {
+    // Offline fallback uses tenant-scoped localStorage cache
+  }
+  return null;
+}
+
+export async function saveRssCoreWorkspaceSnapshot(
+  tenantId: string,
+  data: Record<string, unknown>
+): Promise<void> {
+  for (const [k, v] of Object.entries(data)) {
+    saveTenantLocalStorage(tenantId, k, v);
+  }
+  const token = getAuthToken();
+  if (!token) return;
+  try {
+    await fetch('/api/rss-core/workspace', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ data }),
+    });
+  } catch {
+    // Local cache already saved; ignore network errors offline
+  }
+}
+
+export async function saveRssCoreWorkspaceKey(
+  tenantId: string,
+  key: string,
+  value: unknown
+): Promise<void> {
+  saveTenantLocalStorage(tenantId, key, value);
+  const token = getAuthToken();
+  if (!token) return;
+  try {
+    await fetch(`/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ value }),
+    });
+  } catch {
+    // Ignore transient network errors
+  }
+}
+
+export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void> {
+  clearTenantLocalStorage(tenantId);
+  const token = getAuthToken();
+  if (!token) return;
+  try {
+    await fetch('/api/rss-core/workspace/reset', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    // ignore
+  }
+}

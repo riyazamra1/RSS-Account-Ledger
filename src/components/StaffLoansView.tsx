@@ -31,6 +31,7 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedStaffId, setSelectedStaffId] = useState(staffList[0]?.employeeId || '__NEW__');
+  const [saveNewStaffToList, setSaveNewStaffToList] = useState(true);
   const [newStaffId, setNewStaffId] = useState('');
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffRole, setNewStaffRole] = useState('Staff Member');
@@ -108,7 +109,7 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
       empId =
         newStaffId.trim() || `EMP-${String(staffList.length + 1).padStart(3, '0')}`;
       empName = cleanName;
-      if (onAddStaffMember) {
+      if (saveNewStaffToList && onAddStaffMember) {
         onAddStaffMember({
           id: `stf-${Date.now()}`,
           employeeId: empId,
@@ -348,9 +349,24 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
 
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Select Staff Member
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-medium text-slate-700 dark:text-slate-300">
+                    Select Staff Member
+                  </label>
+                  {staffList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedStaffId((prev) =>
+                          prev === '__NEW__' ? staffList[0].employeeId : '__NEW__'
+                        )
+                      }
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    >
+                      {selectedStaffId === '__NEW__' ? 'Choose from Staff List' : '+ Type Staff Manually'}
+                    </button>
+                  )}
+                </div>
                 <select
                   value={selectedStaffId}
                   onChange={(e) => setSelectedStaffId(e.target.value)}
@@ -362,17 +378,28 @@ export const StaffLoansView: React.FC<StaffLoansViewProps> = ({
                       {m.employeeId} — {m.employeeName} ({m.designation})
                     </option>
                   ))}
-                  <option value="__NEW__">+ Add New Staff Member...</option>
+                  <option value="__NEW__">+ Type Staff Manually (Not in List)...</option>
                 </select>
               </div>
 
-              {/* Inline Add New Staff fields */}
+              {/* Inline Add / Manual Staff fields */}
               {selectedStaffId === '__NEW__' && (
                 <div className="p-3 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-lg space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>New Staff Profile (Auto-saved to Salary Sheet)</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                    <span className="flex items-center gap-1.5">
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Manual Staff Entry</span>
+                    </span>
                   </div>
+                  <label className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={saveNewStaffToList}
+                      onChange={(e) => setSaveNewStaffToList(e.target.checked)}
+                      className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>Save to Staff List for future salary &amp; loan entries</span>
+                  </label>
                   <div className="grid grid-cols-3 gap-2">
                     <div>
                       <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">
