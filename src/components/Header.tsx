@@ -454,7 +454,7 @@ export const Header: React.FC<HeaderProps> = ({
               title="Team Users, Staff Accounts, Profile & Recovery"
             >
               <img
-                src={currentUser?.profileImageUrl || DEFAULT_APP_LOGO_URL}
+                src={currentUser?.profileImageUrl || `${import.meta.env.BASE_URL}assets/rss_account_ledger_logo_only.png`}
                 alt={currentUser?.fullName || 'User'}
                 className="w-7 h-7 rounded-full object-contain bg-white border border-slate-200 dark:border-slate-600 shrink-0 p-0.5"
               />
