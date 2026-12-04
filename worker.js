@@ -104,9 +104,20 @@ export default {
             return sendJson({
               tenantId: "rss-core-" + customerId,
               updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : new Date(0).toISOString(),
-              data: row?.data || {},
+              data: row?.data ?? null,
               users: [],
             }, 200);
+          }
+          if (request.method === "POST" && assetPath === "/api/rss-core/workspace/initialize") {
+            const body = await readBody();
+            if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return sendJson({ error: "Invalid initial workspace data." }, 400);
+            const payload = JSON.stringify(body.data);
+            if (payload.length > 12_000_000) return sendJson({ error: "Workspace data is too large." }, 413);
+            const rows = await sql.query(
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO NOTHING RETURNING updated_at",
+              [customerId, payload]
+            );
+            return sendJson({ ok: true, created: rows.length > 0 }, 200);
           }
           if (request.method === "PUT" && assetPath === "/api/rss-core/workspace") {
             const body = await readBody();
@@ -143,6 +154,7 @@ export default {
       };
       if (assetPath === "/api/rss-core/workspace" ||
           assetPath === "/api/rss-core/workspace/reset" ||
+          assetPath === "/api/rss-core/workspace/initialize" ||
           assetPath.startsWith("/api/rss-core/workspace/key/")) {
         return handleWorkspace();
       }
