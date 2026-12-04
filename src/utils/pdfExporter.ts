@@ -524,7 +524,7 @@ function drawSignatureFooter(
   pdf.text('Authorized Signatory', rightCenter, y + 19, { align: 'center' });
 }
 
-function addPageFooters(pdf: jsPDF, company: CompanyProfile) {
+function addPageFooters(pdf: jsPDF, company: CompanyProfile, footerLogoDataUrl?: string) {
   const pageCount = pdf.getNumberOfPages();
   const generatedOn = formatDate(new Date().toISOString().slice(0, 10));
 
@@ -538,17 +538,32 @@ function addPageFooters(pdf: jsPDF, company: CompanyProfile) {
     pdf.setLineWidth(0.25);
     pdf.line(margin, pageH - 12, pageW - margin, pageH - 12);
 
+    let footerTextX = margin;
+    if (footerLogoDataUrl) {
+      try {
+        const info = pdf.getImageProperties(footerLogoDataUrl);
+        const maxW = 28;
+        const maxH = 6.5;
+        const scale = Math.min(maxW / info.width, maxH / info.height);
+        const w = info.width * scale;
+        const h = info.height * scale;
+        pdf.addImage(footerLogoDataUrl, 'PNG', margin, pageH - 10 + (maxH - h) / 2, w, h, undefined, 'FAST');
+        footerTextX = margin + w + 3;
+      } catch {
+        footerTextX = margin;
+      }
+    }
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.2);
     pdf.setTextColor(...RGB.emerald700);
-    pdf.text('Razeen Smart Solution', margin, pageH - 7.5);
+    pdf.text('Razeen Smart Solution', footerTextX, pageH - 7.5);
     const rssBrandWidth = pdf.getTextWidth('Razeen Smart Solution');
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7);
     pdf.setTextColor(...RGB.slate500);
     pdf.text(
       `  ·  RSS Account Ledger (${company.name})  ·  Generated ${generatedOn}`,
-      margin + rssBrandWidth,
+      footerTextX + rssBrandWidth,
       pageH - 7.5
     );
     pdf.text(`Page ${p} of ${pageCount}`, pageW - margin, pageH - 7.5, {
@@ -566,7 +581,8 @@ export function buildPdfInstance(
   doc: PrintableDocument,
   company: CompanyProfile,
   currency: string,
-  options?: PdfGenerationOptions
+  options?: PdfGenerationOptions,
+  footerLogoDataUrl?: string
 ): jsPDF {
   const orientation = options?.orientation || getDefaultOrientation(doc);
   const paperSize = options?.paperSize || 'a4';
@@ -1776,7 +1792,7 @@ export function buildPdfInstance(
     }
   }
 
-  addPageFooters(pdf, company);
+  addPageFooters(pdf, company, footerLogoDataUrl);
   return pdf;
 }
 
@@ -1801,25 +1817,27 @@ export async function generateAndSavePdf(
   options?: PdfGenerationOptions
 ): Promise<GeneratedPdfResult> {
   const meta = getDocumentMeta(doc);
-  let pdfCompany = company;
-  if (!company.logoDataUrl) {
+  const loadLogoDataUrl = async (fileName: string): Promise<string | undefined> => {
     try {
-      const response = await fetch(`${import.meta.env.BASE_URL}assets/rss_account-ledger-logo.png`);
-      if (response.ok) {
-        const blob = await response.blob();
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error('Unable to read the official logo asset.'));
-          reader.readAsDataURL(blob);
-        });
-        pdfCompany = { ...company, logoDataUrl: dataUrl };
-      }
+      const response = await fetch(`${import.meta.env.BASE_URL}assets/${fileName}`);
+      if (!response.ok) return undefined;
+      const blob = await response.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Unable to read logo asset.'));
+        reader.readAsDataURL(blob);
+      });
     } catch {
-      // Keep PDF generation available if the app logo asset cannot be loaded.
+      return undefined;
     }
-  }
-  const pdf = buildPdfInstance(doc, pdfCompany, currency, options);
+  };
+  const [documentLogo, footerLogo] = await Promise.all([
+    loadLogoDataUrl('rss_account_ledger_logo_only.png'),
+    loadLogoDataUrl('rss_account_ledger_logo.png'),
+  ]);
+  const pdfCompany = documentLogo ? { ...company, logoDataUrl: documentLogo } : company;
+  const pdf = buildPdfInstance(doc, pdfCompany, currency, options, footerLogo);
   const pageCount = pdf.getNumberOfPages();
   const arrayBuffer = pdf.output('arraybuffer');
   const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
