@@ -1,29 +1,11 @@
 import { ExcelWorkbookData, buildExcelWorkbook } from './excelExporter';
 import { LedgerBackupPayload } from './backupRestore';
 import * as XLSX from 'xlsx';
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  getAuth,
-  signInWithPopup,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  User,
-} from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
-
 const AUTO_SYNC_CONFIG_PREFIX = 'rss_account_ledger_gdrive_sync_config_v3';
 const DEFAULT_OAUTH_CLIENT_ID =
   '323106086007-tio6g15u275i77hhb772pt8adc8fvos8.apps.googleusercontent.com';
 
 const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
-
-// Pre-initialize Firebase App, Auth, and GoogleAuthProvider at module load
-// so signInWithPopup executes synchronously inside user click handlers (prevents popup blockers).
-const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const firebaseAuth = getAuth(firebaseApp);
-const googleProvider = new GoogleAuthProvider();
-GOOGLE_DRIVE_SCOPES.forEach((scope) => googleProvider.addScope(scope));
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Strict in-memory OAuth access token cache (NEVER persisted to localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
@@ -86,21 +68,6 @@ export function isGoogleDriveConnected(): boolean {
 
 export function getGoogleDriveConnectedEmail(): string | null {
   return cachedConnectedEmail || null;
-}
-
-export function initGoogleDriveAuth(
-  onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void
-): () => void {
-  return onAuthStateChanged(firebaseAuth, (user: User | null) => {
-    if (user && cachedAccessToken) {
-      cachedConnectedEmail = user.email || cachedConnectedEmail;
-      onAuthSuccess?.(user, cachedAccessToken);
-    } else if (!user && !cachedAccessToken && !isSigningIn) {
-      cachedConnectedEmail = null;
-      onAuthFailure?.();
-    }
-  });
 }
 
 export function getDriveSyncConfig(tenantId?: string | null): GoogleDriveSyncConfig {
@@ -189,7 +156,7 @@ export interface GoogleDriveAuthError extends Error {
 }
 
 /**
- * Primary Google Drive sign-in via Firebase Auth GoogleAuthProvider.
+ * Primary Google Drive sign-in via Google Identity Services.
  * MUST be called directly inside a user click event handler without any preceding await.
  */
 export function signInWithGoogleDrive(
@@ -294,11 +261,6 @@ export async function signOutGoogleDrive(tenantId?: string | null): Promise<void
   if (autoSyncDebounceTimer) {
     clearTimeout(autoSyncDebounceTimer);
     autoSyncDebounceTimer = null;
-  }
-  try {
-    await firebaseAuth.signOut();
-  } catch {
-    // ignore sign-out errors if user was only signed in via GIS
   }
   const config = getDriveSyncConfig(tenantId);
   saveDriveSyncConfig(
