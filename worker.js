@@ -252,7 +252,7 @@ export default {
         return handleWorkspace();
       }
       if (assetPath === "/api/rss-core/staff" || assetPath.startsWith("/api/rss-core/staff/")) {
-        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
         const connectionString = dbConnection();
         if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
@@ -286,7 +286,7 @@ export default {
             );
             return sendJson({ user: publicStaffUser(rows[0]), recoveryKey: "" }, 201);
           }
-          const passwordMatch = staffPath.match(/^\\/([^/]+)\\/password$/);
+          const passwordMatch = staffPath.match(/^\/([^/]+)\/password$/);
           if (request.method === "PUT" && passwordMatch) {
             const body = await readBody();
             const targetId = decodeURIComponent(passwordMatch[1]);
@@ -303,7 +303,7 @@ export default {
             const updated = await sql.query("UPDATE rss_account_ledger_staff_users SET password_salt=$1,password_hash=$2 WHERE id=$3 RETURNING *", [salt, hash, targetId]);
             return sendJson({ user: publicStaffUser(updated[0]) }, 200);
           }
-          const deleteMatch = staffPath.match(/^\\/([^/]+)$/);
+          const deleteMatch = staffPath.match(/^\/([^/]+)$/);
           if (request.method === "DELETE" && deleteMatch) {
             const targetId = decodeURIComponent(deleteMatch[1]);
             if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only the workspace owner or Admin can remove staff accounts." }, 403);
