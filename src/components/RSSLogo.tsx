@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const DEFAULT_APP_LOGO_URL =
-  `${import.meta.env.BASE_URL}assets/rss_account-ledger-logo.png`;
+  `${import.meta.env.BASE_URL}assets/rss_account_ledger_logo.png`;
 
 interface RSSLogoProps {
   size?: number;
