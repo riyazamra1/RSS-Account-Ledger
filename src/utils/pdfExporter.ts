@@ -341,7 +341,8 @@ function drawCompanyLetterhead(
   pdf.rect(0, 5, pageW, 1.2, 'F');
 
   // Company Profile Logo Image (or Vector RSS Account Ledger Emblem) on Top Left
-  const logoSize = 13.5;
+  const logoMaxWidth = 27;
+  const logoMaxHeight = 13.5;
   const logoX = margin;
   const logoY = 9.5;
   let drewCustomLogo = false;
@@ -352,30 +353,28 @@ function drawCompanyLetterhead(
         : company.logoDataUrl.includes('image/webp')
         ? 'WEBP'
         : 'PNG';
-      pdf.addImage(company.logoDataUrl, format, logoX, logoY, logoSize, logoSize, undefined, 'FAST');
+      const imageInfo = pdf.getImageProperties(company.logoDataUrl);
+      const scale = Math.min(logoMaxWidth / imageInfo.width, logoMaxHeight / imageInfo.height);
+      const imageWidth = imageInfo.width * scale;
+      const imageHeight = imageInfo.height * scale;
+      pdf.addImage(company.logoDataUrl, format, logoX, logoY + (logoMaxHeight - imageHeight) / 2, imageWidth, imageHeight, undefined, 'FAST');
       drewCustomLogo = true;
     } catch {
       drewCustomLogo = false;
     }
   }
   if (!drewCustomLogo) {
-    pdf.setFillColor(6, 78, 59); // #064E3B
+    pdf.setFillColor(6, 78, 59);
     pdf.setDrawColor(...RGB.emerald600);
-    pdf.setLineWidth(0.35);
-    pdf.roundedRect(logoX, logoY, logoSize, logoSize, 2.6, 2.6, 'FD');
-    pdf.setDrawColor(52, 211, 153);
-    pdf.setLineWidth(0.45);
-    pdf.line(logoX + 2.5, logoY + 3.1, logoX + logoSize - 2.5, logoY + 3.1);
-    pdf.line(logoX + 2.5, logoY + 10.2, logoX + logoSize - 2.5, logoY + 10.2);
-    pdf.line(logoX + 4, logoY + 11.4, logoX + logoSize - 4, logoY + 11.4);
+    pdf.roundedRect(logoX, logoY, logoMaxWidth, logoMaxHeight, 2, 2, 'FD');
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(7.4);
+    pdf.setFontSize(8);
     pdf.setTextColor(...RGB.white);
-    pdf.text('RSS', logoX + logoSize / 2, logoY + 8.1, { align: 'center' });
+    pdf.text('RAZEEN SMART SOLUTION', logoX + logoMaxWidth / 2, logoY + 7.5, { align: 'center' });
   }
 
   // Left: Company details (shifted beside RSS emblem)
-  const textX = margin + logoSize + 4;
+  const textX = margin + logoMaxWidth + 4;
   let y = 14.5;
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(15);
@@ -1802,7 +1801,25 @@ export async function generateAndSavePdf(
   options?: PdfGenerationOptions
 ): Promise<GeneratedPdfResult> {
   const meta = getDocumentMeta(doc);
-  const pdf = buildPdfInstance(doc, company, currency, options);
+  let pdfCompany = company;
+  if (!company.logoDataUrl) {
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}assets/rss_account-ledger-logo.png`);
+      if (response.ok) {
+        const blob = await response.blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('Unable to read the official logo asset.'));
+          reader.readAsDataURL(blob);
+        });
+        pdfCompany = { ...company, logoDataUrl: dataUrl };
+      }
+    } catch {
+      // Keep PDF generation available if the app logo asset cannot be loaded.
+    }
+  }
+  const pdf = buildPdfInstance(doc, pdfCompany, currency, options);
   const pageCount = pdf.getNumberOfPages();
   const arrayBuffer = pdf.output('arraybuffer');
   const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
