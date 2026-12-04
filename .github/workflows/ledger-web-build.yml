@@ -13,6 +13,7 @@ on:
       - "package-lock.json"
       - "vite.config.ts"
       - "worker.js"
+      - "server.ts"
       - "wrangler.jsonc"
       - ".github/workflows/ledger-web-build.yml"
   workflow_dispatch:
