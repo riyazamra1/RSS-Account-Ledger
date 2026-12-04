@@ -129,7 +129,9 @@ export async function fetchRssCoreWorkspace(
   tenantId: string
 ): Promise<RssCoreWorkspaceResponse | null> {
   const token = getAuthToken();
-  if (!token) return null;
+  if (!token) {
+    throw new Error('Your sign-in session is missing. The cloud workspace was not loaded or changed.');
+  }
   try {
     const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
       headers: {
