@@ -192,76 +192,30 @@ export interface GoogleDriveAuthError extends Error {
  * Primary Google Drive sign-in via Firebase Auth GoogleAuthProvider.
  * MUST be called directly inside a user click event handler without any preceding await.
  */
-export async function signInWithGoogleDrive(
+export function signInWithGoogleDrive(
   tenantId?: string | null
 ): Promise<GoogleDriveSignInResult> {
   if (tenantId) activeDriveTenantId = tenantId;
   isSigningIn = true;
-  try {
-    const result = await signInWithPopup(firebaseAuth, googleProvider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      const err: GoogleDriveAuthError = new Error(
-        'Google Sign-In completed, but no Google Drive access token was granted. Please allow Google Drive access and try again.'
-      );
-      err.canTryDirectGIS = true;
-      throw err;
-    }
 
-    cachedAccessToken = credential.accessToken;
-    cachedConnectedEmail =
-      result.user?.email || (await fetchDriveAccountEmail(credential.accessToken));
-
-    const currentConfig = getDriveSyncConfig(tenantId);
-    saveDriveSyncConfig(
-      {
-        ...currentConfig,
-        enabled: true,
-        connectedEmail: cachedConnectedEmail || currentConfig.connectedEmail,
+  // Use Google Identity Services directly. This avoids Firebase's
+  // authorized-domain and provider-enable requirements for Drive OAuth.
+  return new Promise((resolve, reject) => {
+    signInWithGoogleDriveGIS(
+      (accessToken, email) => {
+        isSigningIn = false;
+        resolve({ accessToken, email });
+      },
+      (message) => {
+        isSigningIn = false;
+        const error: GoogleDriveAuthError = new Error(message);
+        error.canTryDirectGIS = false;
+        reject(error);
       },
       tenantId
     );
-
-    return {
-      accessToken: cachedAccessToken,
-      email: cachedConnectedEmail || undefined,
-    };
-  } catch (error: any) {
-    const code = error?.code || '';
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      const err: GoogleDriveAuthError = new Error(
-        'Google Sign-In popup was closed before completing. Click Sign in with Google to try again.'
-      );
-      err.code = code;
-      throw err;
-    }
-    if (code === 'auth/popup-blocked') {
-      const err: GoogleDriveAuthError = new Error(
-        'Browser blocked the Google Sign-In popup window. Please allow popups for this site and click Sign in with Google again.'
-      );
-      err.code = code;
-      err.canTryDirectGIS = true;
-      throw err;
-    }
-    if (code === 'auth/unauthorized-domain' || code === 'auth/operation-not-allowed') {
-      const err: GoogleDriveAuthError = new Error(
-        `Firebase popup auth is not enabled for this domain (${window.location.hostname}). Click "Connect via Direct Google OAuth" below to sign in directly.`
-      );
-      err.code = code;
-      err.canTryDirectGIS = true;
-      throw err;
-    }
-    const err: GoogleDriveAuthError = new Error(
-      error?.message || 'Google Sign-In failed. Please allow popups and try again.'
-    );
-    err.code = code;
-    err.canTryDirectGIS = true;
-    throw err;
-  } finally {
-    isSigningIn = false;
-  }
+  });
 }
-
 declare const window: any;
 
 /**
