@@ -23,7 +23,7 @@ const MAX_CACHED_FILES = 40;
 const JSON_MIME = 'application/json; charset=utf-8';
 const DEFAULT_BACKUP_NAME = 'RSS_Account_Ledger_Backup.json';
 const DEFAULT_PROFILE_LOGO_URL =
-  '/assets/aistudio/Razeen_Smart_Solution_Account_Ledger_Logo_9737323b.png';
+  '/logo.svg';
 
 const DATA_ROOT = process.env.RSS_DATA_DIR || path.resolve(APP_ROOT, '.rss-core-data');
 const RSS_CORE_DB_FILE = path.join(DATA_ROOT, 'rss-core-ecosystem.json');
