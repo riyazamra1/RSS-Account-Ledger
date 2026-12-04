@@ -254,8 +254,39 @@ export function validateBackupFileText(
   };
 }
 
+const ENCRYPTED_BACKUP_PREFIX = 'RSS-ACCOUNT-LEDGER-ENCRYPTED-V1:';
+
+export async function encryptBackupText(plainText: string, password: string): Promise<string> {
+  if (!password || password.length < 8) throw new Error('Backup password must contain at least 8 characters.');
+  const encoder = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(plainText));
+  const bytes = new Uint8Array(salt.length + iv.length + encrypted.byteLength);
+  bytes.set(salt, 0); bytes.set(iv, salt.length); bytes.set(new Uint8Array(encrypted), salt.length + iv.length);
+  let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
+  return ENCRYPTED_BACKUP_PREFIX + btoa(binary);
+}
+
+export async function decryptBackupText(encryptedText: string, password: string): Promise<string> {
+  if (!encryptedText.startsWith(ENCRYPTED_BACKUP_PREFIX)) throw new Error('This is not a password-encrypted RSS backup.');
+  try {
+    const binary = atob(encryptedText.slice(ENCRYPTED_BACKUP_PREFIX.length));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    if (bytes.length < 29) throw new Error('Invalid encrypted backup.');
+    const salt = bytes.slice(0, 16), iv = bytes.slice(16, 28), ciphertext = bytes.slice(28);
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    return new TextDecoder().decode(plain);
+  } catch { throw new Error('Backup password is incorrect or the encrypted file is damaged.'); }
+}
+
 export async function exportBackupToFile(
-  payload: LedgerBackupPayload
+  payload: LedgerBackupPayload,
+  password: string
 ): Promise<{ fileName: string; downloadUrl: string; isServerUrl: boolean }> {
   const safeBase = (payload.data.company.name || 'RSS_Account_Ledger')
     .replace(/[^a-zA-Z0-9]+/g, '_')
@@ -264,7 +295,7 @@ export async function exportBackupToFile(
   const pad = (value: number) => String(value).padStart(2, '0');
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
   const fileName = `${safeBase}_Backup_${stamp}.rssbackup`;
-  const jsonText = JSON.stringify(payload, null, 2);
+  const jsonText = await encryptBackupText(JSON.stringify(payload, null, 2), password);
 
   // Try server-backed download endpoint first so sandboxed iframes & desktop apps download reliably
   try {
@@ -287,7 +318,7 @@ export async function exportBackupToFile(
     // Fall back to direct browser Blob download
   }
 
-  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const blob = new Blob([jsonText], { type: 'application/octet-stream' });
   const blobUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = blobUrl;
