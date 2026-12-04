@@ -17,6 +17,13 @@ export interface UserAccount {
   emailVerified?: boolean;
 }
 
+export interface CompanyLoginChoice {
+  staffId: string;
+  tenantId: string;
+  businessName: string;
+  role: 'Admin' | 'Manager' | 'Accountant';
+}
+
 export interface ForgotPasswordLookupResult {
   found: boolean;
   fullName?: string;
@@ -119,15 +126,51 @@ export async function rssCoreRegister(payload: {
 export async function rssCoreLogin(
   identifier: string,
   password: string
-): Promise<{ user: UserAccount; token: string }> {
+): Promise<{
+  user?: UserAccount;
+  token?: string;
+  requiresCompanySelection?: boolean;
+  selectionToken?: string;
+  companies?: CompanyLoginChoice[];
+}> {
   const res = await fetch('/accounts/ledger/api/rss-core/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifier, password }),
   });
+  const data = await parseJsonSafe<{
+    user?: UserAccount;
+    token?: string;
+    requiresCompanySelection?: boolean;
+    selectionToken?: string;
+    companies?: CompanyLoginChoice[];
+  }>(res);
+  if (!res.ok) {
+    throw new Error(data.error || 'Invalid email/username or password.');
+  }
+  if (data.requiresCompanySelection && data.selectionToken && Array.isArray(data.companies) && data.companies.length > 1) {
+    return data;
+  }
+  if (!data.user || !data.token) {
+    throw new Error(data.error || 'Invalid email/username or password.');
+  }
+  inMemoryAuthToken = data.token;
+  inMemoryCurrentUser = data.user;
+  return { user: data.user, token: data.token };
+}
+
+export async function rssCoreSelectCompany(
+  selectionToken: string,
+  staffId: string
+): Promise<{ user: UserAccount; token: string }> {
+  const res = await fetch('/accounts/ledger/api/rss-core/select-company', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ selectionToken, staffId }),
+  });
   const data = await parseJsonSafe<{ user: UserAccount; token: string }>(res);
   if (!res.ok || !data.user || !data.token) {
-    throw new Error(data.error || 'Invalid email/username or password.');
+    throw new Error(data.error || 'Unable to open the selected company.');
   }
   inMemoryAuthToken = data.token;
   inMemoryCurrentUser = data.user;
