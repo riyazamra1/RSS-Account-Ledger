@@ -1985,6 +1985,42 @@ export default function App() {
     setExpenseBudgets(initialExpenseBudgets);
   };
 
+  // Lock the ledger after it has remained hidden (minimized, background tab, or app switch).
+  // A normal refresh keeps the tab-scoped RSS Core session, but time spent away still counts.
+  useEffect(() => {
+    const HIDDEN_TIMEOUT_MS = 5 * 60 * 1000;
+    const HIDDEN_AT_KEY = 'rss_account_ledger_hidden_at_v1';
+
+    const handleVisibilityChange = () => {
+      if (!currentUserRef.current) return;
+      if (document.visibilityState === 'hidden') {
+        try {
+          if (!sessionStorage.getItem(HIDDEN_AT_KEY)) {
+            sessionStorage.setItem(HIDDEN_AT_KEY, String(Date.now()));
+          }
+        } catch {
+          // If storage is unavailable, the in-memory hidden timer still applies.
+        }
+        return;
+      }
+
+      let hiddenAt = 0;
+      try {
+        hiddenAt = Number(sessionStorage.getItem(HIDDEN_AT_KEY) || 0);
+        sessionStorage.removeItem(HIDDEN_AT_KEY);
+      } catch {
+        // Fall back to the in-memory timestamp below.
+      }
+      if (hiddenAt && Date.now() - hiddenAt >= HIDDEN_TIMEOUT_MS) {
+        handleLogout();
+        return;
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
   // Open Unified Add Transaction Modal (always synced to current sheet unless overridden)
   const openAddModal = (
     sheet?: SheetTab,
