@@ -127,7 +127,7 @@ export interface RssCoreWorkspaceResponse {
 
 export async function fetchRssCoreWorkspace(
   tenantId: string
-): Promise<RssCoreWorkspaceResponse | null> {
+): Promise<RssCoreWorkspaceResponse> {
   const token = getAuthToken();
   if (!token) {
     throw new Error('Your sign-in session is missing. The cloud workspace was not loaded or changed.');
