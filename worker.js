@@ -105,25 +105,83 @@ export default {
         headers: { "Cache-Control": "no-store" },
       });
 
+      const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+      const ensureStaffTables = async (sql) => {
+        await sql.query(`
+          CREATE TABLE IF NOT EXISTS rss_account_ledger_staff_users (
+            id TEXT PRIMARY KEY,
+            tenant_id TEXT NOT NULL,
+            owner_customer_id TEXT NOT NULL,
+            email TEXT NOT NULL,
+            username TEXT NOT NULL,
+            full_name TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('Admin','Manager','Accountant')),
+            password_salt TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (tenant_id, email),
+            UNIQUE (tenant_id, username)
+          )
+        `);
+        await sql.query(`
+          CREATE TABLE IF NOT EXISTS rss_account_ledger_staff_sessions (
+            token_hash TEXT PRIMARY KEY,
+            staff_id TEXT NOT NULL REFERENCES rss_account_ledger_staff_users(id) ON DELETE CASCADE,
+            owner_customer_id TEXT NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+      };
+      const bytesToHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+      const digestToken = async (value) => bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+      const makePasswordHash = async (password, saltHex) => {
+        const salt = new Uint8Array(saltHex.match(/.{2}/g).map(x => parseInt(x, 16)));
+        const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, key, 256);
+        return bytesToHex(bits);
+      };
+      const newRandomHex = (length = 16) => {
+        const bytes = crypto.getRandomValues(new Uint8Array(length));
+        return bytesToHex(bytes);
+      };
+      const publicStaffUser = (row) => ({
+        id: row.id, tenantId: row.tenant_id, email: row.email, username: row.username,
+        fullName: row.full_name, businessName: "", role: row.role,
+        isWorkspaceOwner: false, hasPassword: true, createdAt: new Date(row.created_at).toISOString(),
+      });
+      const getCoreOwner = async (token) => {
+        const response = await fetch(coreBase + "/api/v1/customer-auth/me", {
+          method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        });
+        const text = await response.text();
+        let data; try { data = JSON.parse(text); } catch { data = {}; }
+        if (!response.ok || !data?.user?.id || data?.project?.key !== projectKey) return null;
+        return { customerId: String(data.user.id), user: mapUser(data.user), role: "Admin", owner: true };
+      };
+      const getPrincipal = async (sql, token) => {
+        const tokenHash = await digestToken(token);
+        const rows = await sql.query(`
+          SELECT u.*, s.owner_customer_id FROM rss_account_ledger_staff_sessions s
+          JOIN rss_account_ledger_staff_users u ON u.id = s.staff_id
+          WHERE s.token_hash = $1 AND s.expires_at > NOW() LIMIT 1
+        `, [tokenHash]);
+        if (rows[0]) return { customerId: String(rows[0].owner_customer_id), user: publicStaffUser(rows[0]), role: rows[0].role, owner: false };
+        return await getCoreOwner(token);
+      };
+
       const handleWorkspace = async () => {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
-        const sessionResponse = await fetch(coreBase + "/api/v1/customer-auth/me", {
-          method: "GET",
-          headers: { Authorization: "Bearer " + token, Accept: "application/json" },
-        });
-        const sessionText = await sessionResponse.text();
-        let session;
-        try { session = JSON.parse(sessionText); } catch { session = {}; }
-        if (!sessionResponse.ok || !session?.user?.id || session?.project?.key !== projectKey) {
-          return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
-        }
         const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
         if (!connectionString) return sendJson({ error: "Cloud database is not configured. Please contact support." }, 503);
         try {
           const sql = neon(connectionString);
+          await ensureStaffTables(sql);
           await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-          const customerId = String(session.user.id);
+          const principal = await getPrincipal(sql, token);
+          if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
+          const customerId = principal.customerId;
           if (request.method === "GET" && assetPath === "/api/rss-core/workspace") {
             const rows = await sql.query("SELECT data, updated_at FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
             const row = rows[0];
@@ -184,6 +242,74 @@ export default {
           assetPath.startsWith("/api/rss-core/workspace/key/")) {
         return handleWorkspace();
       }
+      if (assetPath === "/api/rss-core/staff" || assetPath.startsWith("/api/rss-core/staff/")) {
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
+        const connectionString = dbConnection();
+        if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
+        try {
+          const sql = neon(connectionString);
+          await ensureStaffTables(sql);
+          const principal = await getPrincipal(sql, token);
+          if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
+          const staffPath = assetPath.slice("/api/rss-core/staff".length);
+          if (request.method === "GET" && !staffPath) {
+            const rows = await sql.query("SELECT * FROM rss_account_ledger_staff_users WHERE tenant_id = $1 ORDER BY created_at ASC", ["rss-core-" + principal.customerId]);
+            return sendJson({ users: [principal.user, ...rows.map(publicStaffUser)] }, 200);
+          }
+          if (request.method === "POST" && !staffPath) {
+            if (!principal.owner && !["Admin"].includes(principal.role)) return sendJson({ error: "You do not have permission to add staff accounts." }, 403);
+            const body = await readBody();
+            const fullName = String(body.fullName || "").trim();
+            const email = String(body.email || "").trim().toLowerCase();
+            const username = String(body.username || "").trim().toLowerCase();
+            const password = String(body.password || "");
+            const role = ["Admin", "Manager", "Accountant"].includes(body.role) ? body.role : "Accountant";
+            if (!fullName || !email.includes("@") || !username || password.length < 4) return sendJson({ error: "Enter a name, valid email, username, and password of at least 4 characters." }, 400);
+            if (role === "Admin" && !principal.owner) return sendJson({ error: "Only the workspace owner can create Admin accounts." }, 403);
+            const id = crypto.randomUUID();
+            const salt = newRandomHex(16);
+            const passwordHash = await makePasswordHash(password, salt);
+            const tenantId = "rss-core-" + principal.customerId;
+            const rows = await sql.query(
+              "INSERT INTO rss_account_ledger_staff_users (id,tenant_id,owner_customer_id,email,username,full_name,role,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
+              [id, tenantId, principal.customerId, email, username, fullName, role, salt, passwordHash]
+            );
+            return sendJson({ user: publicStaffUser(rows[0]), recoveryKey: "" }, 201);
+          }
+          const passwordMatch = staffPath.match(/^\\/([^/]+)\\/password$/);
+          if (request.method === "PUT" && passwordMatch) {
+            const body = await readBody();
+            const targetId = decodeURIComponent(passwordMatch[1]);
+            const rows = await sql.query("SELECT * FROM rss_account_ledger_staff_users WHERE id = $1 AND tenant_id = $2 LIMIT 1", [targetId, "rss-core-" + principal.customerId]);
+            if (!rows[0]) return sendJson({ error: "Staff account not found." }, 404);
+            if (targetId !== principal.user.id && !principal.owner && principal.role !== "Admin") return sendJson({ error: "You do not have permission to change this password." }, 403);
+            if (targetId === principal.user.id && !principal.owner) {
+              const oldHash = await makePasswordHash(String(body.currentPassword || ""), rows[0].password_salt);
+              if (oldHash !== rows[0].password_hash) return sendJson({ error: "Current password is incorrect." }, 400);
+            }
+            if (String(body.newPassword || "").length < 4) return sendJson({ error: "New password must be at least 4 characters." }, 400);
+            const salt = newRandomHex(16);
+            const hash = await makePasswordHash(String(body.newPassword), salt);
+            const updated = await sql.query("UPDATE rss_account_ledger_staff_users SET password_salt=$1,password_hash=$2 WHERE id=$3 RETURNING *", [salt, hash, targetId]);
+            return sendJson({ user: publicStaffUser(updated[0]) }, 200);
+          }
+          const deleteMatch = staffPath.match(/^\\/([^/]+)$/);
+          if (request.method === "DELETE" && deleteMatch) {
+            const targetId = decodeURIComponent(deleteMatch[1]);
+            if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only the workspace owner or Admin can remove staff accounts." }, 403);
+            if (targetId === principal.user.id) return sendJson({ error: "You cannot delete the account currently signed in." }, 400);
+            await sql.query("DELETE FROM rss_account_ledger_staff_users WHERE id=$1 AND tenant_id=$2", [targetId, "rss-core-" + principal.customerId]);
+            return sendJson({ ok: true }, 200);
+          }
+          return sendJson({ error: "Staff endpoint not found." }, 404);
+        } catch (error) {
+          const message = String(error?.message || error || "");
+          if (message.toLowerCase().includes("duplicate key")) return sendJson({ error: "That email address or username is already in use." }, 409);
+          console.error("Ledger staff endpoint failed:", message);
+          return sendJson({ error: "Unable to process the staff account request. Please retry." }, 500);
+        }
+      }
       if (request.method === "POST" && assetPath === "/api/rss-core/register") {
         const body = await readBody();
         const email = String(body.email || "").trim().toLowerCase();
@@ -206,9 +332,36 @@ export default {
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/login") {
         const body = await readBody();
-        const email = String(body.identifier || "").trim().toLowerCase();
-        if (!email || !email.includes("@")) return sendJson({ error: "Please sign in with your registered email address." }, 400);
-        const { response, data } = await callCore("/api/v1/customer-auth/login", { email, password: body.password });
+        const identifier = String(body.identifier || "").trim().toLowerCase();
+        const password = String(body.password || "");
+        if (!identifier || !password) return sendJson({ error: "Enter your email/username and password." }, 400);
+        const connectionString = dbConnection();
+        if (connectionString) {
+          try {
+            const sql = neon(connectionString);
+            await ensureStaffTables(sql);
+            const matches = await sql.query(
+              "SELECT * FROM rss_account_ledger_staff_users WHERE lower(email) = $1 OR lower(username) = $1 LIMIT 2",
+              [identifier]
+            );
+            if (matches.length > 1) return sendJson({ error: "Account identifier is ambiguous. Use your email address." }, 409);
+            if (matches[0]) {
+              const expected = await makePasswordHash(password, matches[0].password_salt);
+              if (expected !== matches[0].password_hash) return sendJson({ error: "Invalid email/username or password." }, 401);
+              const token = newRandomHex(32);
+              await sql.query(
+                "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
+                [await digestToken(token), matches[0].id, matches[0].owner_customer_id]
+              );
+              return sendJson({ user: publicStaffUser(matches[0]), token }, 200);
+            }
+          } catch (error) {
+            console.error("Ledger staff login failed:", String(error));
+            return sendJson({ error: "Unable to access the Ledger account database. Please retry." }, 503);
+          }
+        }
+        if (!identifier.includes("@")) return sendJson({ error: "Please sign in with your registered email address." }, 400);
+        const { response, data } = await callCore("/api/v1/customer-auth/login", { email: identifier, password });
         if (!response.ok) return sendJson(data, response.status);
         return sendJson({ user: mapUser(data.user), token: data.token }, 200);
       }
