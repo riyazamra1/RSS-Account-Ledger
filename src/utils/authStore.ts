@@ -98,20 +98,22 @@ export async function rssCoreRegister(payload: {
   password: string;
   securityQuestion?: string;
   securityAnswer?: string;
-}): Promise<{ user: UserAccount; token: string; recoveryKey: string }> {
+}): Promise<{ user: UserAccount; token: string; recoveryKey: string; emailVerificationRequired?: boolean; message?: string }> {
   const res = await fetch('/api/rss-core/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ user: UserAccount; token: string; recoveryKey: string }>(res);
-  if (!res.ok || !data.user || !data.token) {
+  const data = await parseJsonSafe<{ user: UserAccount; token: string; recoveryKey?: string; emailVerificationRequired?: boolean; message?: string }>(res);
+  if (!res.ok || !data.user) {
     throw new Error(data.error || 'Registration failed.');
   }
-  inMemoryAuthToken = data.token;
-  inMemoryCurrentUser = data.user;
-  inMemoryTenantUsers = [data.user];
-  return { user: data.user, token: data.token, recoveryKey: data.recoveryKey };
+  if (data.token) {
+    inMemoryAuthToken = data.token;
+    inMemoryCurrentUser = data.user;
+    inMemoryTenantUsers = [data.user];
+  }
+  return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, message: data.message };
 }
 
 export async function rssCoreLogin(

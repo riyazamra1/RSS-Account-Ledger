@@ -125,41 +125,35 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setSuccessMsg(null);
 
-    const securityQuestion =
-      regSecurityPreset === 'Custom security question...'
-        ? regCustomQuestion.trim()
-        : regSecurityPreset;
-
-    if (!regFullName.trim() || !regEmail.trim() || !regUsername.trim()) {
-      setError('Please fill in Full Name, Email Address, and Username.');
+    if (!regFullName.trim() || !regEmail.trim()) {
+      setError('Please fill in Full Name and Email Address.');
       return;
     }
-    if (regPassword.length < 4) {
-      setError('Password must be at least 4 characters long.');
+    if (regPassword.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
     if (regPassword !== regConfirmPassword) {
       setError('Passwords do not match. Please re-enter.');
       return;
     }
-    if (!securityQuestion || !regSecurityAnswer.trim()) {
-      setError('Please provide a Security Question and Answer for Forgot Password recovery.');
-      return;
-    }
-
     setIsBusy(true);
     try {
       const res = await rssCoreRegister({
         fullName: regFullName.trim(),
         businessName: regBusinessName.trim() || regFullName.trim(),
         email: regEmail.trim().toLowerCase(),
-        username: regUsername.trim(),
+        username: regEmail.trim().split('@')[0],
         password: regPassword,
-        securityQuestion,
-        securityAnswer: regSecurityAnswer.trim(),
       });
-      setRegisteredResult({ user: res.user, recoveryKey: res.recoveryKey });
-      setSuccessMsg(`RSS Core workspace created for ${res.user.businessName || res.user.fullName}!`);
+      if (res.emailVerificationRequired || !res.token) {
+        setTab('login');
+        setLoginIdentifier(regEmail.trim().toLowerCase());
+        setSuccessMsg(res.message || 'Account created. Verify your email before signing in.');
+      } else {
+        setRegisteredResult({ user: res.user, recoveryKey: res.recoveryKey });
+        setSuccessMsg(`RSS Core workspace created for ${res.user.businessName || res.user.fullName}!`);
+      }
     } catch (err: any) {
       setError(err?.message || 'Registration failed. Please verify your details.');
     } finally {
@@ -173,7 +167,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setSuccessMsg(null);
 
     if (!forgotIdentifier.trim()) {
-      setError('Enter your registered Email address or Username.');
+      setError('Enter your registered email address.');
       return;
     }
 
@@ -181,7 +175,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     try {
       const lookup = await rssCoreLookupForgotPassword(forgotIdentifier.trim());
       if (!lookup.found) {
-        setError('No RSS Core account matched that Email or Username.');
+        setError('No matching account was found. If your account exists, check your email for a reset code.');
         setForgotLookup(null);
       } else {
         setForgotLookup(lookup);
@@ -200,16 +194,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setSuccessMsg(null);
 
-    if (!forgotProof.trim()) {
-      setError(
-        forgotMethod === 'security_answer'
-          ? 'Please enter your Security Answer.'
-          : 'Please enter your 12-character RSS Core Recovery Key.'
-      );
+    if (!/^\d{6}$/.test(forgotProof.trim())) {
+      setError('Please enter the six-digit code sent to your email.');
       return;
     }
-    if (forgotNewPassword.length < 4) {
-      setError('New password must be at least 4 characters long.');
+    if (forgotNewPassword.length < 8) {
+      setError('New password must be at least 8 characters long.');
       return;
     }
     if (forgotNewPassword !== forgotConfirmPassword) {
@@ -403,7 +393,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <form onSubmit={handleSignIn} className="space-y-4 text-xs">
                   <div>
                     <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
-                      Email Address or Username
+                      Email Address
                     </label>
                     <div className="relative">
                       <input
@@ -412,8 +402,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         autoFocus
                         value={loginIdentifier}
                         onChange={(e) => setLoginIdentifier(e.target.value)}
-                        placeholder="you@company.com or username"
-                        autoComplete="username"
+                        placeholder="you@company.com"
+                        autoComplete="email"
                         className="w-full px-3.5 py-2.5 pl-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -557,13 +547,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                        Password (min 4) *
+                        Password (min 8) *
                       </label>
                       <div className="relative">
                         <input
                           type={showPassword ? 'text' : 'password'}
                           required
-                          minLength={4}
+                          minLength={8}
                           value={regPassword}
                           onChange={(e) => setRegPassword(e.target.value)}
                           placeholder="Password"
@@ -588,7 +578,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
-                        minLength={4}
+                        minLength={8}
                         value={regConfirmPassword}
                         onChange={(e) => setRegConfirmPassword(e.target.value)}
                         placeholder="Confirm password"
@@ -596,42 +586,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
-                  </div>
-
-                  {/* Security Question for Forgot Password */}
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                      Password Recovery Security Question *
-                    </label>
-                    <select
-                      value={regSecurityPreset}
-                      onChange={(e) => setRegSecurityPreset(e.target.value)}
-                      className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    >
-                      {PRESET_SECURITY_QUESTIONS.map((q) => (
-                        <option key={q} value={q}>
-                          {q}
-                        </option>
-                      ))}
-                    </select>
-                    {regSecurityPreset === 'Custom security question...' && (
-                      <input
-                        type="text"
-                        required
-                        value={regCustomQuestion}
-                        onChange={(e) => setRegCustomQuestion(e.target.value)}
-                        placeholder="Enter your custom security question"
-                        className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
-                      />
-                    )}
-                    <input
-                      type="text"
-                      required
-                      value={regSecurityAnswer}
-                      onChange={(e) => setRegSecurityAnswer(e.target.value)}
-                      placeholder="Your secret recovery answer..."
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
                   </div>
 
                   <button
@@ -651,11 +605,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   {!forgotLookup ? (
                     <form onSubmit={handleLookupAccount} className="space-y-4">
                       <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                        Enter your registered Email address or Username to recover access using your Security Question or RSS Core Recovery Key.
+                        Enter your registered email address. RSS Core will send a six-digit password reset code.
                       </p>
                       <div>
                         <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
-                          Registered Email or Username
+                          Registered Email Address
                         </label>
                         <div className="relative">
                           <input
@@ -663,7 +617,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             required
                             value={forgotIdentifier}
                             onChange={(e) => setForgotIdentifier(e.target.value)}
-                            placeholder="you@company.com or username"
+                            placeholder="you@company.com"
                             className="w-full px-3.5 py-2.5 pl-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           />
                           <HelpCircle className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -738,28 +692,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       {forgotMethod === 'security_answer' && forgotLookup.securityQuestion ? (
                         <div>
                           <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                            {forgotLookup.securityQuestion}
+                            {forgotLookup.securityQuestion || 'Six-digit code sent to your email'}
                           </label>
                           <input
                             type="text"
                             required
                             value={forgotProof}
                             onChange={(e) => setForgotProof(e.target.value)}
-                            placeholder="Enter your secret answer..."
+                            placeholder="Enter six-digit code"
                             className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           />
                         </div>
                       ) : (
                         <div>
                           <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                            RSS Core Recovery Key (RSS-XXXX-XXXX-XXXX)
+                            Email Reset Code
                           </label>
                           <input
                             type="text"
                             required
                             value={forgotProof}
                             onChange={(e) => setForgotProof(e.target.value)}
-                            placeholder="RSS-XXXX-XXXX-XXXX"
+                            placeholder="123456"
                             className="w-full px-3.5 py-2.5 font-mono uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           />
                         </div>
@@ -773,10 +727,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           <input
                             type={showPassword ? 'text' : 'password'}
                             required
-                            minLength={4}
+                            minLength={8}
                             value={forgotNewPassword}
                             onChange={(e) => setForgotNewPassword(e.target.value)}
-                            placeholder="Min 4 chars"
+                            placeholder="Min 8 characters"
                             className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
                           />
                         </div>
@@ -787,7 +741,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           <input
                             type={showPassword ? 'text' : 'password'}
                             required
-                            minLength={4}
+                            minLength={8}
                             value={forgotConfirmPassword}
                             onChange={(e) => setForgotConfirmPassword(e.target.value)}
                             placeholder="Re-enter password"
