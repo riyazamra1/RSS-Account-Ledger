@@ -2059,7 +2059,7 @@ export default function App() {
     !isUpdateVersionDismissed(updateState.latestVersion);
 
   return (
-    <div className="min-h-screen min-h-dvh w-full max-w-full overflow-x-clip bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
       {/* 1. Header (Adhering to Top Bar Contract) */}
       <Header
         company={company}
@@ -2259,7 +2259,7 @@ export default function App() {
       )}
 
       {/* 4. Main Spreadsheet Viewport Container */}
-      <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto p-2 sm:p-4 md:p-6 lg:p-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
         <SheetTopSummaryBar
           cashBalance={currentCashBalance}
           bankBalance={currentBankBalance}
