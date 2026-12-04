@@ -40,7 +40,8 @@ export default {
       }
       try {
         const sql = neon(connectionString);
-        await sql.query("SELECT 1 AS health_check");
+        await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+        await sql.query("SELECT 1 AS health_check FROM rss_account_ledger_workspaces LIMIT 1");
         return Response.json({
           status: "ok",
           app: "RSS Account Ledger",
