@@ -131,7 +131,7 @@ export async function fetchRssCoreWorkspace(
   const token = getAuthToken();
   if (!token) return null;
   try {
-    const res = await fetch('/api/rss-core/workspace', {
+    const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -164,7 +164,7 @@ export async function saveRssCoreWorkspaceSnapshot(
   const token = getAuthToken();
   if (!token) return;
   try {
-    await fetch('/api/rss-core/workspace', {
+    await fetch('/accounts/ledger/api/rss-core/workspace', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -186,7 +186,7 @@ export async function saveRssCoreWorkspaceKey(
   const token = getAuthToken();
   if (!token) return;
   try {
-    await fetch(`/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+    await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -204,7 +204,7 @@ export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void>
   const token = getAuthToken();
   if (!token) return;
   try {
-    await fetch('/api/rss-core/workspace/reset', {
+    await fetch('/accounts/ledger/api/rss-core/workspace/reset', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
