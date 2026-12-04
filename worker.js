@@ -29,11 +29,33 @@ export default {
     }
 
     if (assetPath === "/api/health" && request.method === "GET") {
-      return Response.json({
-        status: "ok",
-        app: "RSS Account Ledger",
-        version: APP_VERSION,
-      }, { headers: { "Cache-Control": "no-store" } });
+      const connectionString = env.NEON_DATABASE_URL || env.DATABASE_URL;
+      if (!connectionString) {
+        return Response.json({
+          status: "degraded",
+          app: "RSS Account Ledger",
+          version: APP_VERSION,
+          database: "not_configured",
+        }, { status: 503, headers: { "Cache-Control": "no-store" } });
+      }
+      try {
+        const sql = neon(connectionString);
+        await sql.query("SELECT 1 AS health_check");
+        return Response.json({
+          status: "ok",
+          app: "RSS Account Ledger",
+          version: APP_VERSION,
+          database: "connected",
+        }, { headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        console.error("Ledger Neon health check failed:", String(error));
+        return Response.json({
+          status: "degraded",
+          app: "RSS Account Ledger",
+          version: APP_VERSION,
+          database: "unavailable",
+        }, { status: 503, headers: { "Cache-Control": "no-store" } });
+      }
     }
 
     // RSS Account Ledger authentication proxy. Credentials and reset codes are
