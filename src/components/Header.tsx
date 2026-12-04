@@ -139,7 +139,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 z-30 no-print">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
         {/* Zone 1: Brand logo & title, single line */}
         <div className="flex items-center gap-2.5 shrink-0">
           <button
@@ -147,7 +147,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
             title="Click to edit company details & opening balances"
           >
-            <RSSLogo size={36} customLogoUrl={company.logoDataUrl} />
+            <RSSLogo size={52} customLogoUrl={company.logoDataUrl} />
             <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap block group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
               {company.name}
             </span>
