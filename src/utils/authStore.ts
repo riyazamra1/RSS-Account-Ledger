@@ -27,12 +27,29 @@ export interface ForgotPasswordLookupResult {
 }
 
 /**
- * Auth bearer token lives STRICTLY in JS memory (never in localStorage or sessionStorage).
- * Opening a fresh link or restarting the PC app always starts locked at the Login screen.
+ * Keep the signed-in session in sessionStorage so a page refresh does not force
+ * another login. sessionStorage is scoped to this browser tab and is cleared when
+ * the tab/session ends. The app enforces a separate hidden-page timeout.
  */
+const AUTH_SESSION_KEY = 'rss_account_ledger_auth_session_v1';
 let inMemoryAuthToken: string | null = null;
 let inMemoryCurrentUser: UserAccount | null = null;
 let inMemoryTenantUsers: UserAccount[] = [];
+
+try {
+  const saved = sessionStorage.getItem(AUTH_SESSION_KEY);
+  if (saved) {
+    const parsed = JSON.parse(saved) as { token?: string; user?: UserAccount };
+    if (parsed.token && parsed.user?.id && parsed.user?.tenantId) {
+      inMemoryAuthToken = parsed.token;
+      inMemoryCurrentUser = parsed.user;
+    } else {
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    }
+  }
+} catch {
+  // Storage can be unavailable in restricted browser contexts.
+}
 
 export function getAuthToken(): string | null {
   return inMemoryAuthToken;
@@ -49,6 +66,18 @@ export function setCurrentUser(user: UserAccount | null, token?: string | null) 
   } else if (!user) {
     inMemoryAuthToken = null;
   }
+  try {
+    if (user && inMemoryAuthToken) {
+      sessionStorage.setItem(
+        AUTH_SESSION_KEY,
+        JSON.stringify({ user, token: inMemoryAuthToken })
+      );
+    } else {
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    }
+  } catch {
+    // Keep the in-memory session working if browser storage is unavailable.
+  }
 }
 
 export function getStoredUsers(): UserAccount[] {
@@ -63,6 +92,11 @@ export function logoutCurrentUser() {
   inMemoryAuthToken = null;
   inMemoryCurrentUser = null;
   inMemoryTenantUsers = [];
+  try {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
 }
 
 export function hasPassword(user: UserAccount | null | undefined): boolean {
