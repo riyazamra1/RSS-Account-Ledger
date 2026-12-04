@@ -295,7 +295,7 @@ export function signInWithGoogleDriveGIS(
   try {
     const config = getDriveSyncConfig(tenantId);
     const client = window.google.accounts.oauth2.initTokenClient({
-      client_id: config.clientId || DEFAULT_OAUTH_CLIENT_ID,
+      client_id: DEFAULT_OAUTH_CLIENT_ID,
       scope: GOOGLE_DRIVE_SCOPES.join(' '),
       callback: async (response: any) => {
         if (response?.error) {
