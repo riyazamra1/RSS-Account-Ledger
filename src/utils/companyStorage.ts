@@ -121,7 +121,7 @@ export function consumeLegacyLedgerSnapshot(): Record<string, unknown> | null {
 export interface RssCoreWorkspaceResponse {
   tenantId: string;
   updatedAt: string;
-  data: Record<string, unknown>;
+  data: Record<string, unknown> | null;
   users: UserAccount[];
 }
 
@@ -139,12 +139,14 @@ export async function fetchRssCoreWorkspace(
     });
     if (!res.ok) return null;
     const payload = (await res.json()) as RssCoreWorkspaceResponse;
-    if (payload && payload.tenantId === tenantId && payload.data) {
+    if (payload && payload.tenantId === tenantId && Object.prototype.hasOwnProperty.call(payload, 'data')) {
       if (Array.isArray(payload.users)) {
         saveUsers(payload.users);
       }
-      for (const [k, v] of Object.entries(payload.data)) {
-        saveTenantLocalStorage(tenantId, k, v);
+      if (payload.data) {
+        for (const [k, v] of Object.entries(payload.data)) {
+          saveTenantLocalStorage(tenantId, k, v);
+        }
       }
       return payload;
     }
@@ -152,6 +154,23 @@ export async function fetchRssCoreWorkspace(
     // Offline fallback uses tenant-scoped localStorage cache
   }
   return null;
+}
+
+export async function initializeRssCoreWorkspaceSnapshot(
+  tenantId: string,
+  data: Record<string, unknown>
+): Promise<void> {
+  const token = getAuthToken();
+  if (!token) return;
+  const res = await fetch('/accounts/ledger/api/rss-core/workspace/initialize', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ data }),
+  });
+  if (!res.ok) throw new Error('Cloud database initialization failed (' + res.status + ').');
 }
 
 export async function saveRssCoreWorkspaceSnapshot(
