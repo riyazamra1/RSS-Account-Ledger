@@ -55,6 +55,7 @@ interface AddTransactionModalProps {
   salary?: StaffSalaryEntry[];
   linkedProfiles?: LinkedEntityProfile[];
   currentUserName?: string;
+  chequeNumberPrefix?: string;
 }
 
 const VALID_FORM_TABS: SheetTab[] = [
@@ -98,6 +99,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   salary = [],
   linkedProfiles = [],
   currentUserName,
+  chequeNumberPrefix = 'CHQ-',
 }) => {
   const resolveFormTab = (tab: SheetTab): SheetTab => {
     if (tab === 'budgeting') return 'expenses';
@@ -188,7 +190,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [loanNextDue, setLoanNextDue] = useState(todayStr);
 
   // 6. Cheque State
-  const [chqNo, setChqNo] = useState(`CHQ-${Math.floor(100000 + Math.random() * 900000)}`);
+  const [chqNo, setChqNo] = useState(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
   const [chqBank, setChqBank] = useState<string>(SRI_LANKA_BANKS[0]);
   const [chqParty, setChqParty] = useState('');
   const [chqCustomPartyMode, setChqCustomPartyMode] = useState(false);

@@ -237,3 +237,44 @@ export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void>
     // ignore
   }
 }
+
+
+// Sheet navigation is a per-user preference, not shared company ledger data.
+// Serialize writes so rapid drag/drop operations cannot arrive out of order.
+let sheetOrderSaveQueue: Promise<void> = Promise.resolve();
+
+export async function fetchRssCoreUserSheetOrder(tenantId: string, userId: string): Promise<string[] | null> {
+  const token = getAuthToken();
+  if (!token) throw new Error('Your sign-in session is missing.');
+  const response = await fetch('/accounts/ledger/api/rss-core/user-preferences/sheet-order', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error(`Unable to load your saved sheet order (HTTP ${response.status}).`);
+  const result = await response.json() as { value?: unknown };
+  const value = Array.isArray(result.value) ? result.value.filter((item): item is string => typeof item === 'string') : null;
+  if (value) saveTenantLocalStorage(tenantId, `user_sheet_order_${userId}`, value);
+  return value;
+}
+
+export function saveRssCoreUserSheetOrder(tenantId: string, userId: string, order: string[]): Promise<void> {
+  const safeOrder = [...order];
+  const token = getAuthToken();
+  saveTenantLocalStorage(tenantId, `user_sheet_order_${userId}`, safeOrder);
+  sheetOrderSaveQueue = sheetOrderSaveQueue.catch(() => undefined).then(async () => {
+    if (!token) throw new Error('Your sign-in session is missing. Sheet order is saved on this device only.');
+    const response = await fetch('/accounts/ledger/api/rss-core/user-preferences/sheet-order', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ value: safeOrder }),
+    });
+    if (!response.ok) throw new Error(`Your sheet order was not saved to Neon (HTTP ${response.status}).`);
+    const result = await response.json() as { ok?: boolean };
+    if (!result.ok) throw new Error('Neon did not confirm your sheet order.');
+  });
+  return sheetOrderSaveQueue;
+}

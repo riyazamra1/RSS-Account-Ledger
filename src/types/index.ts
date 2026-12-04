@@ -291,6 +291,7 @@ export interface CompanyProfile {
   email: string;
   openingCash: number;
   openingBank: number;
+  chequeNumberPrefix?: string;
   currencySymbol: string;
   logoDataUrl?: string;
 }

@@ -112,6 +112,8 @@ import {
   initializeRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceKey,
+  fetchRssCoreUserSheetOrder,
+  saveRssCoreUserSheetOrder,
   resetRssCoreWorkspaceData,
   hasUnclaimedLegacyLedgerData,
   consumeLegacyLedgerSnapshot,
@@ -174,9 +176,12 @@ export default function App() {
 
   const handleReorderSheets = (newOrder: SheetTab[]) => {
     setSheetOrder(newOrder);
-    if (currentUser?.tenantId && hydratedTenantRef.current === currentUser.tenantId) {
-      void saveRssCoreWorkspaceKey(currentUser.tenantId, 'sheet_order', newOrder);
-    }
+    const user = currentUserRef.current;
+    if (!user?.tenantId || !user.id || hydratedTenantRef.current !== user.tenantId) return;
+    void saveRssCoreUserSheetOrder(user.tenantId, user.id, newOrder).catch((error) => {
+      console.error('User sheet order save failed:', error);
+      showToast(error instanceof Error ? error.message : 'Your sheet order could not be saved to your account.');
+    });
   };
 
   const [dateRange, setDateRange] = useState<GlobalDateRange>(EMPTY_DATE_RANGE);
@@ -219,11 +224,6 @@ export default function App() {
         typeof data.currency_v2 === 'string' && data.currency_v2
           ? data.currency_v2
           : rawCompany.currencySymbol || 'Rs.'
-      );
-      setSheetOrder(
-        Array.isArray(data.sheet_order) && data.sheet_order.length > 0
-          ? (data.sheet_order as SheetTab[])
-          : DEFAULT_SHEET_ORDER
       );
     },
     []
@@ -758,11 +758,6 @@ export default function App() {
     if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
     void saveRssCoreWorkspaceKey(currentUser.tenantId, 'currency_v2', currency);
   }, [currentUser, currency]);
-  useEffect(() => {
-    if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
-    void saveRssCoreWorkspaceKey(currentUser.tenantId, 'sheet_order', sheetOrder);
-  }, [currentUser, sheetOrder]);
-
   // Multi-staff shared data live sync polling (every 15 seconds while workspace active)
   useEffect(() => {
     const tid = currentUser?.tenantId;
@@ -1844,7 +1839,6 @@ export default function App() {
       history: loadTenantLocalStorage(user.tenantId, 'history', []),
       budgets: loadTenantLocalStorage(user.tenantId, 'budgets', initialExpenseBudgets),
       currency_v2: loadTenantLocalStorage(user.tenantId, 'currency_v2', 'Rs.'),
-      sheet_order: loadTenantLocalStorage(user.tenantId, 'sheet_order', DEFAULT_SHEET_ORDER),
     };
     hydrateWorkspaceData(cachedSnapshot, user.businessName || user.fullName, user.email);
 
@@ -1914,6 +1908,23 @@ export default function App() {
       const staff = await rssCoreFetchStaffUsers();
       setTenantUsers(staff.length > 0 ? staff : [user]);
       setLegacyImportAvailable(false);
+    }
+
+    // Load navigation order from the authenticated user's private preference record.
+    // A tenant-local fallback is used only when the preference endpoint is unavailable.
+    const localUserSheetOrder = loadTenantLocalStorage<SheetTab[]>(
+      user.tenantId,
+      `user_sheet_order_${user.id}`,
+      DEFAULT_SHEET_ORDER
+    );
+    try {
+      const savedUserSheetOrder = await fetchRssCoreUserSheetOrder(user.tenantId, user.id);
+      setSheetOrder(savedUserSheetOrder && savedUserSheetOrder.length > 0
+        ? savedUserSheetOrder as SheetTab[]
+        : localUserSheetOrder);
+    } catch (error) {
+      console.error('User sheet order load failed:', error);
+      setSheetOrder(localUserSheetOrder);
     }
 
     hydratedTenantRef.current = user.tenantId;
@@ -2300,6 +2311,7 @@ export default function App() {
             salary={salary}
             loans={loans}
             cheques={cheques}
+            banks={banks}
             expenses={expenses}
             onNavigateTab={setActiveTab}
             onOpenAddModal={openAddModal}
@@ -2511,6 +2523,7 @@ export default function App() {
             onUpdateStatus={handleUpdateChequeStatus}
             onSelectEntity={handleOpenEntityProfile}
             currency={currency}
+            chequeNumberPrefix={company.chequeNumberPrefix || 'CHQ-'}
             globalSearch={globalSearch}
           />
         )}
@@ -2645,6 +2658,7 @@ export default function App() {
         salary={salary}
         linkedProfiles={linkedProfiles}
         currentUserName={currentUser?.fullName}
+        chequeNumberPrefix={company.chequeNumberPrefix || 'CHQ-'}
         preselectedStaffId={preselectedStaffId}
         preselectedExpenseCategory={preselectedExpenseCategory}
         editingRecord={editingRecord}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ChequeEntry,
   SRI_LANKA_BANKS,
@@ -35,6 +35,7 @@ interface ChequeViewProps {
   onUpdateStatus: (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => void;
   onSelectEntity?: (nameOrId: string, type?: EntityType) => void;
   currency: string;
+  chequeNumberPrefix?: string;
   globalSearch?: string;
 }
 
@@ -53,6 +54,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   onUpdateStatus,
   onSelectEntity,
   currency,
+  chequeNumberPrefix = 'CHQ-',
   globalSearch = '',
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -73,7 +75,10 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   }, [banks]);
 
   // Quick Entry State inside Cheque Register Sheet
-  const [qChequeNo, setQChequeNo] = useState(`CHQ-${Math.floor(100000 + Math.random() * 900000)}`);
+  const [qChequeNo, setQChequeNo] = useState(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
+  useEffect(() => {
+    setQChequeNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
+  }, [chequeNumberPrefix]);
   const [qBankName, setQBankName] = useState<string>(SRI_LANKA_BANKS[0]);
   const [qType, setQType] = useState<'Received' | 'Issued'>('Received');
   const [qPartyName, setQPartyName] = useState('');
@@ -154,7 +159,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
     if (amt <= 0) return;
     onQuickAddCheque({
       id: `chq-${Date.now()}`,
-      chequeNo: qChequeNo.trim() || `CHQ-${Math.floor(100000 + Math.random() * 900000)}`,
+      chequeNo: qChequeNo.trim() || `${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`,
       bankName: qBankName || SRI_LANKA_BANKS[0],
       partyName: qPartyName.trim() || (qType === 'Received' ? 'Customer' : 'Supplier'),
       type: qType,
@@ -164,7 +169,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
       status: 'Pending',
       notes: qNotes.trim(),
     });
-    setQChequeNo(`CHQ-${Math.floor(100000 + Math.random() * 900000)}`);
+    setQChequeNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
     setQAmount(0);
     setQPartyName('');
     setQNotes('');

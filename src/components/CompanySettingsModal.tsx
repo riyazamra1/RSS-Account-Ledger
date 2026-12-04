@@ -73,6 +73,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
   const [email, setEmail] = useState(company.email);
   const [openingCash, setOpeningCash] = useState(company.openingCash);
   const [openingBank, setOpeningBank] = useState(company.openingBank);
+  const [chequeNumberPrefix, setChequeNumberPrefix] = useState(company.chequeNumberPrefix || 'CHQ-');
   const [logoDataUrl, setLogoDataUrl] = useState<string | undefined>(company.logoDataUrl);
   const [logoError, setLogoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +88,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
       setEmail(company.email);
       setOpeningCash(company.openingCash);
       setOpeningBank(company.openingBank);
+      setChequeNumberPrefix(company.chequeNumberPrefix || 'CHQ-');
       setLogoDataUrl(company.logoDataUrl);
       setLogoError(null);
     }
@@ -132,6 +134,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
       email,
       openingCash: Number(openingCash) || 0,
       openingBank: Number(openingBank) || 0,
+      chequeNumberPrefix: chequeNumberPrefix.trim(),
       logoDataUrl: logoDataUrl || undefined,
     });
     onClose();
@@ -257,8 +260,11 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={15}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                 className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
               />
             </div>
@@ -287,6 +293,12 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                 className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">Cheque Number Prefix</label>
+            <input type="text" maxLength={16} placeholder="CHQ-" value={chequeNumberPrefix} onChange={(e) => setChequeNumberPrefix(e.target.value)} className="w-full px-3 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md" />
+            <p className="mt-1 text-xs text-slate-500">Default: CHQ-. Used for newly generated cheque numbers.</p>
           </div>
 
           {/* Opening Balances */}
