@@ -132,6 +132,15 @@ export default {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           )
         `);
+        await sql.query(`
+          CREATE TABLE IF NOT EXISTS rss_account_ledger_staff_login_choices (
+            selection_hash TEXT NOT NULL,
+            staff_id TEXT NOT NULL REFERENCES rss_account_ledger_staff_users(id) ON DELETE CASCADE,
+            expires_at TIMESTAMPTZ NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (selection_hash, staff_id)
+          )
+        `);
       };
       const bytesToHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
       const digestToken = async (value) => bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -330,6 +339,35 @@ export default {
             : "Account is ready. Please sign in.",
         }, 201);
       }
+      if (request.method === "POST" && assetPath === "/api/rss-core/select-company") {
+        const body = await readBody();
+        const selectionToken = String(body.selectionToken || "");
+        const staffId = String(body.staffId || "");
+        if (!selectionToken || !staffId) return sendJson({ error: "Choose a company to continue." }, 400);
+        const connectionString = dbConnection();
+        if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
+        try {
+          const sql = neon(connectionString);
+          await ensureStaffTables(sql);
+          const selectionHash = await digestToken(selectionToken);
+          const choices = await sql.query(
+            "SELECT u.* FROM rss_account_ledger_staff_login_choices c JOIN rss_account_ledger_staff_users u ON u.id = c.staff_id WHERE c.selection_hash = $1 AND c.staff_id = $2 AND c.expires_at > NOW() LIMIT 1",
+            [selectionHash, staffId]
+          );
+          if (!choices[0]) return sendJson({ error: "Company selection expired. Please sign in again." }, 401);
+          const selected = choices[0];
+          const token = newRandomHex(32);
+          await sql.query(
+            "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
+            [await digestToken(token), selected.id, selected.owner_customer_id]
+          );
+          await sql.query("DELETE FROM rss_account_ledger_staff_login_choices WHERE selection_hash = $1", [selectionHash]);
+          return sendJson({ user: publicStaffUser(selected), token }, 200);
+        } catch (error) {
+          console.error("Ledger company selection failed:", String(error));
+          return sendJson({ error: "Unable to select this company. Please sign in again." }, 503);
+        }
+      }
       if (request.method === "POST" && assetPath === "/api/rss-core/login") {
         const body = await readBody();
         const identifier = String(body.identifier || "").trim().toLowerCase();
@@ -341,19 +379,45 @@ export default {
             const sql = neon(connectionString);
             await ensureStaffTables(sql);
             const matches = await sql.query(
-              "SELECT * FROM rss_account_ledger_staff_users WHERE lower(email) = $1 OR lower(username) = $1 LIMIT 2",
+              "SELECT * FROM rss_account_ledger_staff_users WHERE lower(email) = $1 OR lower(username) = $1 ORDER BY created_at ASC",
               [identifier]
             );
-            if (matches.length > 1) return sendJson({ error: "Account identifier is ambiguous. Use your email address." }, 409);
-            if (matches[0]) {
-              const expected = await makePasswordHash(password, matches[0].password_salt);
-              if (expected !== matches[0].password_hash) return sendJson({ error: "Invalid email/username or password." }, 401);
+            const validMatches = [];
+            for (const candidate of matches) {
+              const expected = await makePasswordHash(password, candidate.password_salt);
+              if (expected === candidate.password_hash) validMatches.push(candidate);
+            }
+            if (matches.length && !validMatches.length) return sendJson({ error: "Invalid email/username or password." }, 401);
+            if (validMatches.length > 1) {
+              const selectionToken = newRandomHex(32);
+              const selectionHash = await digestToken(selectionToken);
+              const choices = [];
+              for (const candidate of validMatches) {
+                await sql.query(
+                  "INSERT INTO rss_account_ledger_staff_login_choices (selection_hash, staff_id, expires_at) VALUES ($1,$2,NOW() + INTERVAL '10 minutes') ON CONFLICT (selection_hash, staff_id) DO UPDATE SET expires_at = EXCLUDED.expires_at",
+                  [selectionHash, candidate.id]
+                );
+                const workspace = await sql.query(
+                  "SELECT data->'company'->>'name' AS business_name FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1",
+                  [candidate.owner_customer_id]
+                );
+                choices.push({
+                  staffId: candidate.id,
+                  tenantId: candidate.tenant_id,
+                  businessName: String(workspace[0]?.business_name || "Company Ledger"),
+                  role: candidate.role,
+                });
+              }
+              return sendJson({ requiresCompanySelection: true, selectionToken, companies: choices }, 200);
+            }
+            if (validMatches.length === 1) {
+              const selected = validMatches[0];
               const token = newRandomHex(32);
               await sql.query(
                 "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
-                [await digestToken(token), matches[0].id, matches[0].owner_customer_id]
+                [await digestToken(token), selected.id, selected.owner_customer_id]
               );
-              return sendJson({ user: publicStaffUser(matches[0]), token }, 200);
+              return sendJson({ user: publicStaffUser(selected), token }, 200);
             }
           } catch (error) {
             console.error("Ledger staff login failed:", String(error));
