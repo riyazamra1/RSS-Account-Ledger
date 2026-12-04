@@ -152,7 +152,7 @@ function createWindow() {
     width: 1440,
     height: 920,
     title: 'RSS Account Ledger',
-    icon: path.join(__dirname, 'public', 'assets', 'rss_account-ledger-logo.png'),
+    icon: path.join(__dirname, 'public', 'assets', 'rss_account_ledger_logo_only.png'),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
