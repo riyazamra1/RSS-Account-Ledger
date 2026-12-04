@@ -1865,7 +1865,28 @@ export default function App() {
     }
     if (remote && remote.tenantId === user.tenantId && remote.data) {
       lastServerUpdatedAtRef.current = remote.updatedAt;
-      hydrateWorkspaceData(remote.data, user.businessName || user.fullName, user.email);
+      const remoteHasLedgerRecords =
+        (Array.isArray(remote.data.daybook) && remote.data.daybook.length > 0) ||
+        (Array.isArray(remote.data.sales) && remote.data.sales.length > 0) ||
+        (Array.isArray(remote.data.purchases) && remote.data.purchases.length > 0) ||
+        (Array.isArray(remote.data.customers) && remote.data.customers.length > 0) ||
+        (Array.isArray(remote.data.suppliers) && remote.data.suppliers.length > 0);
+      const cachedHasLedgerRecords =
+        (Array.isArray(cachedSnapshot.daybook) && cachedSnapshot.daybook.length > 0) ||
+        (Array.isArray(cachedSnapshot.sales) && cachedSnapshot.sales.length > 0) ||
+        (Array.isArray(cachedSnapshot.purchases) && cachedSnapshot.purchases.length > 0) ||
+        (Array.isArray(cachedSnapshot.customers) && cachedSnapshot.customers.length > 0) ||
+        (Array.isArray(cachedSnapshot.suppliers) && cachedSnapshot.suppliers.length > 0);
+      if (!remoteHasLedgerRecords && cachedHasLedgerRecords) {
+        // Protect against an accidentally empty cloud snapshot on refresh. Restore the
+        // locally cached records to the cloud instead of replacing the UI with blank data.
+        hydrateWorkspaceData(cachedSnapshot, user.businessName || user.fullName, user.email);
+        await saveRssCoreWorkspaceSnapshot(user.tenantId, cachedSnapshot);
+        lastServerUpdatedAtRef.current = new Date().toISOString();
+        showToast('Recovered your saved ledger records from this device and synchronized them to the cloud.');
+      } else {
+        hydrateWorkspaceData(remote.data, user.businessName || user.fullName, user.email);
+      }
       if (Array.isArray(remote.users)) {
         setTenantUsers(remote.users);
       }
