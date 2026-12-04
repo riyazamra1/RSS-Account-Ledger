@@ -22,7 +22,7 @@ import {
   HardDriveDownload,
   LogOut,
 } from 'lucide-react';
-import { DEFAULT_APP_LOGO_URL, RSSLogo } from './RSSLogo';
+import { RSSLogo } from './RSSLogo';
 import { ThemeMode, ThemeToggle } from './ThemeToggle';
 
 interface HeaderProps {
