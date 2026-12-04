@@ -1,0 +1,92 @@
+name: Ledger Web Build
+# Build and deploy only the isolated Ledger subpath
+
+on:
+  push:
+    branches: [deploy/cloudflare-ledger-subpath, main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "firebase-applet-config.json"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "worker.js"
+      - "wrangler.jsonc"
+      - ".github/workflows/ledger-web-build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ledger-web-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: Build Ledger for its isolated URL path
+        run: npm run build
+        env:
+          VITE_BASE_PATH: /accounts/ledger/
+      - name: Remove private source files from the public web deployment
+        run: |
+          rm -f dist/I_and_J_Distributors_Accounts.xlsx
+          rm -f dist/assets/aistudio/Screenshot__7__c698cad8.png
+          test ! -e dist/I_and_J_Distributors_Accounts.xlsx
+          test ! -e dist/assets/aistudio/Screenshot__7__c698cad8.png
+      - name: Verify subpath asset references
+        run: |
+          test -s dist/index.html
+          grep -q '/accounts/ledger/assets/' dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RSS-Account-Ledger-web-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Deploy isolated Ledger Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "817caa8bec89c91a3ce9e551405948b2"
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not configured."
+            exit 1
+          fi
+          if [ -z "$NEON_DATABASE_URL" ]; then
+            echo "::error::Repository secret NEON_DATABASE_URL is not configured."
+            exit 1
+          fi
+          printf "%s" "$NEON_DATABASE_URL" | npx --yes wrangler@4 secret put NEON_DATABASE_URL --config wrangler.jsonc
+          npx --yes wrangler@4 deploy --config wrangler.jsonc
+      - name: Verify deployed Ledger endpoints
+        run: |
+          health=""
+          for attempt in $(seq 1 12); do
+            health="$(curl -sS -w '\nHTTP_STATUS:%{http_code}' https://rssapps.net/accounts/ledger/api/health)"
+            printf "%s\n" "$health"
+            if printf "%s" "$health" | grep -q '"status":"ok"'; then
+              break
+            fi
+            sleep 5
+          done
+          if ! printf "%s" "$health" | grep -q '"status":"ok"'; then
+            echo "::error::Ledger health check did not return status=ok; see database diagnostic above."
+            exit 1
+          fi
+          curl -fsS https://rssapps.net/accounts/ledger/ | grep -q '/accounts/ledger/assets/'
+
+# Rebuild and deploy latest Ledger application updates to its isolated subpath.
