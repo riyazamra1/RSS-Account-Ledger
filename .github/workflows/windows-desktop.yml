@@ -1,20 +1,9 @@
 # Windows x64 build; repository name normalized for Windows checkout.
 name: Windows Desktop Build
 
+# Windows builds are paused while the web application is being completed.
+# Run manually only when the user explicitly requests a desktop build.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "electron.cjs"
-      - "preload.cjs"
-      - "server.ts"
-      - "package.json"
-      - "bun.lock"
-      - "vite.config.ts"
-      - "tsconfig.json"
-      - ".github/workflows/windows-desktop.yml"
   workflow_dispatch:
 
 permissions:
