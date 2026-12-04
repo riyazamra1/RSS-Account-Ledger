@@ -54,7 +54,7 @@ interface BackupUpdateModalProps {
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
   ) => void;
-  onGoogleDriveBackup: () => Promise<{ success: boolean; message: string; needsReauth?: boolean }> | void;
+  onGoogleDriveBackup: (accessToken?: string) => Promise<{ success: boolean; message: string; needsReauth?: boolean }> | void;
   updateState: AppUpdateState;
   onCheckForUpdates: () => void;
   onDownloadUpdate: () => void;
@@ -196,6 +196,49 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     setStatusMessage(null);
     setIsBackingUpDrive(true);
     try {
+      // Request a fresh access token from this click when the in-memory session
+      // is absent (e.g. after reload or workspace switch), then pass it directly
+      // to the upload so the backup does not depend on a stale connection flag.
+      if (!isGoogleDriveConnected()) {
+        await new Promise<void>((resolve, reject) => {
+          signInWithGoogleDriveGIS(
+            async (token, email) => {
+              try {
+                const updated: GoogleDriveSyncConfig = {
+                  ...getDriveSyncConfig(tenantId),
+                  enabled: true,
+                  connectedEmail: email || driveConfig.connectedEmail,
+                };
+                setDriveConfig(updated);
+                saveDriveSyncConfig(updated, tenantId);
+                setIsDriveConnected(true);
+                const res = await onGoogleDriveBackup(token);
+                setDriveConfig(getDriveSyncConfig(tenantId));
+                if (res && typeof res === 'object') {
+                  if (res.success) {
+                    setStatusMessage(res.message);
+                    await loadDriveFilesList();
+                  } else {
+                    setRestoreError(res.message);
+                    if (res.needsReauth) setIsDriveConnected(false);
+                  }
+                }
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+            (errMsg) => {
+              setIsDriveConnected(false);
+              setRestoreError(errMsg);
+              reject(new Error(errMsg));
+            },
+            tenantId
+          );
+        });
+        return;
+      }
+
       const res = await onGoogleDriveBackup();
       setDriveConfig(getDriveSyncConfig(tenantId));
       if (res && typeof res === 'object') {
@@ -204,12 +247,14 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
           await loadDriveFilesList();
         } else {
           setRestoreError(res.message);
-          if (res.needsReauth) {
-            setIsDriveConnected(false);
-          }
+          if (res.needsReauth) setIsDriveConnected(false);
         }
       } else {
         await loadDriveFilesList();
+      }
+    } catch (err) {
+      if (!restoreError) {
+        setRestoreError(err instanceof Error ? err.message : 'Google Drive backup failed.');
       }
     } finally {
       setIsBackingUpDrive(false);
