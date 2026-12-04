@@ -34,12 +34,45 @@ export interface ForgotPasswordLookupResult {
 }
 
 /**
- * Auth bearer token lives STRICTLY in JS memory (never in localStorage or sessionStorage).
- * Opening a fresh link or restarting the PC app always starts locked at the Login screen.
+ * Keep the authenticated session across browser refreshes and restarts.
+ * The session is removed by explicit logout or when the server rejects its token.
  */
-let inMemoryAuthToken: string | null = null;
-let inMemoryCurrentUser: UserAccount | null = null;
+const AUTH_SESSION_STORAGE_KEY = 'rss_account_ledger_auth_session_v1';
+
+function readPersistedAuthSession(): { token: string; user: UserAccount } | null {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const session = JSON.parse(raw) as { token?: string; user?: UserAccount };
+    if (typeof session.token !== 'string' || !session.token || !session.user?.id || !session.user?.tenantId) {
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      return null;
+    }
+    return { token: session.token, user: session.user };
+  } catch {
+    return null;
+  }
+}
+
+const persistedAuthSession = readPersistedAuthSession();
+let inMemoryAuthToken: string | null = persistedAuthSession?.token || null;
+let inMemoryCurrentUser: UserAccount | null = persistedAuthSession?.user || null;
 let inMemoryTenantUsers: UserAccount[] = [];
+
+function persistAuthSession(): void {
+  try {
+    if (inMemoryAuthToken && inMemoryCurrentUser) {
+      localStorage.setItem(
+        AUTH_SESSION_STORAGE_KEY,
+        JSON.stringify({ token: inMemoryAuthToken, user: inMemoryCurrentUser })
+      );
+    } else {
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Keep the in-memory session working if browser storage is unavailable.
+  }
+}
 
 export function getAuthToken(): string | null {
   return inMemoryAuthToken;
@@ -56,6 +89,7 @@ export function setCurrentUser(user: UserAccount | null, token?: string | null) 
   } else if (!user) {
     inMemoryAuthToken = null;
   }
+  persistAuthSession();
 }
 
 export function getStoredUsers(): UserAccount[] {
@@ -70,6 +104,7 @@ export function logoutCurrentUser() {
   inMemoryAuthToken = null;
   inMemoryCurrentUser = null;
   inMemoryTenantUsers = [];
+  persistAuthSession();
 }
 
 export function hasPassword(user: UserAccount | null | undefined): boolean {

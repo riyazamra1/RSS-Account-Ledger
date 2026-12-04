@@ -72,6 +72,7 @@ import { PrintableDocument } from './utils/pdfExporter';
 import {
   UserAccount,
   getCurrentUser,
+  getAuthToken,
   getStoredUsers,
   setCurrentUser as persistCurrentUser,
   logoutCurrentUser,
@@ -83,6 +84,7 @@ import {
   getDriveSyncConfig,
   getGoogleDriveAccessToken,
   setActiveDriveTenant,
+  restoreGoogleDriveConnection,
 } from './utils/googleDriveBackup';
 import {
   createBackupPayload,
@@ -235,8 +237,12 @@ export default function App() {
     const timer = setInterval(async () => {
       try {
         const config = getDriveSyncConfig(tid);
+        if (!config.enabled) return;
         const token = getGoogleDriveAccessToken();
-        if (!config.enabled || !token) return;
+        if (!token) {
+          void restoreGoogleDriveConnection(tid);
+          return;
+        }
         const freq = config.frequency;
         if (freq === 'every_change' || freq === 'manual') return;
 
@@ -1807,6 +1813,7 @@ export default function App() {
     hydratedTenantRef.current = null;
     lastServerUpdatedAtRef.current = null;
     setActiveDriveTenant(user.tenantId);
+    void restoreGoogleDriveConnection(user.tenantId);
     persistCurrentUser(user);
     setCurrentUser(user);
     currentUserRef.current = user;
@@ -1958,6 +1965,14 @@ export default function App() {
     setHistory([]);
     setExpenseBudgets(initialExpenseBudgets);
   };
+
+  // Restore the persisted login after refresh; an explicit logout clears this session.
+  useEffect(() => {
+    const restoredUser = getCurrentUser();
+    if (restoredUser && getAuthToken()) {
+      void handleAuthSuccess(restoredUser);
+    }
+  }, []);
 
   // Open Unified Add Transaction Modal (always synced to current sheet unless overridden)
   const openAddModal = (

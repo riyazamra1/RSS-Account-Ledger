@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const DEFAULT_APP_LOGO_URL =
-  '/assets/aistudio/Razeen_Smart_Solution_Account_Ledger_Logo_9737323b.png';
+  '/favicon.svg';
 
 interface RSSLogoProps {
   size?: number;

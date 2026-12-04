@@ -7,12 +7,62 @@ const DEFAULT_OAUTH_CLIENT_ID =
 
 const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 
-// Strict in-memory OAuth access token cache (NEVER persisted to localStorage or sessionStorage)
+// Keep the short-lived Google token per tenant in tab storage. This survives
+// refresh and Ledger logout/login without storing a long-lived Google credential.
+const DRIVE_TOKEN_SESSION_PREFIX = 'rss_account_ledger_gdrive_token_v1_';
 let cachedAccessToken: string | null = null;
+let cachedAccessTokenTenantId: string | null = null;
+let cachedAccessTokenExpiresAt = 0;
 let cachedConnectedEmail: string | null = null;
 let activeDriveTenantId: string | null = null;
 let isSigningIn = false;
+let driveRestoreInFlight: Promise<boolean> | null = null;
+let lastDriveRestoreAttemptAt = 0;
 let autoSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function driveTokenStorageKey(tenantId: string): string {
+  return `${DRIVE_TOKEN_SESSION_PREFIX}${tenantId}`;
+}
+
+function clearCachedDriveToken(tenantId?: string | null): void {
+  if (tenantId) {
+    try { sessionStorage.removeItem(driveTokenStorageKey(tenantId)); } catch {}
+  }
+  if (!tenantId || cachedAccessTokenTenantId === tenantId) {
+    cachedAccessToken = null;
+    cachedAccessTokenTenantId = null;
+    cachedAccessTokenExpiresAt = 0;
+  }
+}
+
+function cacheDriveToken(token: string, tenantId: string, expiresInSeconds?: number): void {
+  const expiresAt = Date.now() + Math.max(60, Number(expiresInSeconds) || 3600) * 1000;
+  cachedAccessToken = token;
+  cachedAccessTokenTenantId = tenantId;
+  cachedAccessTokenExpiresAt = expiresAt;
+  try {
+    sessionStorage.setItem(driveTokenStorageKey(tenantId), JSON.stringify({ token, expiresAt }));
+  } catch {
+    // Keep the token in memory if browser storage is unavailable.
+  }
+}
+
+function restoreCachedDriveToken(tenantId: string): void {
+  try {
+    const raw = sessionStorage.getItem(driveTokenStorageKey(tenantId));
+    if (!raw) return;
+    const saved = JSON.parse(raw) as { token?: string; expiresAt?: number };
+    if (typeof saved.token === 'string' && saved.token && Number(saved.expiresAt) > Date.now() + 30000) {
+      cachedAccessToken = saved.token;
+      cachedAccessTokenTenantId = tenantId;
+      cachedAccessTokenExpiresAt = Number(saved.expiresAt);
+    } else {
+      sessionStorage.removeItem(driveTokenStorageKey(tenantId));
+    }
+  } catch {
+    // Ignore malformed or unavailable tab storage.
+  }
+}
 
 export interface GoogleDriveSyncConfig {
   enabled: boolean;
@@ -46,20 +96,39 @@ function getSyncConfigStorageKey(tenantId?: string | null): string {
 }
 
 export function setActiveDriveTenant(tenantId: string | null): void {
-  if (activeDriveTenantId !== tenantId) {
-    activeDriveTenantId = tenantId;
-    // Clear in-memory Google Drive session when switching/signing out of a customer workspace
-    cachedAccessToken = null;
-    cachedConnectedEmail = null;
+  if (tenantId === null) {
+    // Ledger logout is not a Google Drive disconnect.
+    activeDriveTenantId = null;
     if (autoSyncDebounceTimer) {
       clearTimeout(autoSyncDebounceTimer);
       autoSyncDebounceTimer = null;
     }
+    return;
   }
+  if (cachedAccessToken && cachedAccessTokenTenantId !== tenantId) {
+    cachedAccessToken = null;
+    cachedAccessTokenTenantId = null;
+    cachedAccessTokenExpiresAt = 0;
+    cachedConnectedEmail = null;
+  }
+  activeDriveTenantId = tenantId;
+  if (!cachedAccessToken) restoreCachedDriveToken(tenantId);
 }
 
 export function getGoogleDriveAccessToken(): string | null {
-  return cachedAccessToken;
+  if (!activeDriveTenantId) return null;
+  if (
+    cachedAccessToken &&
+    cachedAccessTokenTenantId === activeDriveTenantId &&
+    cachedAccessTokenExpiresAt > Date.now() + 30000
+  ) {
+    return cachedAccessToken;
+  }
+  clearCachedDriveToken(activeDriveTenantId);
+  restoreCachedDriveToken(activeDriveTenantId);
+  return cachedAccessToken && cachedAccessTokenExpiresAt > Date.now() + 30000
+    ? cachedAccessToken
+    : null;
 }
 
 export function isGoogleDriveConnected(): boolean {
@@ -217,7 +286,13 @@ export function signInWithGoogleDriveGIS(
           return;
         }
         if (response?.access_token) {
-          cachedAccessToken = response.access_token;
+          const tokenTenantId = tenantId || activeDriveTenantId;
+          if (!tokenTenantId) {
+            onError('Select a Ledger company before connecting Google Drive.');
+            return;
+          }
+          cacheDriveToken(response.access_token, tokenTenantId, Number(response.expires_in) || 3600);
+          lastDriveRestoreAttemptAt = 0;
           const driveEmail = await fetchDriveAccountEmail(response.access_token);
           if (driveEmail) {
             cachedConnectedEmail = driveEmail;
@@ -255,8 +330,55 @@ export function signInWithGoogleDriveGIS(
   }
 }
 
+/**
+ * Re-acquire an expired Google access token silently when the user has already
+ * granted this app Drive access. No new consent screen is requested.
+ */
+export function restoreGoogleDriveConnection(tenantId: string): Promise<boolean> {
+  setActiveDriveTenant(tenantId);
+  if (getGoogleDriveAccessToken()) return Promise.resolve(true);
+  const config = getDriveSyncConfig(tenantId);
+  if (!config.enabled || !config.connectedEmail) return Promise.resolve(false);
+  if (driveRestoreInFlight) return driveRestoreInFlight;
+  if (Date.now() - lastDriveRestoreAttemptAt < 60000) return Promise.resolve(false);
+  if (typeof window === 'undefined' || !window.google?.accounts?.oauth2?.initTokenClient) {
+    return Promise.resolve(false);
+  }
+
+  lastDriveRestoreAttemptAt = Date.now();
+  driveRestoreInFlight = new Promise<boolean>((resolve) => {
+    try {
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: config.clientId || DEFAULT_OAUTH_CLIENT_ID,
+        scope: GOOGLE_DRIVE_SCOPES.join(' '),
+        callback: async (response: any) => {
+          if (!response?.access_token) {
+            resolve(false);
+            return;
+          }
+          cacheDriveToken(response.access_token, tenantId, Number(response.expires_in) || 3600);
+          const email = await fetchDriveAccountEmail(response.access_token);
+          if (email) cachedConnectedEmail = email;
+          saveDriveSyncConfig(
+            { ...getDriveSyncConfig(tenantId), enabled: true, connectedEmail: email || config.connectedEmail },
+            tenantId
+          );
+          resolve(true);
+        },
+        error_callback: () => resolve(false),
+      });
+      client.requestAccessToken({ prompt: '' });
+    } catch {
+      resolve(false);
+    }
+  }).finally(() => {
+    driveRestoreInFlight = null;
+  });
+  return driveRestoreInFlight;
+}
+
 export async function signOutGoogleDrive(tenantId?: string | null): Promise<void> {
-  cachedAccessToken = null;
+  clearCachedDriveToken(tenantId || activeDriveTenantId);
   cachedConnectedEmail = null;
   if (autoSyncDebounceTimer) {
     clearTimeout(autoSyncDebounceTimer);
@@ -467,7 +589,7 @@ export async function backupToGoogleDrive(
     });
 
     if (xlsxResult.status === 401) {
-      cachedAccessToken = null;
+      clearCachedDriveToken(tenantId || activeDriveTenantId);
       saveDriveSyncConfig({ ...config, lastSyncStatus: 'failed' }, tenantId);
       return {
         success: false,
@@ -569,7 +691,7 @@ export async function listGoogleDriveBackups(
     });
 
     if (res.status === 401) {
-      cachedAccessToken = null;
+      clearCachedDriveToken(tenantId || activeDriveTenantId);
       return {
         files: [],
         needsReauth: true,
@@ -651,7 +773,7 @@ export async function downloadGoogleDriveBackupText(
     );
 
     if (res.status === 401) {
-      cachedAccessToken = null;
+      clearCachedDriveToken(activeDriveTenantId);
       return { needsReauth: true, error: 'Google Drive session expired. Please reconnect.' };
     }
 
@@ -684,7 +806,7 @@ export async function deleteGoogleDriveBackupFile(
     );
 
     if (res.status === 401) {
-      cachedAccessToken = null;
+      clearCachedDriveToken(activeDriveTenantId);
       return { ok: false, needsReauth: true, error: 'Google Drive session expired. Please reconnect.' };
     }
 
