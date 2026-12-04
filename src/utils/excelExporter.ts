@@ -1077,6 +1077,22 @@ export async function buildFormattedExcelBuffer(data: ExcelWorkbookData): Promis
     throw new Error('ExcelJS Workbook constructor unavailable');
   }
   const wb = new WorkbookCtor();
+  let officialLogoImageId: number | undefined;
+  try {
+    const logoResponse = await fetch(`${import.meta.env.BASE_URL}assets/rss_account_ledger_logo_only.png`);
+    if (logoResponse.ok) {
+      const logoBlob = await logoResponse.blob();
+      const logoDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Unable to read report logo.'));
+        reader.readAsDataURL(logoBlob);
+      });
+      officialLogoImageId = wb.addImage({ base64: logoDataUrl, extension: 'png' });
+    }
+  } catch {
+    // Keep workbook export available if the branding asset cannot be loaded.
+  }
   wb.creator = company.name;
   wb.lastModifiedBy = company.name;
   wb.created = new Date();
@@ -3481,6 +3497,13 @@ export async function buildFormattedExcelBuffer(data: ExcelWorkbookData): Promis
     wsSync,
   ];
   for (const sheet of allSheets) {
+    if (officialLogoImageId !== undefined && sheet.name !== '_DayBookSync') {
+      const imageColumn = Math.max(0, sheet.columnCount - 3);
+      sheet.addImage(officialLogoImageId, {
+        tl: { col: imageColumn, row: 0.08 },
+        ext: { width: 92, height: 34 },
+      });
+    }
     await protectTrackerSheet(sheet);
   }
 
