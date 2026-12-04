@@ -34,17 +34,19 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 // Never fall back to generic/shared DATABASE_URL or another product's Neon connection.
 const neonConnectionString = process.env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
 let neonPool: Pool | null = null;
+let neonReady: Promise<void> = Promise.resolve();
 if (neonConnectionString) {
   try {
     neonPool = new Pool({ connectionString: neonConnectionString });
-    neonPool.query(`
+    neonReady = neonPool.query(`
       CREATE TABLE IF NOT EXISTS rss_core_ecosystem_store (
         id VARCHAR(64) PRIMARY KEY,
         payload TEXT NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
-    `).catch((err) => {
+    `).then(() => undefined).catch((err) => {
       console.error('Failed to initialize Neon database table:', err);
+      throw err;
     });
     console.log('Neon database integration initialized for RSS Core ecosystem.');
   } catch (err) {
@@ -1459,4 +1461,60 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 }
 
-startServer();
+/**
+ * Restore the authoritative RSS Account Ledger ecosystem snapshot from Neon before
+ * exposing API routes. The local JSON file is only a fallback/cache because hosted
+ * deployments can replace their filesystem between restarts.
+ */
+async function restoreRssCoreDbFromNeon(): Promise<void> {
+  if (!neonPool) return;
+  try {
+    await neonReady;
+    const result = await neonPool.query(
+      "SELECT payload FROM rss_core_ecosystem_store WHERE id = 'main_ecosystem' LIMIT 1"
+    );
+    const row = result.rows[0] as { payload?: string } | undefined;
+    if (row?.payload) {
+      const parsed = JSON.parse(row.payload) as Partial<RssCoreDatabase>;
+      if (
+        parsed &&
+        Array.isArray(parsed.users) &&
+        parsed.workspaces &&
+        typeof parsed.workspaces === 'object'
+      ) {
+        fs.mkdirSync(DATA_ROOT, { recursive: true });
+        const tmpFile = `${RSS_CORE_DB_FILE}.restore.${process.pid}`;
+        fs.writeFileSync(tmpFile, JSON.stringify({
+          version: typeof parsed.version === 'number' ? parsed.version : 1,
+          users: parsed.users,
+          workspaces: parsed.workspaces,
+        }), 'utf-8');
+        fs.renameSync(tmpFile, RSS_CORE_DB_FILE);
+        console.log('Restored RSS Core accounts and ledger workspaces from Neon.');
+      }
+      return;
+    }
+
+    // First-ever Neon initialization: preserve a valid existing disk snapshot if present.
+    if (fs.existsSync(RSS_CORE_DB_FILE)) {
+      const localPayload = fs.readFileSync(RSS_CORE_DB_FILE, 'utf-8');
+      JSON.parse(localPayload);
+      await neonPool.query(
+        "INSERT INTO rss_core_ecosystem_store (id, payload, updated_at) VALUES ('main_ecosystem', $1, CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING",
+        [localPayload]
+      );
+      console.log('Seeded Neon from the existing local RSS Core database.');
+    }
+  } catch (err) {
+    // Do not initialize an empty account database if Neon is unavailable. Keep the
+    // local snapshot as a fallback and make the persistence issue visible in logs.
+    console.error('Neon restore failed; using local RSS Core snapshot only:', err);
+  }
+}
+
+async function bootstrapServer(): Promise<void> {
+  await restoreRssCoreDbFromNeon();
+  startServer();
+}
+
+void bootstrapServer();
