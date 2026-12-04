@@ -771,11 +771,13 @@ export default function App() {
           latest.updatedAt !== lastServerUpdatedAtRef.current
         ) {
           lastServerUpdatedAtRef.current = latest.updatedAt;
-          hydrateWorkspaceData(
-            latest.data,
-            currentUserRef.current?.businessName || currentUserRef.current?.fullName,
-            currentUserRef.current?.email
-          );
+          if (latest.data) {
+            hydrateWorkspaceData(
+              latest.data,
+              currentUserRef.current?.businessName || currentUserRef.current?.fullName,
+              currentUserRef.current?.email
+            );
+          }
         }
       }
     }, 15000);
