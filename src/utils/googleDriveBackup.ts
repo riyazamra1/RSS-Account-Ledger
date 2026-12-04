@@ -249,7 +249,7 @@ export function signInWithGoogleDriveGIS(
       },
     });
 
-    client.requestAccessToken({ prompt: 'consent' });
+    client.requestAccessToken({ prompt: '' });
   } catch (err: any) {
     onError(err?.message || 'Unable to launch Google OAuth popup.');
   }
