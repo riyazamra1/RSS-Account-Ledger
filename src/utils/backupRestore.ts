@@ -260,8 +260,10 @@ export async function exportBackupToFile(
   const safeBase = (payload.data.company.name || 'RSS_Account_Ledger')
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const fileName = `${safeBase}_Backup_${stamp}.json`;
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+  const fileName = `${safeBase}_Backup_${stamp}.rssbackup`;
   const jsonText = JSON.stringify(payload, null, 2);
 
   // Try server-backed download endpoint first so sandboxed iframes & desktop apps download reliably
