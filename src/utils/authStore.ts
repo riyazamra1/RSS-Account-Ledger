@@ -99,7 +99,7 @@ export async function rssCoreRegister(payload: {
   securityQuestion?: string;
   securityAnswer?: string;
 }): Promise<{ user: UserAccount; token: string; recoveryKey: string; emailVerificationRequired?: boolean; message?: string }> {
-  const res = await fetch('/api/rss-core/register', {
+  const res = await fetch('/accounts/ledger/api/rss-core/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -120,7 +120,7 @@ export async function rssCoreLogin(
   identifier: string,
   password: string
 ): Promise<{ user: UserAccount; token: string }> {
-  const res = await fetch('/api/rss-core/login', {
+  const res = await fetch('/accounts/ledger/api/rss-core/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifier, password }),
@@ -137,7 +137,7 @@ export async function rssCoreLogin(
 export async function rssCoreLookupForgotPassword(
   identifier: string
 ): Promise<ForgotPasswordLookupResult> {
-  const res = await fetch('/api/rss-core/forgot-password/lookup', {
+  const res = await fetch('/accounts/ledger/api/rss-core/forgot-password/lookup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifier }),
@@ -155,7 +155,7 @@ export async function rssCoreResetPassword(payload: {
   proof: string;
   newPassword: string;
 }): Promise<{ ok: boolean; message: string }> {
-  const res = await fetch('/api/rss-core/forgot-password/reset', {
+  const res = await fetch('/accounts/ledger/api/rss-core/forgot-password/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -169,7 +169,7 @@ export async function rssCoreResetPassword(payload: {
 
 export async function rssCoreFetchStaffUsers(): Promise<UserAccount[]> {
   if (!inMemoryAuthToken) return [];
-  const res = await fetch('/api/rss-core/staff', {
+  const res = await fetch('/accounts/ledger/api/rss-core/staff', {
     headers: buildAuthHeaders(),
     cache: 'no-store',
   });
@@ -190,7 +190,7 @@ export async function rssCoreCreateStaffUser(payload: {
   securityQuestion?: string;
   securityAnswer?: string;
 }): Promise<{ user: UserAccount; recoveryKey: string }> {
-  const res = await fetch('/api/rss-core/staff', {
+  const res = await fetch('/accounts/ledger/api/rss-core/staff', {
     method: 'POST',
     headers: buildAuthHeaders(),
     body: JSON.stringify(payload),
@@ -207,7 +207,7 @@ export async function rssCoreUpdateStaffPassword(
   userId: string,
   payload: { currentPassword?: string; newPassword: string }
 ): Promise<UserAccount> {
-  const res = await fetch(`/api/rss-core/staff/${encodeURIComponent(userId)}/password`, {
+  const res = await fetch(`/accounts/ledger/api/rss-core/staff/${encodeURIComponent(userId)}/password`, {
     method: 'PUT',
     headers: buildAuthHeaders(),
     body: JSON.stringify(payload),
@@ -224,7 +224,7 @@ export async function rssCoreUpdateStaffPassword(
 }
 
 export async function rssCoreDeleteStaffUser(userId: string): Promise<void> {
-  const res = await fetch(`/api/rss-core/staff/${encodeURIComponent(userId)}`, {
+  const res = await fetch(`/accounts/ledger/api/rss-core/staff/${encodeURIComponent(userId)}`, {
     method: 'DELETE',
     headers: buildAuthHeaders(),
   });
@@ -243,7 +243,7 @@ export async function rssCoreUpdateProfile(payload: {
   securityAnswer?: string;
   regenerateRecoveryKey?: boolean;
 }): Promise<{ user: UserAccount; recoveryKey?: string }> {
-  const res = await fetch('/api/rss-core/profile', {
+  const res = await fetch('/accounts/ledger/api/rss-core/profile', {
     method: 'PUT',
     headers: buildAuthHeaders(),
     body: JSON.stringify(payload),
@@ -258,7 +258,7 @@ export async function rssCoreUpdateProfile(payload: {
 }
 
 export async function rssCoreVerifyEmail(code: string): Promise<UserAccount> {
-  const res = await fetch('/api/rss-core/verify-email', {
+  const res = await fetch('/accounts/ledger/api/rss-core/verify-email', {
     method: 'POST',
     headers: buildAuthHeaders(),
     body: JSON.stringify({ code }),
@@ -279,7 +279,7 @@ export async function rssCoreFetchWelcomeEmail(): Promise<{
   welcomeEmailLog: string;
   verificationCode: string;
 }> {
-  const res = await fetch('/api/rss-core/welcome-email', {
+  const res = await fetch('/accounts/ledger/api/rss-core/welcome-email', {
     headers: buildAuthHeaders(),
   });
   const data = await parseJsonSafe<{
