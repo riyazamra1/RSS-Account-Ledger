@@ -1,3 +1,5 @@
+import { neon } from "@neondatabase/serverless";
+
 const APP_VERSION = "2.0.1";
 const BASE_PATH = "/accounts/ledger";
 
@@ -76,6 +78,74 @@ export default {
         status,
         headers: { "Cache-Control": "no-store" },
       });
+
+      const handleWorkspace = async () => {
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
+        const sessionResponse = await fetch(coreBase + "/api/v1/customer-auth/me", {
+          method: "GET",
+          headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        });
+        const sessionText = await sessionResponse.text();
+        let session;
+        try { session = JSON.parse(sessionText); } catch { session = {}; }
+        if (!sessionResponse.ok || !session?.user?.id || session?.project?.key !== projectKey) {
+          return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
+        }
+        const connectionString = env.NEON_DATABASE_URL || env.DATABASE_URL;
+        if (!connectionString) return sendJson({ error: "Cloud database is not configured. Please contact support." }, 503);
+        try {
+          const sql = neon(connectionString);
+          await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+          const customerId = String(session.user.id);
+          if (request.method === "GET" && assetPath === "/api/rss-core/workspace") {
+            const rows = await sql.query("SELECT data, updated_at FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
+            const row = rows[0];
+            return sendJson({
+              tenantId: "rss-core-" + customerId,
+              updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : new Date(0).toISOString(),
+              data: row?.data || {},
+              users: [],
+            }, 200);
+          }
+          if (request.method === "PUT" && assetPath === "/api/rss-core/workspace") {
+            const body = await readBody();
+            if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return sendJson({ error: "Invalid workspace data." }, 400);
+            const payload = JSON.stringify(body.data);
+            if (payload.length > 12_000_000) return sendJson({ error: "Workspace data is too large." }, 413);
+            const rows = await sql.query(
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW() RETURNING updated_at",
+              [customerId, payload]
+            );
+            return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
+          }
+          if (request.method === "PUT" && assetPath.startsWith("/api/rss-core/workspace/key/")) {
+            const key = decodeURIComponent(assetPath.slice("/api/rss-core/workspace/key/".length));
+            const allowed = new Set(["company", "daybook", "sales", "purchases", "customers", "suppliers", "banks", "salary", "staff_loans", "loans", "cheques", "expenses", "staffList", "history", "budgets", "currency_v2", "sheet_order"]);
+            if (!allowed.has(key)) return sendJson({ error: "Workspace key is not allowed." }, 400);
+            const body = await readBody();
+            const value = JSON.stringify(body.value === undefined ? null : body.value);
+            const rows = await sql.query(
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = rss_account_ledger_workspaces.data || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at",
+              [customerId, key, value]
+            );
+            return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
+          }
+          if (request.method === "POST" && assetPath === "/api/rss-core/workspace/reset") {
+            await sql.query("DELETE FROM rss_account_ledger_workspaces WHERE customer_id = $1", [customerId]);
+            return sendJson({ ok: true }, 200);
+          }
+          return sendJson({ error: "Workspace endpoint not found." }, 404);
+        } catch (error) {
+          console.error("Neon workspace request failed:", String(error));
+          return sendJson({ error: "Unable to access the cloud database. Please retry." }, 500);
+        }
+      };
+      if (assetPath === "/api/rss-core/workspace" ||
+          assetPath === "/api/rss-core/workspace/reset" ||
+          assetPath.startsWith("/api/rss-core/workspace/key/")) {
+        return handleWorkspace();
+      }
       if (request.method === "POST" && assetPath === "/api/rss-core/register") {
         const body = await readBody();
         const email = String(body.email || "").trim().toLowerCase();
