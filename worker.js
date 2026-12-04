@@ -253,6 +253,21 @@ export default {
 
     const assetUrl = new URL(request.url);
     assetUrl.pathname = assetPath;
-    return env.ASSETS.fetch(new Request(assetUrl, request));
+    const assetResponse = await env.ASSETS.fetch(new Request(assetUrl, request));
+
+    // Always revalidate the app shell so a stale cached HTML document cannot
+    // keep loading an older OAuth implementation after a deployment.
+    if (assetPath === "/" || assetPath.endsWith(".html")) {
+      const headers = new Headers(assetResponse.headers);
+      headers.set("Cache-Control", "no-store, max-age=0");
+      headers.set("Pragma", "no-cache");
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+
+    return assetResponse;
   },
 };
