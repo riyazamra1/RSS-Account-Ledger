@@ -925,6 +925,19 @@ export default function App() {
     return () => window.removeEventListener('rss-ledger-cloud-sync-error', handleCloudSyncError);
   }, []);
 
+  const lastDriveSyncNoticeRef = useRef(0);
+  useEffect(() => {
+    const handleDriveSyncError = (event: Event) => {
+      const now = Date.now();
+      if (now - lastDriveSyncNoticeRef.current < 30000) return;
+      lastDriveSyncNoticeRef.current = now;
+      const detail = (event as CustomEvent<string>).detail;
+      showToast(detail || 'Automatic Google Drive backup failed. Check Drive connection.');
+    };
+    window.addEventListener('rss-ledger-drive-sync-error', handleDriveSyncError);
+    return () => window.removeEventListener('rss-ledger-drive-sync-error', handleDriveSyncError);
+  }, []);
+
   // Activity Logger Helper — Always records WHO did it & exact WHEN, persisted immediately
   const logActivity = useCallback(
     (
