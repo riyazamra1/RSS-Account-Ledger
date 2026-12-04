@@ -1735,7 +1735,7 @@ export default function App() {
   };
 
   // Restore full ledger snapshot from a validated .json backup file, Google Drive, or local recovery point
-  const handleRestoreBackup = (
+  const handleRestoreBackup = async (
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
   ) => {
@@ -1775,7 +1775,7 @@ export default function App() {
     setHistory(nextHistory);
 
     if (currentUser?.tenantId) {
-      void saveRssCoreWorkspaceSnapshot(currentUser.tenantId, {
+      await saveRssCoreWorkspaceSnapshot(currentUser.tenantId, {
         company: nextCompany,
         daybook: nextDayBook,
         sales: nextSales,
@@ -1805,7 +1805,7 @@ export default function App() {
       `Restored full ledger backup from "${options.sourceLabel}" (${nextDayBook.length} Day Book, ${nextSales.length} Sales, ${nextPurchases.length} Purchases, ${nextStaffLoans.length} Staff Loans)`,
       nextCompany.name
     );
-    showToast(`Backup restored cleanly from ${options.sourceLabel}.`);
+    showToast(`Backup restored and saved to Neon from ${options.sourceLabel}.`);
   };
 
   // Auth Lifecycle: Login / Register -> Hydrate isolated RSS Core customer workspace
