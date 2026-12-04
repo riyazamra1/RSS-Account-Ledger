@@ -125,13 +125,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setSuccessMsg(null);
 
-    const securityQuestion =
-      regSecurityPreset === 'Custom security question...'
-        ? regCustomQuestion.trim()
-        : regSecurityPreset;
-
-    if (!regFullName.trim() || !regEmail.trim() || !regUsername.trim()) {
-      setError('Please fill in Full Name, Email Address, and Username.');
+    if (!regFullName.trim() || !regEmail.trim()) {
+      setError('Please fill in Full Name and Email Address.');
       return;
     }
     if (regPassword.length < 8) {
@@ -148,10 +143,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         fullName: regFullName.trim(),
         businessName: regBusinessName.trim() || regFullName.trim(),
         email: regEmail.trim().toLowerCase(),
-        username: regUsername.trim(),
+        username: regEmail.trim().split('@')[0],
         password: regPassword,
-        securityQuestion,
-        securityAnswer: regSecurityAnswer.trim(),
       });
       if (res.emailVerificationRequired || !res.token) {
         setTab('login');
@@ -174,7 +167,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setSuccessMsg(null);
 
     if (!forgotIdentifier.trim()) {
-      setError('Enter your registered Email address or Username.');
+      setError('Enter your registered email address.');
       return;
     }
 
@@ -182,7 +175,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     try {
       const lookup = await rssCoreLookupForgotPassword(forgotIdentifier.trim());
       if (!lookup.found) {
-        setError('No RSS Core account matched that Email or Username.');
+        setError('No matching account was found. If your account exists, check your email for a reset code.');
         setForgotLookup(null);
       } else {
         setForgotLookup(lookup);
@@ -201,12 +194,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setSuccessMsg(null);
 
-    if (!forgotProof.trim()) {
-      setError(
-        forgotMethod === 'security_answer'
-          ? 'Please enter your Security Answer.'
-          : 'Please enter your 12-character RSS Core Recovery Key.'
-      );
+    if (!/^\\d{6}$/.test(forgotProof.trim())) {
+      setError('Please enter the six-digit code sent to your email.');
       return;
     }
     if (forgotNewPassword.length < 8) {
@@ -404,7 +393,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <form onSubmit={handleSignIn} className="space-y-4 text-xs">
                   <div>
                     <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
-                      Email Address or Username
+                      Email Address
                     </label>
                     <div className="relative">
                       <input
@@ -413,7 +402,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         autoFocus
                         value={loginIdentifier}
                         onChange={(e) => setLoginIdentifier(e.target.value)}
-                        placeholder="you@company.com or username"
+                        placeholder="you@company.com"
                         autoComplete="username"
                         className="w-full px-3.5 py-2.5 pl-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
@@ -597,42 +586,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
-                  </div>
-
-                  {/* Security Question for Forgot Password */}
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                      Password Recovery Security Question *
-                    </label>
-                    <select
-                      value={regSecurityPreset}
-                      onChange={(e) => setRegSecurityPreset(e.target.value)}
-                      className="w-full px-2.5 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    >
-                      {PRESET_SECURITY_QUESTIONS.map((q) => (
-                        <option key={q} value={q}>
-                          {q}
-                        </option>
-                      ))}
-                    </select>
-                    {regSecurityPreset === 'Custom security question...' && (
-                      <input
-                        type="text"
-                        required
-                        value={regCustomQuestion}
-                        onChange={(e) => setRegCustomQuestion(e.target.value)}
-                        placeholder="Enter your custom security question"
-                        className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
-                      />
-                    )}
-                    <input
-                      type="text"
-                      required
-                      value={regSecurityAnswer}
-                      onChange={(e) => setRegSecurityAnswer(e.target.value)}
-                      placeholder="Your secret recovery answer..."
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
                   </div>
 
                   <button
