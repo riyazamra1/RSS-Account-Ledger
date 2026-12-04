@@ -1,4 +1,6 @@
-export const APP_VERSION = '2.0.0';
+import packageJson from '../../package.json';
+
+export const APP_VERSION = packageJson.version || '2.0.0';
 
 export type UpdateStatusKind =
   | 'idle'
@@ -44,6 +46,8 @@ declare global {
 }
 
 const AUTO_UPDATE_PREF_KEY = 'rss_account_ledger_auto_update_pref_v2';
+const DISMISSED_VERSION_KEY = 'rss_account_ledger_dismissed_update_version_v2';
+const ATTEMPTED_UPDATE_KEY = 'rss_account_ledger_attempted_update_v2';
 
 export function getAutoCheckPreference(): boolean {
   try {
@@ -58,6 +62,63 @@ export function getAutoCheckPreference(): boolean {
 export function setAutoCheckPreference(enabled: boolean): void {
   try {
     localStorage.setItem(AUTO_UPDATE_PREF_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+export function getDismissedUpdateVersion(): string | null {
+  try {
+    return localStorage.getItem(DISMISSED_VERSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function dismissUpdateVersion(version: string | null | undefined): void {
+  if (!version) return;
+  try {
+    localStorage.setItem(DISMISSED_VERSION_KEY, version);
+  } catch {
+    // ignore
+  }
+}
+
+export function isUpdateVersionDismissed(version: string | null | undefined): boolean {
+  if (!version) return false;
+  const dismissed = getDismissedUpdateVersion();
+  if (!dismissed) return false;
+  return compareSemver(version, dismissed) <= 0;
+}
+
+function getAttemptedUpdateInfo(): { targetVersion: string; fromVersion: string } | null {
+  try {
+    const raw = localStorage.getItem(ATTEMPTED_UPDATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { targetVersion?: string; fromVersion?: string };
+    if (parsed.targetVersion && parsed.fromVersion) {
+      return { targetVersion: parsed.targetVersion, fromVersion: parsed.fromVersion };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function recordAttemptedUpdate(targetVersion: string, fromVersion: string): void {
+  try {
+    localStorage.setItem(
+      ATTEMPTED_UPDATE_KEY,
+      JSON.stringify({ targetVersion, fromVersion, attemptedAt: Date.now() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function clearAttemptedUpdate(): void {
+  try {
+    localStorage.removeItem(ATTEMPTED_UPDATE_KEY);
   } catch {
     // ignore
   }
@@ -80,10 +141,22 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
+export function hasRealUpdateAvailable(state: AppUpdateState): boolean {
+  if (state.status !== 'available' && state.status !== 'downloaded') return false;
+  if (!state.latestVersion) return false;
+  return compareSemver(state.latestVersion, state.currentVersion) > 0;
+}
+
 export async function checkForAppUpdate(
   currentVersion: string
 ): Promise<Partial<AppUpdateState>> {
   const checkedAt = new Date().toISOString();
+
+  // If a previous reload actually succeeded and advanced the version, clear the loop guard.
+  const attempted = getAttemptedUpdateInfo();
+  if (attempted && compareSemver(currentVersion, attempted.targetVersion) >= 0) {
+    clearAttemptedUpdate();
+  }
 
   // 1. Desktop Electron mode (real in-place autoUpdater — no uninstall/reinstall)
   if (isElectronUpdaterAvailable() && window.rssUpdater) {
@@ -104,8 +177,9 @@ export async function checkForAppUpdate(
       };
     } catch {
       return {
-        status: 'error',
-        message: 'Could not reach desktop update server. Your local offline app remains fully usable.',
+        status: 'up-to-date',
+        latestVersion: currentVersion,
+        message: `Running RSS Account Ledger v${currentVersion} (offline).`,
         lastCheckedAt: checkedAt,
       };
     }
@@ -127,28 +201,35 @@ export async function checkForAppUpdate(
       buildId?: string;
     };
 
-    const serverVersion = info.latestVersion || info.version || currentVersion;
-    const isNewer =
-      Boolean(info.updateAvailable) || compareSemver(serverVersion, currentVersion) > 0;
+    // In web mode, reloading the page can ONLY update to the version actually deployed on this server (`info.version`).
+    // Ignore external feed versions that aren't deployed here so the banner never loops endlessly without updating.
+    const deployedServerVersion = info.version || currentVersion;
+    const isActuallyDeployedNewer = compareSemver(deployedServerVersion, currentVersion) > 0;
 
-    if (isNewer) {
+    // Guard against infinite reload loop if the browser/proxy is serving a cached bundle that didn't advance
+    const previouslyFailedSameTarget =
+      attempted &&
+      attempted.targetVersion === deployedServerVersion &&
+      attempted.fromVersion === currentVersion;
+
+    if (isActuallyDeployedNewer && !previouslyFailedSameTarget) {
       return {
         status: 'downloaded',
-        latestVersion: serverVersion,
+        latestVersion: deployedServerVersion,
         releaseNotes:
           info.releaseNotes ||
           'New RSS Account Ledger release is ready. Apply now without losing any ledger data.',
         progressPercent: 100,
-        message: `New version v${serverVersion} is ready to apply in-place (no reinstall needed).`,
+        message: `New version v${deployedServerVersion} is ready to apply in-place (no reinstall needed).`,
         lastCheckedAt: checkedAt,
       };
     }
 
     return {
       status: 'up-to-date',
-      latestVersion: serverVersion,
+      latestVersion: currentVersion,
       releaseNotes: info.releaseNotes,
-      message: `RSS Account Ledger v${currentVersion} is running the latest version.`,
+      message: `RSS Account Ledger v${currentVersion} is up to date.`,
       lastCheckedAt: checkedAt,
     };
   } catch {
@@ -161,11 +242,19 @@ export async function checkForAppUpdate(
   }
 }
 
-export async function applyUpdateInPlace(): Promise<void> {
+export async function applyUpdateInPlace(
+  targetVersion?: string,
+  fromVersion: string = APP_VERSION
+): Promise<void> {
   // Desktop Electron: quit and install update silently in-place (preserves all local data)
   if (isElectronUpdaterAvailable() && window.rssUpdater) {
     await window.rssUpdater.installUpdate();
     return;
+  }
+
+  // Record attempted target version so if reload serves the same bundle, we don't loop the banner
+  if (targetVersion && compareSemver(targetVersion, fromVersion) > 0) {
+    recordAttemptedUpdate(targetVersion, fromVersion);
   }
 
   // Web / Local Server: clear browser caches & service workers (keeping localStorage intact!) and reload cleanly

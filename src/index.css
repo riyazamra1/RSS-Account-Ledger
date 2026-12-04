@@ -12,6 +12,14 @@
   }
 }
 
+/* Smooth cross-platform light/dark theme morph transition */
+html.theme-transitioning,
+html.theme-transitioning * {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow !important;
+  transition-duration: 360ms !important;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
 /* Custom scrollbars for spreadsheet-like smooth experience */
 ::-webkit-scrollbar {
   width: 8px;

@@ -30,6 +30,7 @@ export interface HistoryLogEntry {
     | 'IMPORT'
     | 'PRINT'
     | 'LOGIN'
+    | 'LOGOUT'
     | 'USER_CREATED'
     | 'RESET';
   module:
@@ -95,6 +96,7 @@ export interface CustomerMaster {
   address?: string;
   email?: string;
   notes?: string;
+  profileImageUrl?: string;
 }
 
 export interface SupplierMaster {
@@ -116,6 +118,8 @@ export interface BankMaster {
   branch: string;
   accountType: 'Current' | 'Savings' | 'Fixed Deposit' | 'Overdraft';
   openingBalance: number;
+  includeInMainBalance?: boolean;
+  logoUrl?: string;
   notes?: string;
 }
 

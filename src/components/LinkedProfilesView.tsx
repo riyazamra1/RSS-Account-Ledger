@@ -6,6 +6,7 @@ import {
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { EntityStatementPdfPayload } from '../utils/pdfExporter';
 import { SheetTab } from '../types';
+import { DEFAULT_APP_LOGO_URL } from './RSSLogo';
 import {
   Search,
   Users,
@@ -236,19 +237,31 @@ export const LinkedProfilesView: React.FC<LinkedProfilesViewProps> = ({
                       : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-xs text-slate-900 dark:text-slate-100 truncate">
-                        {p.displayName}
-                      </span>
-                      {p.codeOrId && (
-                        <span className="font-mono text-[10px] text-slate-500">
-                          {p.codeOrId}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {p.type === 'customer' && (
+                      <img
+                        src={p.profileImageUrl || DEFAULT_APP_LOGO_URL}
+                        alt={p.displayName}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = DEFAULT_APP_LOGO_URL;
+                        }}
+                        className="w-9 h-7 rounded object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-xs text-slate-900 dark:text-slate-100 truncate">
+                          {p.displayName}
                         </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {p.subtitle}
+                        {p.codeOrId && (
+                          <span className="font-mono text-[10px] text-slate-500">
+                            {p.codeOrId}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {p.subtitle}
+                      </div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
@@ -305,9 +318,21 @@ export const LinkedProfilesView: React.FC<LinkedProfilesViewProps> = ({
                         </>
                       )}
                     </div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                      {activeProfile.displayName}
-                    </h2>
+                    <div className="flex items-center gap-3">
+                      {activeProfile.type === 'customer' && (
+                        <img
+                          src={activeProfile.profileImageUrl || DEFAULT_APP_LOGO_URL}
+                          alt={activeProfile.displayName}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = DEFAULT_APP_LOGO_URL;
+                          }}
+                          className="w-12 h-9 rounded-lg object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                        />
+                      )}
+                      <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                        {activeProfile.displayName}
+                      </h2>
+                    </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {activeProfile.subtitle}
                       {activeProfile.defaultPaymentMode

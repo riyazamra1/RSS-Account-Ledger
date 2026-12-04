@@ -26,6 +26,7 @@ export interface LinkedEntityProfile {
   category?: string;
   dailyRate?: number;
   defaultPaymentMode?: PaymentMode;
+  profileImageUrl?: string;
 
   // Aggregated Financial Totals (auto-linked across all ledgers)
   totalBilledOrEarned: number; // Staff: total salary earned; Customer: total sales; Supplier: total purchases; Lender: principal
@@ -336,7 +337,10 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
   });
 
   // 2. Customer Profiles (from CustomerMaster + Sales)
-  const customerNames = new Map<string, { displayName: string; contactNo: string; code?: string }>();
+  const customerNames = new Map<
+    string,
+    { displayName: string; contactNo: string; code?: string; profileImageUrl?: string }
+  >();
   (data.customers || []).forEach((c) => {
     const k = norm(c.name);
     if (!k) return;
@@ -344,6 +348,7 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
       displayName: c.name.trim(),
       contactNo: c.mobileNumber || '',
       code: c.customerId || undefined,
+      profileImageUrl: c.profileImageUrl,
     });
   });
   data.sales.forEach((s) => {
@@ -354,6 +359,7 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
       displayName: prev?.displayName || s.customerName.trim(),
       contactNo: s.contactNo && s.contactNo !== 'N/A' ? s.contactNo : prev?.contactNo || '',
       code: prev?.code,
+      profileImageUrl: prev?.profileImageUrl,
     });
   });
 
@@ -377,6 +383,7 @@ export function buildAllLinkedProfiles(data: LedgerDataset): LinkedEntityProfile
         displayName: info.displayName,
         codeOrId: info.code || info.contactNo || undefined,
         contactNo: info.contactNo || undefined,
+        profileImageUrl: info.profileImageUrl,
         subtitle: info.contactNo ? `Customer · ${info.contactNo}` : 'Customer / Buyer',
         totalBilledOrEarned,
         totalPaid,

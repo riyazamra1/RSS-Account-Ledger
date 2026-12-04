@@ -76,6 +76,10 @@ export const BanksView: React.FC<BanksViewProps> = ({
       setFormError('Account Name and Account Number are required.');
       return;
     }
+    if (!/^\d+$/.test(accountNumber.trim())) {
+      setFormError('Account Number must contain numbers only.');
+      return;
+    }
 
     if (editingBank) {
       onUpdateBank({
@@ -320,7 +324,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
                     required
                     placeholder="e.g. 0012345678"
                     value={accountNumber}
-                    onChange={(e) => setAccountNumber(e.target.value)}
+                    onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ''))}
                     className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-mono focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>

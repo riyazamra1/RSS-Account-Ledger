@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   BackupSummary,
   LedgerBackupPayload,
@@ -13,9 +13,18 @@ import {
   getDriveSyncConfig,
   saveDriveSyncConfig,
   GoogleDriveSyncConfig,
-  requestGoogleDriveToken,
+  GoogleDriveBackupFileItem,
+  initGoogleDriveAuth,
+  isGoogleDriveConnected,
+  getGoogleDriveConnectedEmail,
+  signInWithGoogleDrive,
+  signInWithGoogleDriveGIS,
+  signOutGoogleDrive,
+  listGoogleDriveBackups,
+  downloadGoogleDriveBackupText,
+  deleteGoogleDriveBackupFile,
 } from '../utils/googleDriveBackup';
-import { AppUpdateState } from '../utils/appUpdater';
+import { AppUpdateState, hasRealUpdateAvailable } from '../utils/appUpdater';
 import { RSSLogo } from './RSSLogo';
 import {
   X,
@@ -31,10 +40,15 @@ import {
   Trash2,
   Download,
   Sparkles,
+  FileJson,
+  FileSpreadsheet,
+  ExternalLink,
 } from 'lucide-react';
 
 interface BackupUpdateModalProps {
   isOpen: boolean;
+  tenantId?: string;
+  companyName?: string;
   initialTab?: 'backup' | 'update';
   onClose: () => void;
   buildCurrentBackup: (includeUsers: boolean) => LedgerBackupPayload;
@@ -42,7 +56,7 @@ interface BackupUpdateModalProps {
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
   ) => void;
-  onGoogleDriveBackup: () => void;
+  onGoogleDriveBackup: () => Promise<{ success: boolean; message: string; needsReauth?: boolean }> | void;
   updateState: AppUpdateState;
   onCheckForUpdates: () => void;
   onDownloadUpdate: () => void;
@@ -53,6 +67,8 @@ interface BackupUpdateModalProps {
 
 export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   isOpen,
+  tenantId,
+  companyName,
   initialTab = 'backup',
   onClose,
   buildCurrentBackup,
@@ -66,16 +82,29 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   onBackupDownloaded,
 }) => {
   const [activeTab, setActiveTab] = useState<'backup' | 'update'>(initialTab);
-  const [includeUsersInBackup, setIncludeUsersInBackup] = useState(true);
+  const [includeUsersInBackup, setIncludeUsersInBackup] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isBackingUpDrive, setIsBackingUpDrive] = useState(false);
   const [lastBackupLink, setLastBackupLink] = useState<{
     fileName: string;
     downloadUrl: string;
   } | null>(null);
 
-  const [driveConfig, setDriveConfig] = useState<GoogleDriveSyncConfig>(() => getDriveSyncConfig());
-  const [isEditingToken, setIsEditingToken] = useState(false);
-  const [tokenInputValue, setTokenInputValue] = useState('');
+  const [driveConfig, setDriveConfig] = useState<GoogleDriveSyncConfig>(() =>
+    getDriveSyncConfig(tenantId)
+  );
+  const [isDriveConnected, setIsDriveConnected] = useState<boolean>(() =>
+    isGoogleDriveConnected()
+  );
+  const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
+  const [showDirectGisFallback, setShowDirectGisFallback] = useState(false);
+
+  // Customer Google Drive backup file list state
+  const [driveFiles, setDriveFiles] = useState<GoogleDriveBackupFileItem[]>([]);
+  const [isLoadingDriveFiles, setIsLoadingDriveFiles] = useState(false);
+  const [driveBusyFileId, setDriveBusyFileId] = useState<string | null>(null);
+  const [confirmDeleteDriveFile, setConfirmDeleteDriveFile] =
+    useState<GoogleDriveBackupFileItem | null>(null);
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -88,20 +117,67 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  // Local recovery points
+  // Local recovery points (scoped per customer tenantId)
   const [recoveryPoints, setRecoveryPoints] = useState<LocalRecoveryPoint[]>([]);
   const [confirmPointId, setConfirmPointId] = useState<string | null>(null);
+
+  const loadDriveFilesList = useCallback(async () => {
+    if (!isGoogleDriveConnected()) {
+      setDriveFiles([]);
+      return;
+    }
+    setIsLoadingDriveFiles(true);
+    try {
+      const res = await listGoogleDriveBackups(tenantId);
+      if (res.needsReauth) {
+        setIsDriveConnected(false);
+      }
+      if (res.error && !res.needsReauth) {
+        setRestoreError(res.error);
+      }
+      setDriveFiles(res.files);
+    } finally {
+      setIsLoadingDriveFiles(false);
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    const unsubscribe = initGoogleDriveAuth(
+      (user) => {
+        setIsDriveConnected(true);
+        setShowDirectGisFallback(false);
+        setDriveConfig((prev) => ({
+          ...prev,
+          connectedEmail: user.email || prev.connectedEmail,
+        }));
+      },
+      () => {
+        setIsDriveConnected(isGoogleDriveConnected());
+      }
+    );
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
-      setRecoveryPoints(getLocalRecoveryPoints());
+      setRecoveryPoints(getLocalRecoveryPoints(tenantId));
+      setDriveConfig(getDriveSyncConfig(tenantId));
+      const connected = isGoogleDriveConnected();
+      setIsDriveConnected(connected);
       setRestoreError(null);
       setStatusMessage(null);
       setPendingRestore(null);
       setConfirmPointId(null);
+      setConfirmDeleteDriveFile(null);
+      setShowDirectGisFallback(false);
+      if (connected) {
+        void loadDriveFilesList();
+      } else {
+        setDriveFiles([]);
+      }
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, tenantId, loadDriveFilesList]);
 
   if (!isOpen) return null;
 
@@ -111,8 +187,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     setStatusMessage(null);
     try {
       const payload = buildCurrentBackup(includeUsersInBackup);
-      // Also save a local quick recovery checkpoint
-      const updatedPoints = saveLocalRecoveryPoint('Manual Full Backup', payload);
+      const updatedPoints = saveLocalRecoveryPoint('Manual Full Backup', payload, tenantId);
       setRecoveryPoints(updatedPoints);
 
       const result = await exportBackupToFile(payload);
@@ -130,11 +205,95 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   };
 
   const handleSaveCheckpointOnly = () => {
-    const payload = buildCurrentBackup(true);
-    const updatedPoints = saveLocalRecoveryPoint('Quick Local Snapshot', payload);
+    const payload = buildCurrentBackup(false);
+    const updatedPoints = saveLocalRecoveryPoint('Quick Local Snapshot', payload, tenantId);
     setRecoveryPoints(updatedPoints);
-    setStatusMessage('Quick recovery checkpoint saved locally.');
+    setStatusMessage('Quick recovery checkpoint saved locally for this workspace.');
     setRestoreError(null);
+  };
+
+  const handleTriggerGoogleDriveBackup = async () => {
+    setRestoreError(null);
+    setStatusMessage(null);
+    setIsBackingUpDrive(true);
+    try {
+      const res = await onGoogleDriveBackup();
+      setDriveConfig(getDriveSyncConfig(tenantId));
+      if (res && typeof res === 'object') {
+        if (res.success) {
+          setStatusMessage(res.message);
+          await loadDriveFilesList();
+        } else {
+          setRestoreError(res.message);
+          if (res.needsReauth) {
+            setIsDriveConnected(false);
+          }
+        }
+      } else {
+        await loadDriveFilesList();
+      }
+    } finally {
+      setIsBackingUpDrive(false);
+    }
+  };
+
+  const handlePreviewDriveBackupRestore = async (file: GoogleDriveBackupFileItem) => {
+    setRestoreError(null);
+    setStatusMessage(null);
+    setDriveBusyFileId(file.id);
+    try {
+      const dl = await downloadGoogleDriveBackupText(file.id);
+      if (dl.needsReauth) {
+        setIsDriveConnected(false);
+        setRestoreError(dl.error || 'Google Drive session expired. Please sign in again.');
+        return;
+      }
+      if (!dl.text) {
+        setRestoreError(dl.error || 'Unable to download backup from Google Drive.');
+        return;
+      }
+      const parsed = validateBackupFileText(dl.text);
+      if (!parsed.valid) {
+        setRestoreError(parsed.error);
+        return;
+      }
+      setPendingRestore({
+        fileName: `${file.name} (Google Drive)`,
+        payload: parsed.payload,
+        summary: parsed.summary,
+      });
+      setRestoreUsersFlag(false);
+      setStatusMessage(
+        `Loaded "${file.name}" from Google Drive. Review the summary below and click Confirm & Restore Backup.`
+      );
+    } finally {
+      setDriveBusyFileId(null);
+    }
+  };
+
+  const handleConfirmDeleteDriveFile = async () => {
+    if (!confirmDeleteDriveFile) return;
+    const target = confirmDeleteDriveFile;
+    setDriveBusyFileId(target.id);
+    setRestoreError(null);
+    setStatusMessage(null);
+    try {
+      const res = await deleteGoogleDriveBackupFile(target.id);
+      if (res.needsReauth) {
+        setIsDriveConnected(false);
+        setRestoreError(res.error || 'Google Drive session expired. Please sign in again.');
+        return;
+      }
+      if (!res.ok) {
+        setRestoreError(res.error || 'Unable to delete Google Drive backup.');
+        return;
+      }
+      setDriveFiles((prev) => prev.filter((f) => f.id !== target.id));
+      setConfirmDeleteDriveFile(null);
+      setStatusMessage(`Removed "${target.name}" from your Google Drive.`);
+    } finally {
+      setDriveBusyFileId(null);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -168,9 +327,12 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
 
   const handleConfirmFileRestore = () => {
     if (!pendingRestore) return;
-    // Automatically save a pre-restore safety snapshot before overwriting
-    const safetySnapshot = buildCurrentBackup(true);
-    const nextPoints = saveLocalRecoveryPoint('Pre-Restore Safety Snapshot', safetySnapshot);
+    const safetySnapshot = buildCurrentBackup(false);
+    const nextPoints = saveLocalRecoveryPoint(
+      'Pre-Restore Safety Snapshot',
+      safetySnapshot,
+      tenantId
+    );
     setRecoveryPoints(nextPoints);
 
     onRestoreBackup(pendingRestore.payload, {
@@ -185,8 +347,12 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   };
 
   const handleRestoreRecoveryPoint = (point: LocalRecoveryPoint) => {
-    const safetySnapshot = buildCurrentBackup(true);
-    const nextPoints = saveLocalRecoveryPoint('Pre-Restore Safety Snapshot', safetySnapshot);
+    const safetySnapshot = buildCurrentBackup(false);
+    const nextPoints = saveLocalRecoveryPoint(
+      'Pre-Restore Safety Snapshot',
+      safetySnapshot,
+      tenantId
+    );
     setRecoveryPoints(nextPoints);
 
     onRestoreBackup(point.payload, {
@@ -198,7 +364,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   };
 
   const handleDeleteRecoveryPoint = (id: string) => {
-    setRecoveryPoints(deleteLocalRecoveryPoint(id));
+    setRecoveryPoints(deleteLocalRecoveryPoint(id, tenantId));
   };
 
   const formatIsoTime = (iso: string | null) => {
@@ -210,10 +376,19 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     }
   };
 
+  const formatFileSize = (size?: string) => {
+    const bytes = Number(size);
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
   const hasUpdateReady =
-    updateState.status === 'available' ||
-    updateState.status === 'downloading' ||
-    updateState.status === 'downloaded';
+    hasRealUpdateAvailable(updateState) || updateState.status === 'downloading';
+
+  const connectedEmailDisplay =
+    getGoogleDriveConnectedEmail() || driveConfig.connectedEmail;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
@@ -224,10 +399,10 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
             <RSSLogo size={38} className="shrink-0" />
             <div className="min-w-0">
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-                Backup, Restore &amp; Software Auto-Update
+                {companyName ? `${companyName} — Backup & Restore` : 'Backup, Restore & Auto-Update'}
               </h2>
               <p className="text-xs text-slate-500 truncate">
-                Safeguard your RSS Account Ledger data &amp; update in-place without reinstalling
+                Isolated customer backups (Local + Personal Google Drive) &amp; in-place updates
               </p>
             </div>
           </div>
@@ -253,7 +428,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
             }`}
           >
             <HardDriveDownload className="w-3.5 h-3.5" />
-            <span>Backup &amp; Restore</span>
+            <span>Backup &amp; Google Drive</span>
           </button>
           <button
             type="button"
@@ -293,15 +468,13 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
             <div className="space-y-5">
               {/* Section A: Create Full Backup */}
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      1. Create Complete Ledger Backup (.json)
-                    </h3>
-                    <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      Saves every sheet (Day Book, Sales, Purchases, Staff Salary, Staff Loans, Loans, Cheques, Expenses, Budgets, Company Profile &amp; Activity History) into one portable file.
-                    </p>
-                  </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    1. Create Complete Workspace Backup (.json)
+                  </h3>
+                  <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                    Saves every sheet (Day Book, Sales, Purchases, Customers, Suppliers, Staff, Salary, Staff Loans, Banks, Cheques, Expenses, Budgets &amp; History) for this company only.
+                  </p>
                 </div>
 
                 <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer select-none">
@@ -311,7 +484,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                     onChange={(e) => setIncludeUsersInBackup(e.target.checked)}
                     className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                   />
-                  <span>Include offline user profiles &amp; encrypted password hashes</span>
+                  <span>Include staff directory metadata in exported snapshot</span>
                 </label>
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -336,11 +509,12 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
 
                   <button
                     type="button"
-                    onClick={onGoogleDriveBackup}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 rounded-lg transition-colors whitespace-nowrap"
+                    disabled={isBackingUpDrive}
+                    onClick={handleTriggerGoogleDriveBackup}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
                   >
                     <Cloud className="w-3.5 h-3.5" />
-                    <span>Backup to Google Drive</span>
+                    <span>{isBackingUpDrive ? 'Uploading...' : 'Backup to Google Drive'}</span>
                   </button>
                 </div>
 
@@ -361,16 +535,16 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                 )}
               </div>
 
-              {/* Section A2: Google Drive Auto-Sync Settings */}
+              {/* Section A2: Personal Customer Google Drive Cloud Backup & Auto-Sync */}
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                       <Cloud className="w-4 h-4 text-emerald-600" />
-                      <span>Google Drive Auto-Sync &amp; Save</span>
+                      <span>Customer Google Drive Cloud Backup &amp; Auto-Sync</span>
                     </h3>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      Automatically sync your daily accounting backups to Google Drive.
+                      Connect your own Google Drive to save full restorable backups (.json + .xlsx) privately inside your Drive folder.
                     </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -380,11 +554,11 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       onChange={(e) => {
                         const updated = { ...driveConfig, enabled: e.target.checked };
                         setDriveConfig(updated);
-                        saveDriveSyncConfig(updated);
+                        saveDriveSyncConfig(updated, tenantId);
                         setStatusMessage(
                           e.target.checked
-                            ? 'Google Drive Auto-Sync enabled.'
-                            : 'Google Drive Auto-Sync disabled.'
+                            ? 'Google Drive Auto-Sync enabled for this workspace.'
+                            : 'Google Drive Auto-Sync paused.'
                         );
                       }}
                       className="sr-only peer"
@@ -402,10 +576,10 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       value={driveConfig.frequency}
                       disabled={!driveConfig.enabled}
                       onChange={(e) => {
-                        const freq = e.target.value as any;
+                        const freq = e.target.value as GoogleDriveSyncConfig['frequency'];
                         const updated = { ...driveConfig, frequency: freq };
                         setDriveConfig(updated);
-                        saveDriveSyncConfig(updated);
+                        saveDriveSyncConfig(updated, tenantId);
                       }}
                       className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md disabled:opacity-50"
                     >
@@ -414,8 +588,8 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       <option value="10min">Every 10 Minutes</option>
                       <option value="30min">Every 30 Minutes</option>
                       <option value="1h">Every 1 Hour</option>
-                      <option value="daily">Daily (End of Day)</option>
                       <option value="12h">Every 12 Hours</option>
+                      <option value="daily">Daily (End of Day)</option>
                       <option value="manual">Manual Trigger Only</option>
                     </select>
                   </div>
@@ -448,63 +622,139 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                   <div className="flex items-center gap-2 text-[11px]">
                     <span
                       className={`inline-block w-2 h-2 rounded-full ${
-                        driveConfig.accessToken ? 'bg-emerald-500' : 'bg-amber-500'
+                        isDriveConnected ? 'bg-emerald-500' : 'bg-amber-500'
                       }`}
                     />
                     <span className="text-slate-600 dark:text-slate-400">
-                      {driveConfig.accessToken
-                        ? `Google Drive Connected${driveConfig.connectedEmail ? ` (${driveConfig.connectedEmail})` : ''}`
-                        : 'Offline / Local Auto-Sync Archive Active'}
+                      {isDriveConnected
+                        ? `Connected${connectedEmailDisplay ? ` (${connectedEmailDisplay})` : ''}`
+                        : 'Sign in with Google to save & restore backups in your Drive'}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      disabled={isConnectingGoogle}
                       onClick={() => {
                         setRestoreError(null);
-                        requestGoogleDriveToken(
-                          driveConfig.clientId || '',
-                          (token, email) => {
+                        setStatusMessage(null);
+                        setShowDirectGisFallback(false);
+                        setIsConnectingGoogle(true);
+                        signInWithGoogleDrive(tenantId)
+                          .then((res) => {
                             const updated: GoogleDriveSyncConfig = {
-                              ...driveConfig,
+                              ...getDriveSyncConfig(tenantId),
                               enabled: true,
-                              accessToken: token,
-                              connectedEmail: email || driveConfig.connectedEmail,
+                              connectedEmail: res.email || driveConfig.connectedEmail,
                             };
                             setDriveConfig(updated);
-                            saveDriveSyncConfig(updated);
+                            saveDriveSyncConfig(updated, tenantId);
+                            setIsDriveConnected(true);
                             setStatusMessage(
-                              `Google Drive connected${email ? ` as ${email}` : ''}! Auto-Sync enabled.`
+                              `Google Drive connected${res.email ? ` as ${res.email}` : ''}! Ready to save & restore backups.`
                             );
-                          },
-                          (errMsg) => {
-                            setRestoreError(errMsg);
-                          }
-                        );
+                            void loadDriveFilesList();
+                          })
+                          .catch((err: any) => {
+                            setRestoreError(
+                              err?.message || 'Google Sign-In failed. Please allow popups and try again.'
+                            );
+                            if (err?.canTryDirectGIS) {
+                              setShowDirectGisFallback(true);
+                            }
+                          })
+                          .finally(() => {
+                            setIsConnectingGoogle(false);
+                          });
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-2xs"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 dark:border-slate-600 rounded-md transition-colors shadow-2xs disabled:opacity-60"
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <svg
+                        version="1.1"
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 48 48"
+                        className="w-4 h-4 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill="#EA4335"
+                          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                        />
+                        <path
+                          fill="#4285F4"
+                          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                        />
+                        <path fill="none" d="M0 0h48v48H0z" />
+                      </svg>
                       <span>
-                        {driveConfig.accessToken ? 'Switch Google Account' : 'Sign in with Google'}
+                        {isConnectingGoogle
+                          ? 'Opening Google...'
+                          : isDriveConnected
+                          ? 'Switch Google Account'
+                          : 'Sign in with Google'}
                       </span>
                     </button>
 
-                    {driveConfig.accessToken && (
+                    {showDirectGisFallback && !isDriveConnected && (
                       <button
                         type="button"
                         onClick={() => {
+                          setRestoreError(null);
+                          setStatusMessage(null);
+                          signInWithGoogleDriveGIS(
+                            (_token, email) => {
+                              const updated: GoogleDriveSyncConfig = {
+                                ...getDriveSyncConfig(tenantId),
+                                enabled: true,
+                                connectedEmail: email || driveConfig.connectedEmail,
+                              };
+                              setDriveConfig(updated);
+                              saveDriveSyncConfig(updated, tenantId);
+                              setIsDriveConnected(true);
+                              setShowDirectGisFallback(false);
+                              setStatusMessage(
+                                `Google Drive connected${email ? ` as ${email}` : ''}! Ready to backup.`
+                              );
+                              void loadDriveFilesList();
+                            },
+                            (errMsg) => {
+                              setRestoreError(errMsg);
+                            },
+                            tenantId
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                      >
+                        <span>Connect via Direct Google OAuth</span>
+                      </button>
+                    )}
+
+                    {isDriveConnected && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await signOutGoogleDrive(tenantId);
+                          setIsDriveConnected(false);
+                          setDriveFiles([]);
+                          setConfirmDeleteDriveFile(null);
                           const updated: GoogleDriveSyncConfig = {
                             ...driveConfig,
-                            accessToken: undefined,
                             connectedEmail: undefined,
                           };
                           setDriveConfig(updated);
-                          saveDriveSyncConfig(updated);
-                          setStatusMessage('Disconnected Google account. Using local auto-sync mode.');
+                          saveDriveSyncConfig(updated, tenantId);
+                          setStatusMessage('Disconnected Google Drive account.');
                         }}
-                        className="px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded"
+                        className="px-2.5 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-md"
                       >
                         Disconnect
                       </button>
@@ -512,14 +762,140 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={onGoogleDriveBackup}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors shadow-2xs"
+                      disabled={isBackingUpDrive}
+                      onClick={handleTriggerGoogleDriveBackup}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-md transition-colors shadow-2xs"
                     >
                       <Cloud className="w-3.5 h-3.5" />
-                      <span>Sync Now to Drive</span>
+                      <span>{isBackingUpDrive ? 'Backing up...' : 'Sync Now to Drive'}</span>
                     </button>
                   </div>
                 </div>
+
+                {/* Connected Customer Google Drive Backups List & 1-Click Cloud Restore */}
+                {isDriveConnected && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                        Your Google Drive Backups ({driveFiles.length})
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isLoadingDriveFiles}
+                        onClick={() => void loadDriveFilesList()}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${isLoadingDriveFiles ? 'animate-spin' : ''}`}
+                        />
+                        <span>{isLoadingDriveFiles ? 'Loading...' : 'Refresh List'}</span>
+                      </button>
+                    </div>
+
+                    {/* Explicit Confirmation Dialog before deleting a Drive file */}
+                    {confirmDeleteDriveFile && (
+                      <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800 space-y-2">
+                        <div className="font-semibold text-rose-800 dark:text-rose-200 text-xs">
+                          Delete &ldquo;{confirmDeleteDriveFile.name}&rdquo; permanently from your Google Drive?
+                        </div>
+                        <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                          This action removes this backup file from your Google Drive and cannot be undone.
+                        </p>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteDriveFile(null)}
+                            className="px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 rounded"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={driveBusyFileId === confirmDeleteDriveFile.id}
+                            onClick={handleConfirmDeleteDriveFile}
+                            className="px-3 py-1 text-[11px] font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded"
+                          >
+                            {driveBusyFileId === confirmDeleteDriveFile.id
+                              ? 'Deleting...'
+                              : 'Confirm Delete'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {driveFiles.length === 0 ? (
+                      <div className="p-3 rounded-md bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 text-center">
+                        {isLoadingDriveFiles
+                          ? 'Checking your Google Drive backups...'
+                          : 'No Drive backup files yet. Click "Sync Now to Drive" above to save your first cloud backup.'}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                        {driveFiles.map((file) => {
+                          const isJson = file.backupKind === 'full-json';
+                          const isBusy = driveBusyFileId === file.id;
+                          return (
+                            <div
+                              key={file.id}
+                              className="p-2 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                {isJson ? (
+                                  <FileJson className="w-4 h-4 text-emerald-600 shrink-0" />
+                                ) : (
+                                  <FileSpreadsheet className="w-4 h-4 text-blue-600 shrink-0" />
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-100 truncate text-[11px]">
+                                    {file.name}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 font-mono truncate">
+                                    {formatIsoTime(file.modifiedTime)}
+                                    {formatFileSize(file.size) ? ` · ${formatFileSize(file.size)}` : ''}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {isJson && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handlePreviewDriveBackupRestore(file)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded disabled:opacity-50"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    <span>{isBusy ? 'Loading...' : 'Restore'}</span>
+                                  </button>
+                                )}
+                                {file.webViewLink && (
+                                  <a
+                                    href={file.webViewLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="p-1 text-slate-400 hover:text-blue-600 rounded"
+                                    title="View in Google Drive"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteDriveFile(file)}
+                                  className="p-1 text-slate-400 hover:text-rose-600 rounded disabled:opacity-50"
+                                  title="Delete backup from Google Drive"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Section B: Restore from Backup File */}
@@ -530,7 +906,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       2. Restore Data from Backup File (.json)
                     </h3>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      Inspect any saved backup file before restoring. A pre-restore safety snapshot is automatically saved first.
+                      Inspect any saved backup file (from device or Google Drive) before restoring. A safety snapshot is saved first.
                     </p>
                   </div>
                   <input
@@ -559,7 +935,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                           Ready to Restore: {pendingRestore.summary.companyName}
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono mt-0.5">
-                          File: {pendingRestore.fileName} · Saved:{' '}
+                          Source: {pendingRestore.fileName} · Saved:{' '}
                           {formatIsoTime(pendingRestore.summary.createdAt)} · By:{' '}
                           {pendingRestore.summary.createdBy}
                         </div>
@@ -595,20 +971,6 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       </div>
                     </div>
 
-                    {pendingRestore.summary.includesUsers && (
-                      <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={restoreUsersFlag}
-                          onChange={(e) => setRestoreUsersFlag(e.target.checked)}
-                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                        />
-                        <span>
-                          Also restore {pendingRestore.summary.counts.users} user login account(s) from this backup
-                        </span>
-                      </label>
-                    )}
-
                     <div className="flex items-center justify-end gap-2 pt-1">
                       <button
                         type="button"
@@ -634,10 +996,10 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-800/30 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    3. Local Recovery Points ({recoveryPoints.length}/5)
+                    3. Local Workspace Recovery Points ({recoveryPoints.length}/5)
                   </h3>
                   <span className="text-[11px] text-slate-400">
-                    Instant 1-click rollback on this device
+                    Instant 1-click rollback for this workspace
                   </span>
                 </div>
 
@@ -752,7 +1114,6 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                   </button>
                 </div>
 
-                {/* Download Progress Bar */}
                 {updateState.status === 'downloading' && (
                   <div className="space-y-1.5 pt-2">
                     <div className="flex items-center justify-between text-[11px] font-mono">
@@ -772,8 +1133,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                   </div>
                 )}
 
-                {/* Update Available / Ready Action Box */}
-                {(updateState.status === 'available' || updateState.status === 'downloaded') && (
+                {hasRealUpdateAvailable(updateState) && (
                   <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-700 space-y-2.5">
                     <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-xs">
                       <Sparkles className="w-4 h-4 shrink-0" />
@@ -811,7 +1171,6 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                 )}
               </div>
 
-              {/* Auto-Update Preferences & Data Safety Guarantee */}
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
                 <label className="flex items-start gap-2.5 cursor-pointer select-none">
                   <input
