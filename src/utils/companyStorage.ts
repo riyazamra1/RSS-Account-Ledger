@@ -145,33 +145,40 @@ function writePendingCloudWrites(tenantId: string, writes: Record<string, unknow
   }
 }
 
+let flushingTenantId: string | null = null;
+
 export async function flushPendingRssCoreWorkspaceWrites(tenantId: string): Promise<boolean> {
   const token = getAuthToken();
-  if (!token || !tenantId) return false;
-  const pending = readPendingCloudWrites(tenantId);
-  for (const [key, value] of Object.entries(pending)) {
-    try {
-      const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ value }),
-      });
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        reportCloudSyncFailure(`Cloud retry failed for ${key} (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+  if (!token || !tenantId || flushingTenantId === tenantId) return false;
+  flushingTenantId = tenantId;
+  try {
+    const pending = readPendingCloudWrites(tenantId);
+    for (const [key, value] of Object.entries(pending)) {
+      try {
+        const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ value }),
+        });
+        if (!res.ok) {
+          const detail = await res.text().catch(() => '');
+          reportCloudSyncFailure(`Cloud retry failed for ${key} (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+          return false;
+        }
+        delete pending[key];
+        writePendingCloudWrites(tenantId, pending);
+      } catch {
+        reportCloudSyncFailure(`Cloud database is still unreachable while retrying ${key}. Changes remain queued on this device.`);
         return false;
       }
-      delete pending[key];
-      writePendingCloudWrites(tenantId, pending);
-    } catch {
-      reportCloudSyncFailure(`Cloud database is still unreachable while retrying ${key}. Changes remain queued on this device.`);
-      return false;
     }
+    return true;
+  } finally {
+    flushingTenantId = null;
   }
-  return true;
 }
 
 export interface RssCoreWorkspaceResponse {
@@ -268,17 +275,22 @@ export async function saveRssCoreWorkspaceKey(
 }
 
 export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void> {
-  clearTenantLocalStorage(tenantId);
   const token = getAuthToken();
-  if (!token) return;
+  if (!token) throw new Error('Sign in is required before resetting cloud workspace data.');
+  const res = await fetch('/accounts/ledger/api/rss-core/workspace/reset', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Cloud workspace reset failed (HTTP ${res.status}). ${detail.slice(0, 180)}`);
+  }
+  clearTenantLocalStorage(tenantId);
   try {
-    await fetch('/accounts/ledger/api/rss-core/workspace/reset', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    localStorage.removeItem(PENDING_CLOUD_WRITES_PREFIX + tenantId);
   } catch {
-    // ignore
+    // ignore local cleanup errors after successful cloud reset
   }
 }
