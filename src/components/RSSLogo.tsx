@@ -114,7 +114,7 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
       <div className="min-w-0 leading-tight">
         <div className="flex items-center gap-1.5">
           <span className="font-bold tracking-tight text-slate-900 dark:text-slate-100 text-sm sm:text-base whitespace-nowrap">
-            RSS Account Ledger
+            Razeen Smart Solution
           </span>
         </div>
         {(subtitle || 'Account Ledger') && (
