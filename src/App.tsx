@@ -109,6 +109,7 @@ import {
   initializeRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceKey,
+  flushPendingRssCoreWorkspaceWrites,
   resetRssCoreWorkspaceData,
   hasUnclaimedLegacyLedgerData,
   consumeLegacyLedgerSnapshot,
@@ -937,6 +938,20 @@ export default function App() {
     window.addEventListener('rss-ledger-drive-sync-error', handleDriveSyncError);
     return () => window.removeEventListener('rss-ledger-drive-sync-error', handleDriveSyncError);
   }, []);
+
+  // Retry queued Neon writes after reconnecting and periodically while signed in.
+  useEffect(() => {
+    const tenantId = currentUser?.tenantId;
+    if (!tenantId) return;
+    const retry = () => { void flushPendingRssCoreWorkspaceWrites(tenantId); };
+    window.addEventListener('online', retry);
+    const interval = window.setInterval(retry, 20000);
+    retry();
+    return () => {
+      window.removeEventListener('online', retry);
+      window.clearInterval(interval);
+    };
+  }, [currentUser?.tenantId]);
 
   // Activity Logger Helper — Always records WHO did it & exact WHEN, persisted immediately
   const logActivity = useCallback(
