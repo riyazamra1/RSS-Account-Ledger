@@ -1,7 +1,6 @@
 import React from 'react';
 
-export const DEFAULT_APP_LOGO_URL =
-  '/assets/aistudio/Razeen_Smart_Solution_Account_Ledger_Logo_9737323b.png';
+export const DEFAULT_APP_LOGO_URL = `${import.meta.env.BASE_URL}logo.svg`;
 
 interface RSSLogoProps {
   size?: number;
@@ -47,7 +46,7 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
   const iconVisual = !imgError ? (
     <img
       src={resolvedLogoUrl}
-      alt="Razeen Smart Solution Account Ledger Logo"
+      alt="Razeen Smart Solution logo"
       onError={() => setImgError(true)}
       style={{ height: size, width: 'auto', minWidth: size }}
       className={`shrink-0 rounded-lg object-contain border border-slate-200 dark:border-slate-700 bg-white px-0.5 py-0.5 ${
@@ -62,7 +61,7 @@ export const RSSLogo: React.FC<RSSLogoProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={`shrink-0 ${showWordmark ? '' : className}`}
-      aria-label="RSS Account Ledger Logo"
+      aria-label="Razeen Smart Solution logo"
     >
       <defs>
         <linearGradient id={`rss-bg-${uid}`} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
