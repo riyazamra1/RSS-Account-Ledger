@@ -182,23 +182,20 @@ export async function saveRssCoreWorkspaceSnapshot(
   tenantId: string,
   data: Record<string, unknown>
 ): Promise<void> {
-  for (const [k, v] of Object.entries(data)) {
-    saveTenantLocalStorage(tenantId, k, v);
-  }
   const token = getAuthToken();
-  if (!token) return;
-  try {
-    await fetch('/accounts/ledger/api/rss-core/workspace', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ data }),
-    });
-  } catch {
-    // Local cache already saved; ignore network errors offline
-  }
+  if (!token) throw new Error('Your sign-in session is missing. Backup restore was not saved to the cloud.');
+  const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ data }),
+  });
+  if (!res.ok) throw new Error(`Cloud save failed (HTTP ${res.status}). Your restored data was not confirmed in Neon.`);
+  const result = await res.json() as { ok?: boolean };
+  if (!result.ok) throw new Error('Neon did not confirm the workspace save.');
+  for (const [k, v] of Object.entries(data)) saveTenantLocalStorage(tenantId, k, v);
 }
 
 export async function saveRssCoreWorkspaceKey(
@@ -206,21 +203,23 @@ export async function saveRssCoreWorkspaceKey(
   key: string,
   value: unknown
 ): Promise<void> {
-  saveTenantLocalStorage(tenantId, key, value);
   const token = getAuthToken();
-  if (!token) return;
-  try {
-    await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ value }),
-    });
-  } catch {
-    // Ignore transient network errors
+  if (!token) {
+    saveTenantLocalStorage(tenantId, key, value);
+    throw new Error('Your sign-in session is missing. This change is only stored on this device.');
   }
+  const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ value }),
+  });
+  if (!res.ok) throw new Error(`Neon save failed for ${key} (HTTP ${res.status}).`);
+  const result = await res.json() as { ok?: boolean };
+  if (!result.ok) throw new Error(`Neon did not confirm saving ${key}.`);
+  saveTenantLocalStorage(tenantId, key, value);
 }
 
 export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void> {
