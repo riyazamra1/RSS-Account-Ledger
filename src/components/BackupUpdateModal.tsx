@@ -195,70 +195,59 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
     setRestoreError(null);
     setStatusMessage(null);
     setIsBackingUpDrive(true);
-    try {
-      // Request a fresh access token from this click when the in-memory session
-      // is absent (e.g. after reload or workspace switch), then pass it directly
-      // to the upload so the backup does not depend on a stale connection flag.
-      if (!isGoogleDriveConnected()) {
-        await new Promise<void>((resolve, reject) => {
-          signInWithGoogleDriveGIS(
-            async (token, email) => {
-              try {
-                const updated: GoogleDriveSyncConfig = {
-                  ...getDriveSyncConfig(tenantId),
-                  enabled: true,
-                  connectedEmail: email || driveConfig.connectedEmail,
-                };
-                setDriveConfig(updated);
-                saveDriveSyncConfig(updated, tenantId);
-                setIsDriveConnected(true);
-                const res = await onGoogleDriveBackup(token);
-                setDriveConfig(getDriveSyncConfig(tenantId));
-                if (res && typeof res === 'object') {
-                  if (res.success) {
-                    setStatusMessage(res.message);
-                    await loadDriveFilesList();
-                  } else {
-                    setRestoreError(res.message);
-                    if (res.needsReauth) setIsDriveConnected(false);
-                  }
-                }
-                resolve();
-              } catch (err) {
-                reject(err);
-              }
-            },
-            (errMsg) => {
-              setIsDriveConnected(false);
-              setRestoreError(errMsg);
-              reject(new Error(errMsg));
-            },
-            tenantId
-          );
-        });
-        return;
-      }
 
-      const res = await onGoogleDriveBackup();
-      setDriveConfig(getDriveSyncConfig(tenantId));
-      if (res && typeof res === 'object') {
-        if (res.success) {
-          setStatusMessage(res.message);
-          await loadDriveFilesList();
-        } else {
-          setRestoreError(res.message);
-          if (res.needsReauth) setIsDriveConnected(false);
-        }
-      } else {
-        await loadDriveFilesList();
-      }
-    } catch (err) {
+    // Every explicit backup click obtains a fresh short-lived Google access
+    // token while the browser still has the user's click activation. This
+    // prevents an expired in-memory token from making the UI look disconnected
+    // and avoids trying to open an OAuth popup after an upload has already failed.
+    await new Promise<void>((resolve, reject) => {
+      signInWithGoogleDriveGIS(
+        async (token, email) => {
+          try {
+            const updated: GoogleDriveSyncConfig = {
+              ...getDriveSyncConfig(tenantId),
+              enabled: true,
+              connectedEmail: email || driveConfig.connectedEmail,
+            };
+            setDriveConfig(updated);
+            saveDriveSyncConfig(updated, tenantId);
+            setIsDriveConnected(true);
+
+            const res = await onGoogleDriveBackup(token);
+            setDriveConfig(getDriveSyncConfig(tenantId));
+            if (res && typeof res === 'object') {
+              if (res.success) {
+                setStatusMessage(res.message);
+                await loadDriveFilesList();
+              } else {
+                setRestoreError(res.message);
+                if (res.needsReauth) setIsDriveConnected(false);
+              }
+            } else {
+              await loadDriveFilesList();
+            }
+            resolve();
+          } catch (err) {
+            reject(err);
+          } finally {
+            setIsBackingUpDrive(false);
+          }
+        },
+        (errMsg) => {
+          setIsDriveConnected(false);
+          setRestoreError(errMsg);
+          setIsBackingUpDrive(false);
+          reject(new Error(errMsg));
+        },
+        tenantId
+      );
+    }).catch((err) => {
       if (!restoreError) {
         setRestoreError(err instanceof Error ? err.message : 'Google Drive backup failed.');
       }
-    } finally {
+    }).finally(() => {
       setIsBackingUpDrive(false);
-    }
+    });
   };
 
   const handlePreviewDriveBackupRestore = async (file: GoogleDriveBackupFileItem) => {
