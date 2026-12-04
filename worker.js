@@ -29,7 +29,7 @@ export default {
     }
 
     if (assetPath === "/api/health" && request.method === "GET") {
-      const connectionString = env.NEON_DATABASE_URL || env.DATABASE_URL;
+      const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
       if (!connectionString) {
         return Response.json({
           status: "degraded",
@@ -118,7 +118,7 @@ export default {
         if (!sessionResponse.ok || !session?.user?.id || session?.project?.key !== projectKey) {
           return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
         }
-        const connectionString = env.NEON_DATABASE_URL || env.DATABASE_URL;
+        const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
         if (!connectionString) return sendJson({ error: "Cloud database is not configured. Please contact support." }, 503);
         try {
           const sql = neon(connectionString);
