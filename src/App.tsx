@@ -450,10 +450,11 @@ export default function App() {
     }
   }, []);
 
-  const handleGoogleDriveBackup = async () => {
+  const handleGoogleDriveBackup = async (accessToken?: string) => {
     const tid = currentUser?.tenantId;
-    if (!getGoogleDriveAccessToken()) {
-      const msg = 'Please click "Sign in with Google" first to back up to your Google Drive.';
+    const activeToken = accessToken || getGoogleDriveAccessToken();
+    if (!activeToken) {
+      const msg = 'Google Drive authorization is missing. Please reconnect Google Drive and retry.';
       showToast(msg);
       return { success: false, needsReauth: true, message: msg };
     }
@@ -475,6 +476,7 @@ export default function App() {
         currency,
       },
       {
+        accessToken: activeToken,
         tenantId: tid,
         backupPayload: payload,
         mode: 'manual',
