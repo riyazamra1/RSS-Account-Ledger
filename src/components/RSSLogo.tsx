@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const DEFAULT_APP_LOGO_URL =
-  '/favicon.svg';
+  `${import.meta.env.BASE_URL}favicon.svg`;
 
 interface RSSLogoProps {
   size?: number;
