@@ -592,9 +592,19 @@ export async function backupToGoogleDrive(
         appProperties: { ...commonProps, backupKind: 'full-json' },
       });
 
-      if (jsonResult.ok && jsonResult.fileId) {
-        jsonFileId = jsonResult.fileId;
+      if (jsonResult.status === 401 || jsonResult.status === 403) {
+        cachedAccessToken = null;
+        saveDriveSyncConfig({ ...config, lastSyncStatus: 'failed' }, tenantId);
+        return {
+          success: false,
+          needsReauth: true,
+          message: 'Google Drive session expired while uploading the full backup. Please reconnect and try again.',
+        };
       }
+      if (!jsonResult.ok || !jsonResult.fileId) {
+        throw new Error(`Full JSON backup upload failed (${jsonResult.status || 'unknown'}): ${jsonResult.errorText || 'Google Drive did not return a backup file ID.'}`);
+      }
+      jsonFileId = jsonResult.fileId;
     }
 
     const nowIso = new Date().toISOString();
@@ -628,6 +638,11 @@ export async function backupToGoogleDrive(
   } catch (err: any) {
     console.error('Google Drive backup error:', err);
     saveDriveSyncConfig({ ...config, lastSyncStatus: 'failed' }, tenantId);
+    if (typeof window !== 'undefined' && mode === 'auto') {
+      window.dispatchEvent(new CustomEvent('rss-ledger-drive-sync-error', {
+        detail: err?.message || 'Automatic Google Drive backup failed.',
+      }));
+    }
     return {
       success: false,
       message: err?.message || 'Google Drive backup failed.',
