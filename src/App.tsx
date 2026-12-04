@@ -106,6 +106,7 @@ import {
   loadTenantLocalStorage,
   saveTenantLocalStorage,
   fetchRssCoreWorkspace,
+  initializeRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceKey,
   resetRssCoreWorkspaceData,
@@ -1837,7 +1838,7 @@ export default function App() {
 
     // 2. Fetch authoritative isolated RSS Core workspace & staff list from server
     const remote = await fetchRssCoreWorkspace(user.tenantId);
-    if (remote && remote.tenantId === user.tenantId) {
+    if (remote && remote.tenantId === user.tenantId && remote.data) {
       lastServerUpdatedAtRef.current = remote.updatedAt;
       hydrateWorkspaceData(remote.data, user.businessName || user.fullName, user.email);
       if (Array.isArray(remote.users)) {
@@ -1849,6 +1850,21 @@ export default function App() {
         (!Array.isArray(remote.data.purchases) || remote.data.purchases.length === 0);
       setLegacyImportAvailable(isEmptyWorkspace && hasUnclaimedLegacyLedgerData());
     } else {
+      // First login after Neon activation: migrate this browser's existing cached ledger
+      // only when the account has no cloud workspace yet. The server uses INSERT ... DO NOTHING.
+      if (remote && remote.tenantId === user.tenantId && remote.data === null) {
+        try {
+          await initializeRssCoreWorkspaceSnapshot(user.tenantId, cachedSnapshot);
+          const initialized = await fetchRssCoreWorkspace(user.tenantId);
+          if (initialized?.data) {
+            lastServerUpdatedAtRef.current = initialized.updatedAt;
+            hydrateWorkspaceData(initialized.data, user.businessName || user.fullName, user.email);
+          }
+        } catch (error) {
+          console.error('Neon workspace initialization failed:', error);
+          showToast('Cloud database is not ready. Your current browser data is still available.');
+        }
+      }
       const staff = await rssCoreFetchStaffUsers();
       setTenantUsers(staff.length > 0 ? staff : [user]);
       setLegacyImportAvailable(false);
