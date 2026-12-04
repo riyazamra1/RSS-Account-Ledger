@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-const APP_VERSION = "2.0.3";
+const APP_VERSION = "2.0.4";
 const BASE_PATH = "/accounts/ledger";
 
 export default {
@@ -107,6 +107,7 @@ export default {
 
       const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
       const ensureStaffTables = async (sql) => {
+        await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
         await sql.query(`
           CREATE TABLE IF NOT EXISTS rss_account_ledger_staff_users (
             id TEXT PRIMARY KEY,
