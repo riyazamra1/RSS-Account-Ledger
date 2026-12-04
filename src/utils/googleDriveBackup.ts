@@ -466,7 +466,7 @@ export async function backupToGoogleDrive(
       appProperties: { ...commonProps, backupKind: 'excel' },
     });
 
-    if (xlsxResult.status === 401 || xlsxResult.status === 403) {
+    if (xlsxResult.status === 401) {
       cachedAccessToken = null;
       saveDriveSyncConfig({ ...config, lastSyncStatus: 'failed' }, tenantId);
       return {
@@ -568,7 +568,7 @@ export async function listGoogleDriveBackups(
       cache: 'no-store',
     });
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       cachedAccessToken = null;
       return {
         files: [],
@@ -650,7 +650,7 @@ export async function downloadGoogleDriveBackupText(
       }
     );
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       cachedAccessToken = null;
       return { needsReauth: true, error: 'Google Drive session expired. Please reconnect.' };
     }
@@ -683,7 +683,7 @@ export async function deleteGoogleDriveBackupFile(
       }
     );
 
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       cachedAccessToken = null;
       return { ok: false, needsReauth: true, error: 'Google Drive session expired. Please reconnect.' };
     }
