@@ -16,6 +16,10 @@ on:
       - ".github/workflows/ledger-web-build.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ledger-web-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
