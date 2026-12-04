@@ -74,3 +74,4 @@ jobs:
 
 # Rebuild and deploy latest merged Ledger application updates.
 # Deployment trigger: ensure the latest source is published to the isolated Ledger subpath.
+# RSS Core backend rollout: rebuild after merging current main into deployment branch.
