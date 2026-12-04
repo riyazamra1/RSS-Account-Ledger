@@ -13,8 +13,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 const AUTO_SYNC_CONFIG_PREFIX = 'rss_account_ledger_gdrive_sync_config_v3';
 const DEFAULT_OAUTH_CLIENT_ID =
-  firebaseConfig.oAuthClientId ||
-  '580261790123-716kdea273rk9ind2nir78haha4tcg2o.apps.googleusercontent.com';
+  '323106086007-tio6g15u275i77hhb772pt8adc8fvos8.apps.googleusercontent.com';
 
 const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 
@@ -110,10 +109,7 @@ export function getDriveSyncConfig(tenantId?: string | null): GoogleDriveSyncCon
     if (saved) {
       const parsed = JSON.parse(saved) as GoogleDriveSyncConfig & { accessToken?: string };
       const { accessToken: _legacyToken, ...cleanConfig } = parsed;
-      if (
-        !cleanConfig.clientId ||
-        cleanConfig.clientId === '876600270674-apps.googleusercontent.com'
-      ) {
+      if (!cleanConfig.clientId || cleanConfig.clientId !== DEFAULT_OAUTH_CLIENT_ID) {
         cleanConfig.clientId = DEFAULT_OAUTH_CLIENT_ID;
       }
       return {
@@ -158,10 +154,7 @@ export function saveDriveSyncConfig(
       autoSyncJsonFileId: config.autoSyncJsonFileId,
       autoSyncXlsxFileId: config.autoSyncXlsxFileId,
       connectedEmail: config.connectedEmail,
-      clientId:
-        !config.clientId || config.clientId === '876600270674-apps.googleusercontent.com'
-          ? DEFAULT_OAUTH_CLIENT_ID
-          : config.clientId,
+      clientId: DEFAULT_OAUTH_CLIENT_ID,
     };
     localStorage.setItem(getSyncConfigStorageKey(tenantId), JSON.stringify(sanitized));
   } catch {
