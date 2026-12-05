@@ -194,7 +194,10 @@ export async function fetchRssCoreWorkspace(
     if (!payload || payload.tenantId !== tenantId || !Object.prototype.hasOwnProperty.call(payload, 'data')) {
       throw new Error('The cloud workspace identity does not match this login. Your saved data has not been changed.');
     }
-    if (Array.isArray(payload.users)) {
+    // The workspace endpoint may return an empty placeholder because staff
+    // accounts are loaded from the dedicated staff endpoint. Preserve the last
+    // known staff cache instead of replacing it with an empty array.
+    if (Array.isArray(payload.users) && payload.users.length > 0) {
       saveUsers(payload.users);
     }
     // Do not write cloud data over the browser's recovery copy inside this

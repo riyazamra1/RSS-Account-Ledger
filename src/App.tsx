@@ -776,8 +776,16 @@ export default function App() {
       if (isAddModalOpen || isCompanySettingsOpen) return;
       const latest = await fetchRssCoreWorkspace(tid);
       if (latest && latest.tenantId === tid) {
-        if (Array.isArray(latest.users)) {
+        // The workspace endpoint currently returns users: [] because staff accounts
+        // are stored separately. Never let that placeholder clear the real staff list.
+        if (Array.isArray(latest.users) && latest.users.length > 0) {
           setTenantUsers(latest.users);
+        }
+        // Refresh the authoritative staff directory independently of workspace data.
+        // rssCoreFetchStaffUsers keeps the last known list if the request temporarily fails.
+        const latestStaffUsers = await rssCoreFetchStaffUsers();
+        if (latestStaffUsers.length > 0) {
+          setTenantUsers(latestStaffUsers);
         }
         if (
           lastServerUpdatedAtRef.current &&
