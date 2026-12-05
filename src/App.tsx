@@ -2738,6 +2738,8 @@ export default function App() {
         onClose={() => setIsExcelPreviewOpen(false)}
         workbookData={{
           company,
+          customers,
+          suppliers,
           dayBook,
           sales,
           purchases,
