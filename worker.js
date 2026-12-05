@@ -71,11 +71,13 @@ export default {
       const readBody = async () => {
         try { return await request.json(); } catch { return {}; }
       };
-      const callCore = async (path, body) => {
+      const callCore = async (path, body, method = "POST", token = "") => {
+        const headers = { ...jsonHeaders };
+        if (token) headers.Authorization = "Bearer " + token;
         const response = await fetch(coreBase + path, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify({ ...body, project_key: projectKey }),
+          method,
+          headers,
+          ...(method === "GET" ? {} : { body: JSON.stringify({ ...body, project_key: projectKey }) }),
         });
         const text = await response.text();
         let data;
@@ -361,8 +363,12 @@ export default {
         } catch (error) {
           const message = String(error?.message || error || "");
           if (message.toLowerCase().includes("duplicate key")) return sendJson({ error: "That email address or username is already in use." }, 409);
-          console.error("Ledger staff endpoint failed:", message);
-          return sendJson({ error: "Unable to process the staff account request. Please retry." }, 500);
+          const diagnosticCode = String(error?.code || error?.cause?.code || "STAFF_REQUEST_FAILED").slice(0, 40);
+          console.error("Ledger staff endpoint failed:", diagnosticCode, message);
+          return sendJson({
+            error: "Unable to process the staff account request. Please retry.",
+            diagnosticCode,
+          }, 500);
         }
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/register") {
@@ -520,6 +526,42 @@ export default {
         });
         if (!reset.response.ok) return sendJson(reset.data, reset.response.status);
         return sendJson({ ok: true, message: reset.data.message || "Password changed. Sign in with your new password." }, 200);
+      }
+      if (request.method === "PUT" && assetPath === "/api/rss-core/profile") {
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
+        const body = await readBody();
+        const profilePayload = {};
+        if (body.fullName !== undefined) profilePayload.name = String(body.fullName).trim();
+        if (body.email !== undefined) profilePayload.email = String(body.email).trim().toLowerCase();
+        if (body.profileImageUrl !== undefined) profilePayload.profile_image_url = body.profileImageUrl;
+        if (body.securityQuestion !== undefined) profilePayload.security_question = String(body.securityQuestion);
+        if (body.securityAnswer !== undefined) profilePayload.security_answer = String(body.securityAnswer);
+        if (body.regenerateRecoveryKey === true) profilePayload.regenerate_recovery_key = true;
+        const { response, data } = await callCore("/api/v1/customer-auth/profile", profilePayload, "PUT", token);
+        if (!response.ok) return sendJson(data, response.status);
+        const user = data.user || data.customer || data;
+        return sendJson({
+          user: mapUser(user),
+          recoveryKey: data.recovery_key || data.recoveryKey || undefined,
+        }, 200);
+      }
+      if (request.method === "POST" && assetPath === "/api/rss-core/verify-email") {
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
+        const body = await readBody();
+        const { response, data } = await callCore("/api/v1/customer-auth/verify-email", {
+          code: String(body.code || "").trim(),
+        }, "POST", token);
+        if (!response.ok) return sendJson(data, response.status);
+        return sendJson({ user: mapUser(data.user || data.customer || data) }, 200);
+      }
+      if (request.method === "GET" && assetPath === "/api/rss-core/welcome-email") {
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
+        const { response, data } = await callCore("/api/v1/customer-auth/welcome-email", {}, "GET", token);
+        if (!response.ok) return sendJson(data, response.status);
+        return sendJson(data, 200);
       }
       return sendJson({ error: "Authentication endpoint not found." }, 404);
     }
