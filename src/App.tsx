@@ -2488,6 +2488,7 @@ export default function App() {
             onUpdateSupplier={handleUpdateSupplier}
             onDeleteSupplier={handleDeleteSupplier}
             currencySymbol={currency}
+            companyCategory={company.category || 'General Trading'}
             onSelectEntity={handleOpenEntityProfile}
           />
         )}
