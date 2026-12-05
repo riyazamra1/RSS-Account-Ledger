@@ -2872,10 +2872,12 @@ export default function App() {
         isOpen={isCompanySettingsOpen && isAdminUser}
         onClose={() => setIsCompanySettingsOpen(false)}
         company={company}
-        onSave={(updated) => {
+        banks={banks}
+        onSave={(updated, updatedBanks) => {
           if (!isAdminUser) return;
           setCompany(updated);
-          logActivity('UPDATE', 'Settings', 'Updated company profile details & opening balances', updated.name);
+          setBanks(updatedBanks);
+          logActivity('UPDATE', 'Settings', 'Updated company profile, bank accounts & account-wise opening balances', updated.name);
           showToast('Company profile updated.');
         }}
         onResetData={handleResetData}

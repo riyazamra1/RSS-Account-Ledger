@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CompanyProfile, COMPANY_CATEGORIES } from '../types';
+import { BankMaster, CompanyProfile, COMPANY_CATEGORIES, SRI_LANKA_BANKS } from '../types';
 import { X, RotateCcw, Save, Upload, Trash2, Image as ImageIcon } from 'lucide-react';
 import { RSSLogo } from './RSSLogo';
 
@@ -7,7 +7,8 @@ interface CompanySettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   company: CompanyProfile;
-  onSave: (updated: CompanyProfile) => void;
+  banks: BankMaster[];
+  onSave: (updated: CompanyProfile, updatedBanks: BankMaster[]) => void;
   onResetData: () => void;
   currency: string;
 }
@@ -62,6 +63,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
   onClose,
   company,
   onSave,
+  banks,
   onResetData,
   currency,
 }) => {
@@ -74,6 +76,14 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
   const [email, setEmail] = useState(company.email);
   const [openingCash, setOpeningCash] = useState(company.openingCash);
   const [openingBank, setOpeningBank] = useState(company.openingBank);
+  const [bankAccounts, setBankAccounts] = useState<BankMaster[]>(banks);
+  const [newBankName, setNewBankName] = useState<string>(SRI_LANKA_BANKS[0]);
+  const [newAccountName, setNewAccountName] = useState('');
+  const [newAccountNumber, setNewAccountNumber] = useState('');
+  const [newBranch, setNewBranch] = useState('');
+  const [newAccountType, setNewAccountType] = useState<BankMaster['accountType']>('Current');
+  const [newOpeningBalance, setNewOpeningBalance] = useState(0);
+  const [newBankError, setNewBankError] = useState<string | null>(null);
   const [logoDataUrl, setLogoDataUrl] = useState<string | undefined>(company.logoDataUrl);
   const [logoError, setLogoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -89,10 +99,11 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
       setEmail(company.email);
       setOpeningCash(company.openingCash);
       setOpeningBank(company.openingBank);
+      setBankAccounts(banks);
       setLogoDataUrl(company.logoDataUrl);
       setLogoError(null);
     }
-  }, [company, isOpen]);
+  }, [company, banks, isOpen]);
 
   if (!isOpen) return null;
 
@@ -137,7 +148,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
       openingBank: Number(openingBank) || 0,
       chequeNumberPrefix: 'CHQ-',
       logoDataUrl: logoDataUrl || undefined,
-    });
+    }, bankAccounts);
     onClose();
   };
 
@@ -320,7 +331,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
             <span className="font-bold text-slate-900 dark:text-slate-100 block">
               Initial Ledger Opening Balances
             </span>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Opening Cash in Hand ({currency})
@@ -334,22 +345,52 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                   className="w-full px-3 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md"
                 />
               </div>
-              <div>
-                <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Opening Bank Balance ({currency})
-                </label>
-                <input
-                  type="number"
-                  placeholder="0.00"
-                  value={openingBank === 0 ? '' : openingBank}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setOpeningBank(e.target.value === '' ? 0 : Number(e.target.value))}
-                  className="w-full px-3 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md"
-                />
-              </div>
+              {bankAccounts.length === 0 && (
+                <div>
+                  <label className="block font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Opening Bank Balance ({currency}) — legacy balance
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="0.00"
+                    value={openingBank === 0 ? '' : openingBank}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setOpeningBank(e.target.value === '' ? 0 : Number(e.target.value))}
+                    className="w-full px-3 py-1.5 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
+
+          <section className="p-3 bg-blue-50/70 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-900 space-y-3">
+            <div><h3 className="font-bold text-slate-900 dark:text-slate-100">Bank Accounts &amp; Account-wise Opening Balances</h3><p className="text-[11px] text-slate-600 dark:text-slate-400">Accounts added here are saved to the same Bank Accounts list and are available in Daybook entries.</p></div>
+            {bankAccounts.length ? bankAccounts.map((bank) => (
+              <div key={bank.id} className="grid grid-cols-1 sm:grid-cols-[1fr_150px] gap-2 items-center p-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                <div className="min-w-0"><div className="font-semibold text-slate-800 dark:text-slate-100 truncate">{bank.bankName} — {bank.accountName}</div><div className="text-[10px] text-slate-500">A/C: {bank.accountNumber} · {bank.branch || 'Branch not set'}</div></div>
+                <label className="text-[10px] text-slate-500">Opening Balance ({currency})<input type="number" min="0" value={bank.openingBalance || 0} onChange={(e) => setBankAccounts((prev) => prev.map((item) => item.id === bank.id ? { ...item, openingBalance: Number(e.target.value) || 0 } : item))} className="mt-1 w-full px-2 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md" /></label>
+              </div>
+            )) : <p className="text-xs text-slate-600 dark:text-slate-400">No bank accounts exist. Create the first account below.</p>}
+            <div className="pt-2 border-t border-blue-200 dark:border-blue-900 space-y-2">
+              <div className="font-semibold text-slate-800 dark:text-slate-100">Add Bank Account</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select value={newBankName} onChange={(e) => setNewBankName(e.target.value)} className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md">{SRI_LANKA_BANKS.map((item) => <option key={item} value={item}>{item}</option>)}</select>
+                <input value={newAccountName} onChange={(e) => setNewAccountName(e.target.value)} placeholder="Account name *" className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md" />
+                <input value={newAccountNumber} onChange={(e) => setNewAccountNumber(e.target.value)} placeholder="Account number *" inputMode="numeric" className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md" />
+                <input value={newBranch} onChange={(e) => setNewBranch(e.target.value)} placeholder="Branch" className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md" />
+                <select value={newAccountType} onChange={(e) => setNewAccountType(e.target.value as BankMaster['accountType'])} className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md"><option>Current</option><option>Savings</option><option>Fixed Deposit</option><option>Overdraft</option></select>
+                <input type="number" min="0" value={newOpeningBalance || ''} onChange={(e) => setNewOpeningBalance(Number(e.target.value) || 0)} placeholder="Opening balance" className="w-full px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md font-mono" />
+              </div>
+              {newBankError && <p className="text-[11px] text-rose-600">{newBankError}</p>}
+              <button type="button" onClick={() => {
+                if (!newAccountName.trim() || !/^\d+$/.test(newAccountNumber.trim())) { setNewBankError('Enter an account name and a numeric account number.'); return; }
+                if (bankAccounts.some((item) => item.accountNumber === newAccountNumber.trim())) { setNewBankError('This account number already exists in the Bank Accounts list.'); return; }
+                setBankAccounts((prev) => [...prev, { id: 'bank_' + Math.random().toString(36).substring(2, 9), bankName: newBankName, accountName: newAccountName.trim(), accountNumber: newAccountNumber.trim(), branch: newBranch.trim(), accountType: newAccountType, openingBalance: Number(newOpeningBalance) || 0, includeInMainBalance: true }]);
+                setNewAccountName(''); setNewAccountNumber(''); setNewBranch(''); setNewOpeningBalance(0); setNewBankError(null);
+              }} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md">+ Add to Bank Accounts List</button>
+            </div>
+          </section>
           {/* Clear All Data / Start Fresh Action */}
           <div className="pt-2 flex items-center justify-between">
             <button
