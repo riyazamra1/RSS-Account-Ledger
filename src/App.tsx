@@ -190,12 +190,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<SheetTab>('dashboard');
   const [currency, setCurrency] = useState<string>('Rs.');
   const isAdminUser = Boolean(currentUser && (currentUser.isWorkspaceOwner || currentUser.role === 'Admin'));
-  const allowedRoleTabs: SheetTab[] = !currentUser || isAdminUser || currentUser.role === 'Manager'
-    ? DEFAULT_SHEET_ORDER
-    : ['dashboard', 'reports', 'daybook', 'sales', 'purchases', 'customers', 'suppliers', 'banks', 'cheques', 'expenses', 'history'];
+  const allowedRoleTabs = useMemo<SheetTab[]>(
+    () => !currentUser || isAdminUser || currentUser.role === 'Manager'
+      ? DEFAULT_SHEET_ORDER
+      : ['dashboard', 'reports', 'daybook', 'sales', 'purchases', 'customers', 'suppliers', 'banks', 'cheques', 'expenses', 'history'],
+    [currentUser?.role, currentUser?.isWorkspaceOwner]
+  );
   useEffect(() => {
     if (!allowedRoleTabs.includes(activeTab)) setActiveTab('dashboard');
-  }, [activeTab, allowedRoleTabs.join('|')]);
+  }, [activeTab, allowedRoleTabs]);
 
   const hydrateWorkspaceData = useCallback(
     (data: Record<string, unknown>, fallbackBusinessName?: string, fallbackEmail?: string) => {
