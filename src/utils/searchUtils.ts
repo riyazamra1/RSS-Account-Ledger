@@ -32,6 +32,7 @@ export function matchesDayBook(entry: DayBookEntry, rawQuery: string): boolean {
     normalize(entry.partyName).includes(q) ||
     normalize(entry.voucherNo).includes(q) ||
     normalize(entry.particulars).includes(q) ||
+    normalize(entry.transactionDetails).includes(q) ||
     normalize(entry.remarks).includes(q) ||
     normalize(entry.accountType).includes(q) ||
     normalize(entry.date).includes(q)
@@ -153,7 +154,7 @@ export function buildGlobalSearchResults(
         tabLabel: 'Day Book',
         referenceNo: d.voucherNo,
         party: d.partyName,
-        description: d.particulars,
+        description: [d.transactionDetails, d.particulars].filter(Boolean).join(' · '),
         amount: d.cashIn || d.cashOut || d.bankIn || d.bankOut,
         date: d.date,
       });

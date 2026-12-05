@@ -8,6 +8,7 @@ interface SuppliersViewProps {
   onUpdateSupplier: (supplier: SupplierMaster) => void;
   onDeleteSupplier: (id: string) => void;
   currencySymbol: string;
+  onSelectEntity?: (name: string, type: 'supplier') => void;
 }
 
 export const SuppliersView: React.FC<SuppliersViewProps> = ({
@@ -16,6 +17,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   onUpdateSupplier,
   onDeleteSupplier,
   currencySymbol,
+  onSelectEntity,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -155,7 +157,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 filteredSuppliers.map((sup) => (
                   <tr key={sup.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-medium text-teal-600">{sup.supplierId}</td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800">{sup.name}</td>
+                    <td className="py-3.5 px-4 font-semibold text-slate-800"><button type="button" onClick={() => onSelectEntity?.(sup.name, 'supplier')} className="text-left hover:text-teal-700 hover:underline" title="Open complete supplier profile">{sup.name}</button></td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 text-teal-700 rounded-full text-xs font-medium">
                         <Tag className="w-3 h-3" />
@@ -232,8 +234,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 <input
                   type="text"
                   required
+                  readOnly
                   value={formData.supplierId}
-                  onChange={(e) => setFormData({ ...formData, supplierId: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                 />
               </div>
@@ -262,9 +264,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Mobile Number</label>
                 <input
                   type="text"
-                  placeholder="e.g. +94 11 234 5678"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={15}
+                  placeholder="e.g. 0771234567"
                   value={formData.mobileNumber}
-                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value.replace(/\D/g, '') })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                 />
               </div>

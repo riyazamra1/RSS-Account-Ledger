@@ -56,7 +56,7 @@ interface BackupUpdateModalProps {
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
   ) => Promise<void> | void;
-  onGoogleDriveBackup: (accessToken?: string) => Promise<{ success: boolean; message: string; needsReauth?: boolean }> | void;
+  onGoogleDriveBackup: (accessToken?: string, password?: string) => Promise<{ success: boolean; message: string; needsReauth?: boolean }> | void;
   updateState: AppUpdateState;
   onCheckForUpdates: () => void;
   onDownloadUpdate: () => void;
@@ -199,6 +199,9 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
   const handleTriggerGoogleDriveBackup = async () => {
     setRestoreError(null);
     setStatusMessage(null);
+    const password = window.prompt('Set or enter the password for your encrypted Google Drive backup (minimum 8 characters).');
+    if (password === null) return;
+    if (password.length < 8) { setRestoreError('Backup password must contain at least 8 characters.'); return; }
     setIsBackingUpDrive(true);
 
     // Reuse the active OAuth token when the Drive session is already connected.
@@ -213,7 +216,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
       saveDriveSyncConfig(updated, tenantId);
       setIsDriveConnected(true);
 
-      const res = await onGoogleDriveBackup(token);
+      const res = await onGoogleDriveBackup(token, password);
       setDriveConfig(getDriveSyncConfig(tenantId));
       if (res && typeof res === 'object') {
         if (res.success) {
@@ -503,7 +506,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    1. Create Complete Workspace Backup (.json)
+                    1. Create Encrypted Workspace Backup (.rssbackup)
                   </h3>
                   <p className="text-slate-500 dark:text-slate-400 mt-0.5">
                     Saves every sheet (Day Book, Sales, Purchases, Customers, Suppliers, Staff, Salary, Staff Loans, Banks, Cheques, Expenses, Budgets &amp; History) for this company only.
@@ -528,7 +531,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors shadow-2xs whitespace-nowrap"
                   >
                     <HardDriveDownload className="w-4 h-4" />
-                    <span>{isExporting ? 'Preparing Backup...' : 'Download Full Backup (.json)'}</span>
+                    <span>{isExporting ? 'Preparing Backup...' : 'Download Encrypted Backup (.rssbackup)'}</span>
                   </button>
 
                   <button
@@ -577,7 +580,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                       <span>Customer Google Drive Cloud Backup &amp; Auto-Sync</span>
                     </h3>
                     <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      Connect your own Google Drive to save full restorable backups (.json + .xlsx) privately inside your Drive folder.
+                      Connect your own Google Drive to save password-encrypted, restorable .rssbackup files privately inside your Drive folder. No .xlsx backup is created.
                     </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -813,7 +816,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                     ) : (
                       <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
                         {driveFiles.map((file) => {
-                          const isJson = file.backupKind === 'full-json';
+                          const isEncryptedBackup = file.backupKind === 'encrypted-rssbackup';
                           const isBusy = driveBusyFileId === file.id;
                           return (
                             <div
@@ -821,7 +824,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                               className="p-2 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2"
                             >
                               <div className="flex items-center gap-2 min-w-0 flex-1">
-                                {isJson ? (
+                                {isEncryptedBackup ? (
                                   <FileJson className="w-4 h-4 text-emerald-600 shrink-0" />
                                 ) : (
                                   <FileSpreadsheet className="w-4 h-4 text-blue-600 shrink-0" />
@@ -838,7 +841,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                               </div>
 
                               <div className="flex items-center gap-1.5 shrink-0">
-                                {isJson && (
+                                {isEncryptedBackup && (
                                   <button
                                     type="button"
                                     disabled={isBusy}
@@ -893,7 +896,7 @@ export const BackupUpdateModal: React.FC<BackupUpdateModalProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".rssbackup,.json,application/json"
+                    accept=".rssbackup,application/octet-stream"
                     onChange={handleFileChange}
                     className="hidden"
                   />

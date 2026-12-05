@@ -74,6 +74,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
   const [accountTypeFilter, setAccountTypeFilter] = useState<string>('all');
+  const [transactionDetailsFilter, setTransactionDetailsFilter] = useState<string>('all');
   const [isPrintPreview, setIsPrintPreview] = useState(false);
 
   // Inline Quick Daily Entry State (defaults to today + Cash mode)
@@ -81,6 +82,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [qDate, setQDate] = useState(todayIso);
   const [qVoucher, setQVoucher] = useState(`VR-${2610 + dayBook.length}`);
   const [qParticulars, setQParticulars] = useState('');
+  const [qTransactionDetails, setQTransactionDetails] = useState('');
   const [qParty, setQParty] = useState('');
   const [qType, setQType] = useState<DayBookEntry['accountType']>('Sales');
   const [qCashIn, setQCashIn] = useState('');
@@ -104,6 +106,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       date: qDate || todayIso,
       voucherNo: qVoucher.trim() || `VR-${2610 + dayBook.length + 1}`,
       particulars: qParticulars.trim() || `${qType} Entry`,
+      transactionDetails: qTransactionDetails.trim() || ({ Salary: 'Staff Salary', Expense: 'Expenses', 'Customer Receipt': 'Customer Payment', 'Vendor Payment': 'Supplier Payment', Sales: 'Sales Entry', Purchase: 'Purchase Entry', Loan: 'Loan / EMI', 'Contra (Cash/Bank)': 'Cash / Bank Transfer', 'Capital/Misc': 'Capital / Miscellaneous' } as Record<DayBookEntry['accountType'], string>)[qType],
       partyName: qParty.trim() || 'Cash Party',
       accountType: qType,
       cashIn,
@@ -121,6 +124,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       setQVoucher(`VR-${2610 + dayBook.length + 2}`);
     }
     setQParticulars('');
+    setQTransactionDetails('');
     setQParty('');
     setQCashIn('');
     setQCashOut('');
@@ -156,6 +160,9 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       const matchesGlobalDate = matchesDayBookDate(item, globalDateRange);
       const matchesSearch = matchesDayBook(item, searchTerm);
       const matchesType = accountTypeFilter === 'all' || item.accountType === accountTypeFilter;
+      const defaultDetails = ({ Salary: 'Staff Salary', Expense: 'Expenses', 'Customer Receipt': 'Customer Payment', 'Vendor Payment': 'Supplier Payment', Sales: 'Sales Entry', Purchase: 'Purchase Entry', Loan: 'Loan / EMI', 'Contra (Cash/Bank)': 'Cash / Bank Transfer', 'Capital/Misc': 'Capital / Miscellaneous' } as Record<DayBookEntry['accountType'], string>)[item.accountType];
+      const detailsText = (item.transactionDetails || defaultDetails).toLowerCase();
+      const matchesDetails = transactionDetailsFilter === 'all' || detailsText.includes(transactionDetailsFilter.toLowerCase());
 
       let matchesDate = true;
       const todayStr = new Date().toISOString().slice(0, 10);
@@ -169,9 +176,9 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
         matchesDate = item.date.startsWith(todayStr.slice(0, 7));
       }
 
-      return matchesGlobal && matchesGlobalDate && matchesSearch && matchesType && matchesDate;
+      return matchesGlobal && matchesGlobalDate && matchesSearch && matchesType && matchesDetails && matchesDate;
     });
-  }, [enrichedEntries, globalSearch, globalDateRange, searchTerm, accountTypeFilter, dateFilter]);
+  }, [enrichedEntries, globalSearch, globalDateRange, searchTerm, accountTypeFilter, transactionDetailsFilter, dateFilter]);
 
   // Aggregate totals
   const totalCashIn = filteredEntries.reduce((acc, e) => acc + e.cashIn, 0);
@@ -250,7 +257,8 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 <th className="py-2.5 px-3">Voucher</th>
                 <th className="py-2.5 px-3">Particulars</th>
                 <th className="py-2.5 px-3">Party Name</th>
-                <th className="py-2.5 px-3">Type</th>
+                <th className="py-2.5 px-3">Entry Type</th>
+                <th className="py-2.5 px-3">Transaction Details</th>
                 <th className="py-2.5 px-3 text-right">Cash In</th>
                 <th className="py-2.5 px-3 text-right">Cash Out</th>
                 <th className="py-2.5 px-3 text-right font-bold bg-slate-200/50">Cash Bal</th>
@@ -264,7 +272,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               <tr className="bg-slate-50/60 dark:bg-slate-800/40 font-semibold">
                 <td className="py-2 px-3">-</td>
                 <td className="py-2 px-3">OPENING</td>
-                <td className="py-2 px-3" colSpan={3}>Opening Reserves</td>
+                <td className="py-2 px-3" colSpan={4}>Opening Reserves</td>
                 <td className="py-2 px-3 text-right">-</td>
                 <td className="py-2 px-3 text-right">-</td>
                 <td className="py-2 px-3 text-right font-bold">{formatCurrency(company.openingCash, currency)}</td>
@@ -280,6 +288,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                   <td className="py-2 px-3 font-sans">{row.particulars}</td>
                   <td className="py-2 px-3 font-sans">{row.partyName}</td>
                   <td className="py-2 px-3 font-sans">{row.accountType}</td>
+                  <td className="py-2 px-3 font-sans">{row.transactionDetails || ({ Salary: 'Staff Salary', Expense: 'Expenses', 'Customer Receipt': 'Customer Payment', 'Vendor Payment': 'Supplier Payment', Sales: 'Sales Entry', Purchase: 'Purchase Entry', Loan: 'Loan / EMI', 'Contra (Cash/Bank)': 'Cash / Bank Transfer', 'Capital/Misc': 'Capital / Miscellaneous' } as Record<DayBookEntry['accountType'], string>)[row.accountType]}</td>
                   <td className="py-2 px-3 text-right text-emerald-600">{row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '-'}</td>
                   <td className="py-2 px-3 text-right text-rose-600">{row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '-'}</td>
                   <td className="py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedCashBal, currency)}</td>
@@ -292,7 +301,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             </tbody>
             <tfoot>
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300">
-                <td colSpan={5} className="py-2.5 px-3">TOTAL / CLOSING BALANCES</td>
+                <td colSpan={6} className="py-2.5 px-3">TOTAL / CLOSING BALANCES</td>
                 <td className="py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalCashIn, currency)}</td>
                 <td className="py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalCashOut, currency)}</td>
                 <td className="py-2.5 px-3 text-right font-bold bg-slate-200">{formatCurrency(finalCashBalance, currency)}</td>
@@ -356,6 +365,24 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             <option value="Salary">Staff Salary</option>
             <option value="Loan">Loan EMI</option>
             <option value="Contra (Cash/Bank)">Contra (Cash / Bank)</option>
+          </select>
+          <select
+            value={transactionDetailsFilter}
+            onChange={(e) => setTransactionDetailsFilter(e.target.value)}
+            aria-label="Filter transaction details"
+            className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-700 dark:text-slate-300 focus:outline-none"
+          >
+            <option value="all">All Transaction Details</option>
+            <option value="Staff Salary">Staff Salary</option>
+            <option value="Expenses">Expenses</option>
+            <option value="Customer Payment">Customer Payments</option>
+            <option value="Supplier Payment">Supplier Payments</option>
+            <option value="Sales Entry">Sales Entries</option>
+            <option value="Purchase Entry">Purchase Entries</option>
+            <option value="Loan">Loans / EMI</option>
+            <option value="Cheque">Cheque Transactions</option>
+            <option value="Cash / Bank Transfer">Cash / Bank Transfers</option>
+            <option value="Capital / Miscellaneous">Capital / Miscellaneous</option>
           </select>
         </div>
 
@@ -488,6 +515,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             className="sm:col-span-2 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
             required
           />
+          <input type="text" value={qTransactionDetails} onChange={(e) => setQTransactionDetails(e.target.value)} placeholder="Transaction details (e.g. Staff Salary)" aria-label="Transaction details" className="sm:col-span-2 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400" />
           <select
             value={qType}
             onChange={(e) => {
@@ -674,8 +702,9 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Voucher #</th>
                 <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">C: Particulars</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">D: Party</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">E: Type</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">F: Cash In</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">E: Entry Type</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">F: Transaction Details</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">G: Cash In</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">G: Cash Out</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">H: Cash Balance</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">I: Bank In</th>
@@ -815,7 +844,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
               {filteredEntries.length === 0 && (
                 <tr>
-                  <td colSpan={14} className="py-8 text-center text-slate-400">
+                  <td colSpan={15} className="py-8 text-center text-slate-400">
                     No transactions match your search/filter criteria.
                   </td>
                 </tr>
@@ -832,6 +861,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px]">
                   =SUM(...)
                 </td>
+                <td className="py-2.5 px-3 text-slate-400 font-normal">-</td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
                   {formatCurrency(totalCashIn, currency)}
                 </td>

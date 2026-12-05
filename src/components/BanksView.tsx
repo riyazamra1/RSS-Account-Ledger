@@ -29,6 +29,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
   const [branch, setBranch] = useState('');
   const [accountType, setAccountType] = useState<'Current' | 'Savings' | 'Fixed Deposit' | 'Overdraft'>('Current');
   const [openingBalance, setOpeningBalance] = useState<number>(0);
+  const [includeInMainBalance, setIncludeInMainBalance] = useState(true);
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -42,7 +43,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
     return matchesSearch && matchesBank;
   });
 
-  const totalBankBalance = banks.reduce((acc, b) => acc + (Number(b.openingBalance) || 0), 0);
+  const totalBankBalance = banks.reduce((acc, b) => acc + (b.includeInMainBalance === false ? 0 : Number(b.openingBalance) || 0), 0);
 
   const handleOpenAdd = () => {
     setEditingBank(null);
@@ -52,6 +53,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
     setBranch('');
     setAccountType('Current');
     setOpeningBalance(0);
+    setIncludeInMainBalance(true);
     setNotes('');
     setFormError(null);
     setIsModalOpen(true);
@@ -65,6 +67,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
     setBranch(b.branch);
     setAccountType(b.accountType);
     setOpeningBalance(b.openingBalance);
+    setIncludeInMainBalance(b.includeInMainBalance !== false);
     setNotes(b.notes || '');
     setFormError(null);
     setIsModalOpen(true);
@@ -90,6 +93,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
         branch: branch.trim(),
         accountType,
         openingBalance: Number(openingBalance) || 0,
+        includeInMainBalance,
         notes: notes.trim(),
       });
     } else {
@@ -100,6 +104,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
         branch: branch.trim(),
         accountType,
         openingBalance: Number(openingBalance) || 0,
+        includeInMainBalance,
         notes: notes.trim(),
       });
     }
@@ -126,7 +131,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
 
         <div className="flex items-center gap-4">
           <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 text-right">
-            <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">Total Bank Balance</span>
+            <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">Included in Dashboard Total</span>
             <span className="text-lg font-bold text-slate-900 dark:text-slate-100">
               {currency} {totalBankBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
@@ -183,14 +188,15 @@ export const BanksView: React.FC<BanksViewProps> = ({
                 <th className="py-3 px-4">Account Number</th>
                 <th className="py-3 px-4">Branch</th>
                 <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4 text-right">Balance</th>
+                <th className="py-3 px-4 text-right">Account Balance</th>
+                <th className="py-3 px-4 text-center">Dashboard Total</th>
                 <th className="py-3 px-4 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               {filteredBanks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-500 dark:text-slate-400">
                     <Building2 className="w-10 h-10 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
                     No bank accounts found. Click "Add Bank Account" to register a corporate account.
                   </td>
@@ -225,6 +231,12 @@ export const BanksView: React.FC<BanksViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-right font-semibold text-slate-900 dark:text-slate-100">
                       {currency} {(Number(b.openingBalance) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                        <input type="checkbox" checked={b.includeInMainBalance !== false} onChange={(e) => onUpdateBank({ ...b, includeInMainBalance: e.target.checked })} />
+                        {b.includeInMainBalance === false ? 'Excluded' : 'Included'}
+                      </label>
                     </td>
                     <td className="py-3 px-4 text-center">
                       <div className="flex items-center justify-center gap-1">
@@ -362,7 +374,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Opening Balance ({currency})
+                    Account Balance ({currency})
                   </label>
                   <input
                     type="number"
@@ -375,6 +387,11 @@ export const BanksView: React.FC<BanksViewProps> = ({
                   />
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                <input type="checkbox" checked={includeInMainBalance} onChange={(e) => setIncludeInMainBalance(e.target.checked)} />
+                Include this account balance in the Dashboard total
+              </label>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
