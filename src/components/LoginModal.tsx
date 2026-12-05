@@ -1045,7 +1045,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                {(Boolean(currentUser.isWorkspaceOwner) || currentUser.role === 'Admin') && (
+                {Boolean(currentUser.isWorkspaceOwner) && (
                 <button
                   type="button"
                   disabled={isBusy}
