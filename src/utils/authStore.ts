@@ -140,7 +140,7 @@ export async function rssCoreRegister(payload: {
   password: string;
   securityQuestion?: string;
   securityAnswer?: string;
-}): Promise<{ user: UserAccount; token: string; recoveryKey: string; emailVerificationRequired?: boolean; message?: string }> {
+}): Promise<{ user: UserAccount; token: string; recoveryKey: string; emailVerificationRequired?: boolean; verificationExpiresAt?: number; message?: string }> {
   const res = await fetch('/accounts/ledger/api/rss-core/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
