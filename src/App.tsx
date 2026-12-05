@@ -1903,11 +1903,51 @@ export default function App() {
       // only when the account has no cloud workspace yet. The server uses INSERT ... DO NOTHING.
       if (remote && remote.tenantId === user.tenantId && remote.data === null) {
         try {
-          await initializeRssCoreWorkspaceSnapshot(user.tenantId, cachedSnapshot);
+          // If this account has no Neon workspace yet, automatically migrate any
+          // unclaimed records from the older shared/v2 browser storage namespaces.
+          // This is the transition that previously left old local records stranded.
+          const initializationSnapshot: Record<string, unknown> = { ...cachedSnapshot };
+          const legacySnapshot = hasUnclaimedLegacyLedgerData()
+            ? consumeLegacyLedgerSnapshot()
+            : null;
+          if (legacySnapshot) {
+            for (const [key, legacyValue] of Object.entries(legacySnapshot)) {
+              const currentValue = initializationSnapshot[key];
+              if (Array.isArray(legacyValue)) {
+                if (!Array.isArray(currentValue) || currentValue.length === 0) {
+                  if (legacyValue.length > 0) initializationSnapshot[key] = legacyValue;
+                }
+              } else if (key === 'company' || key === 'budgets') {
+                if (!currentValue || typeof currentValue !== 'object' || Object.keys(currentValue as object).length === 0) {
+                  initializationSnapshot[key] = legacyValue;
+                }
+              } else if (currentValue === undefined || currentValue === null || currentValue === '') {
+                initializationSnapshot[key] = legacyValue;
+              }
+            }
+          }
+
+          // Legacy storage is marked claimed during extraction, so immediately
+          // duplicate the migrated payload into tenant-scoped recovery storage.
+          // This protects the data if Neon initialization fails or races another login.
+          Object.assign(cachedSnapshot, initializationSnapshot);
+          for (const [key, value] of Object.entries(initializationSnapshot)) {
+            saveTenantLocalStorage(user.tenantId, key, value);
+          }
+
+          // The API uses INSERT ... DO NOTHING, so another session's initialized
+          // workspace cannot be overwritten by this migration attempt.
+          await initializeRssCoreWorkspaceSnapshot(user.tenantId, initializationSnapshot);
           const initialized = await fetchRssCoreWorkspace(user.tenantId);
           if (initialized?.data) {
             lastServerUpdatedAtRef.current = initialized.updatedAt;
             hydrateWorkspaceData(initialized.data, user.businessName || user.fullName, user.email);
+            if (legacySnapshot) {
+              for (const [key, value] of Object.entries(initialized.data)) {
+                saveTenantLocalStorage(user.tenantId, key, value);
+              }
+              showToast('Migrated your previous browser ledger records into the cloud database.');
+            }
           }
         } catch (error) {
           console.error('Neon workspace initialization failed:', error);
