@@ -78,6 +78,18 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [accountTypeFilter, setAccountTypeFilter] = useState<string>('all');
   const [transactionDetailsFilter, setTransactionDetailsFilter] = useState<string>('all');
   const [isPrintPreview, setIsPrintPreview] = useState(false);
+  const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('landscape');
+  const [hiddenPrintColumns, setHiddenPrintColumns] = useState<string[]>([]);
+  const printColumns = [
+    { id: 'date', label: 'DATE' }, { id: 'voucher', label: 'VOUCHER' },
+    { id: 'particulars', label: 'PARTICULARS' }, { id: 'party', label: 'PARTY NAME' },
+    { id: 'details', label: 'TRANSACTION DETAILS' }, { id: 'cash-in', label: 'CASH IN' },
+    { id: 'cash-out', label: 'CASH OUT' }, { id: 'cash-balance', label: 'CASH BAL' },
+    { id: 'bank-in', label: 'BANK IN' }, { id: 'bank-out', label: 'BANK OUT' },
+    { id: 'bank-balance', label: 'BANK BAL' }, { id: 'remarks', label: 'REMARKS' },
+  ];
+  const visiblePrintColumns = printColumns.filter((column) => !hiddenPrintColumns.includes(column.id));
+  const printHiddenClass = hiddenPrintColumns.map((id) => 'print-hide-' + id).join(' ');
 
   // Inline Quick Daily Entry State (defaults to today + Cash mode)
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -243,8 +255,25 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
   if (isPrintPreview) {
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-8 space-y-6 shadow-2xl">
-        <style>{`@media print { @page { size: A4 landscape; margin: 10mm; } }`}</style>
+      <div className={`daybook-print-root ${printHiddenClass} bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-4 sm:p-8 space-y-6 shadow-2xl`}>
+        <style>{`
+          @page { size: A4 ${printOrientation}; margin: ${printOrientation === 'landscape' ? '6mm' : '8mm'}; }
+          @media print {
+            html, body { width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+            body * { visibility: hidden !important; }
+            .daybook-print-root, .daybook-print-root * { visibility: visible !important; }
+            .daybook-print-root { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; color: #111 !important; }
+            .daybook-print-root .no-print { display: none !important; }
+            .daybook-print-table-wrap { overflow: visible !important; border: 0 !important; }
+            .daybook-print-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; border-collapse: collapse !important; font-size: ${printOrientation === 'landscape' ? '7pt' : '5.5pt'} !important; }
+            .daybook-print-table th, .daybook-print-table td { padding: 2.2pt 2pt !important; white-space: normal !important; overflow-wrap: anywhere !important; }
+            .daybook-print-root h1 { font-size: 14pt !important; }
+            .daybook-print-root, .daybook-print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          }
+          ${printColumns.map((column, index) => hiddenPrintColumns.includes(column.id)
+            ? '.daybook-print-root.print-hide-' + column.id + ' .daybook-print-table tr > *:nth-child(' + (index + 1) + ') { display: none !important; }'
+            : '').join('\n')}
+        `}</style>
         <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800 no-print">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -254,7 +283,14 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               Clean A4 printer-friendly grid representation of filtered records (sidebars and headers hidden).
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">A4</label>
+            <select aria-label="Print page orientation" value={printOrientation}
+              onChange={(event) => setPrintOrientation(event.target.value as 'portrait' | 'landscape')}
+              className="px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
             <button
               onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs"
@@ -269,6 +305,32 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               Exit Preview
             </button>
           </div>
+        </div>
+
+        <div className="no-print rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">PRINT COLUMNS</h3>
+              <p className="text-[11px] text-slate-500">Uncheck columns to hide them from the preview and printed PDF.</p>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setHiddenPrintColumns([])} className="text-[11px] font-semibold text-emerald-700 hover:underline">SHOW ALL</button>
+              <button type="button" onClick={() => setHiddenPrintColumns(printColumns.map((column) => column.id))} className="text-[11px] font-semibold text-slate-600 hover:underline">HIDE ALL</button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {printColumns.map((column) => (
+              <label key={column.id} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                <input type="checkbox" checked={!hiddenPrintColumns.includes(column.id)}
+                  onChange={(event) => setHiddenPrintColumns((current) => event.target.checked
+                    ? current.filter((id) => id !== column.id)
+                    : [...current, column.id])}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                {column.label}
+              </label>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500">Showing {visiblePrintColumns.length} of {printColumns.length} columns.</p>
         </div>
 
         {/* Printable Sheet Header */}
@@ -286,8 +348,8 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
         </div>
 
         {/* Printable Grid Table */}
-        <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-lg">
-          <table className="uppercase w-full min-w-[1400px] table-fixed text-left border-collapse text-[10px]">
+        <div className="daybook-print-table-wrap overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-lg">
+          <table className="daybook-print-table uppercase w-full table-fixed text-left border-collapse text-[10px]">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-400 dark:border-slate-600 font-bold uppercase tracking-wide">
                 <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">DATE</th>
@@ -308,7 +370,10 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               <tr className="bg-slate-50/60 dark:bg-slate-800/40 font-semibold">
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">-</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">OPENING</td>
-                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3" colSpan={4}>Opening Reserves</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">Opening Reserves</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">-</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold">{formatCurrency(company.openingCash, currency)}</td>
@@ -336,13 +401,19 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             </tbody>
             <tfoot>
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300">
-                <td colSpan={6} className="py-2.5 px-3">TOTAL / CLOSING BALANCES</td>
+                <td className="py-2.5 px-3">TOTAL / CLOSING BALANCES</td>
+                <td className="py-2.5 px-3"></td>
+                <td className="py-2.5 px-3"></td>
+                <td className="py-2.5 px-3"></td>
+                <td className="py-2.5 px-3"></td>
+                <td className="py-2.5 px-3"></td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalCashIn, currency)}</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalCashOut, currency)}</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right font-bold bg-slate-200">{formatCurrency(finalCashBalance, currency)}</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalBankIn, currency)}</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalBankOut, currency)}</td>
-                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right font-bold bg-slate-200" colSpan={2}>{formatCurrency(finalBankBalance, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right font-bold bg-slate-200">{formatCurrency(finalBankBalance, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3"></td>
               </tr>
             </tfoot>
           </table>
