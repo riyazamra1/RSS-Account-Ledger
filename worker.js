@@ -279,6 +279,17 @@ export default {
             const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
             const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
             const incomingData = { ...body.data };
+            const canEditOpeningBalances = Boolean(principal.owner) || principal.role === "Admin";
+            if (!canEditOpeningBalances && Array.isArray(incomingData.banks)) {
+              const existingBanks = Array.isArray(currentData.banks) ? currentData.banks : [];
+              const existingBalances = new Map(existingBanks.map((bank) => [String(bank.id), Number(bank.openingBalance) || 0]));
+              incomingData.banks = incomingData.banks.map((bank) => ({
+                ...bank,
+                openingBalance: existingBalances.has(String(bank.id))
+                  ? existingBalances.get(String(bank.id))
+                  : 0,
+              }));
+            }
             if (!principal.owner && principal.role !== "Admin") {
               if (JSON.stringify(incomingData.company ?? null) !== JSON.stringify(currentData.company ?? null)) {
                 return sendJson({ error: "Only an Admin can edit company details." }, 403);
@@ -307,7 +318,21 @@ export default {
             if (key === "company" && !principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can edit company details." }, 403);
             if (principal.role === "Accountant" && !principal.owner && !["daybook", "sales", "purchases", "customers", "suppliers", "banks", "cheques", "expenses", "history", "currency_v2", "sheet_order"].includes(key)) return sendJson({ error: "Your role does not have permission to update this feature." }, 403);
             const body = await readBody();
-            const value = JSON.stringify(body.value === undefined ? null : body.value);
+            let workspaceValue = body.value === undefined ? null : body.value;
+            if (key === "banks" && !principal.owner && principal.role !== "Admin") {
+              const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
+              const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
+              const existingBanks = Array.isArray(currentData.banks) ? currentData.banks : [];
+              const existingBalances = new Map(existingBanks.map((bank) => [String(bank.id), Number(bank.openingBalance) || 0]));
+              if (!Array.isArray(workspaceValue)) return sendJson({ error: "Invalid bank accounts list." }, 400);
+              workspaceValue = workspaceValue.map((bank) => ({
+                ...bank,
+                openingBalance: existingBalances.has(String(bank.id))
+                  ? existingBalances.get(String(bank.id))
+                  : 0,
+              }));
+            }
+            const value = JSON.stringify(workspaceValue);
             const rows = await sql.query(
               "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = rss_account_ledger_workspaces.data || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at",
               [customerId, key, value]
