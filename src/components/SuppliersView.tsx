@@ -323,17 +323,18 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Category</label>
-                <select
+                <input
+                  type="text"
+                  list="supplier-category-options"
                   required
+                  placeholder="Type a category or select a suggested category"
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
-                >
-                  {categoryOptions.map((item) => <option key={item} value={item}>{item}</option>)}
-                  {!categoryOptions.includes(formData.category) && (
-                    <option value={formData.category}>{formData.category} (existing)</option>
-                  )}
-                </select>
+                />
+                <datalist id="supplier-category-options">
+                  {Array.from(new Set([...categoryOptions, ...Object.values(SUPPLIER_CATEGORIES_BY_COMPANY).flat(), formData.category].filter(Boolean))).map((item) => <option key={item} value={item} />)}
+                </datalist>
                 <p className="mt-1 text-[11px] text-slate-500">
                   Options are based on the company category: {companyCategory}.
                 </p>

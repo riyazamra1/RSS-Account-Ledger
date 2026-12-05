@@ -11,6 +11,8 @@ import type {
   ChequeEntry,
   DailyExpenseEntry,
   StaffMember,
+  CustomerMaster,
+  SupplierMaster,
   HistoryLogEntry,
 } from '../types/index.ts';
 import { aggregateMonthlyFinancials } from './monthlyReportUtils.ts';
@@ -22,6 +24,8 @@ export interface ExcelWorkbookData {
   purchases: PurchaseEntry[];
   salary: StaffSalaryEntry[];
   staffList?: StaffMember[];
+  customers?: CustomerMaster[];
+  suppliers?: SupplierMaster[];
   staffLoans?: StaffLoanEntry[];
   loans: LoanEntry[];
   cheques: ChequeEntry[];
@@ -1135,6 +1139,9 @@ export async function buildFormattedExcelBuffer(data: ExcelWorkbookData): Promis
   });
   const wsSuppliers = wb.addWorksheet('Suppliers', {
     properties: { tabColor: { argb: 'FF4F46E5' } },
+  });
+  const wsCustomers = wb.addWorksheet('Customers', {
+    properties: { tabColor: { argb: 'FF2563EB' } },
   });
   const wsHistory = wb.addWorksheet('Activity History', {
     properties: { tabColor: { argb: 'FF475569' } },
@@ -2339,7 +2346,57 @@ export async function buildFormattedExcelBuffer(data: ExcelWorkbookData): Promis
   ]);
 
   // ==========================================================================
-  // 7D. LIVE AUTO-SYNC ENGINE (_DayBookSync) -> CONSOLIDATED DAY BOOK (ZERO DOUBLE ENTRY!)
+  // 7D. CUSTOMER MASTER DIRECTORY — includes customers created from every form
+  // ==========================================================================
+  const customerCols: TrackerColumn[] = [
+    { header: 'Customer ID', width: 16, align: 'center' },
+    { header: 'Customer Name', width: 30, align: 'left' },
+    { header: 'Mobile Number', width: 20, align: 'left' },
+    { header: 'Address', width: 34, align: 'left' },
+    { header: 'Email', width: 30, align: 'left' },
+    { header: 'Notes / Remarks', width: 32, align: 'left' },
+  ];
+  const customerMasterRows = (data.customers || []).map((customer) => [
+    customer.customerId,
+    customer.name,
+    customer.mobileNumber || '',
+    customer.address || '',
+    customer.email || '',
+    customer.notes || '',
+  ]);
+  setupTrackerBanner(
+    wsCustomers,
+    customerCols.length,
+    `${company.name.toUpperCase()} — CUSTOMERS MASTER DIRECTORY`,
+    'Customer records created in the Ledger are listed here. Use filters to find customer profiles.',
+    'FF2563EB',
+    7
+  );
+  setSummaryPair(
+    wsCustomers,
+    4,
+    1,
+    2,
+    'Total Customers',
+    { formula: `COUNTA(B8:B${7 + customerMasterRows.length + 40})`, result: customerMasterRows.length },
+    INT_FMT,
+    { fillArgb: COLORS.blueSoft, valueColorArgb: COLORS.indigoDark }
+  );
+  wsCustomers.getRow(5).height = 6;
+  wsCustomers.getRow(6).height = 6;
+  addTrackerTable(
+    wsCustomers,
+    'Tbl_Customers',
+    7,
+    customerCols,
+    customerMasterRows,
+    40,
+    'TableStyleMedium2',
+    'FF2563EB'
+  );
+
+  // ==========================================================================
+  // 7E. LIVE AUTO-SYNC ENGINE (_DayBookSync) -> CONSOLIDATED DAY BOOK (ZERO DOUBLE ENTRY!)
   //     Pulls EVERY transaction automatically from:
   //     Direct Cash & Bank, Sales Register, Purchase Register, Daily Expenses,
   //     Staff Salary (Paid), Loans & EMI (Total Paid), and Cheques Register (Cleared)
