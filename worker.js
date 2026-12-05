@@ -600,7 +600,7 @@ export default {
         await ensureStaffTables(sql);
         const principal = await getPrincipal(sql, token);
         if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
-        if (!principal.owner) return sendJson({ error: "Only the workspace Admin can edit the owner profile or regenerate its recovery key." }, 403);
+        if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can edit the owner profile or regenerate its recovery key." }, 403);
         const profilePayload = {};
         if (body.fullName !== undefined) profilePayload.name = String(body.fullName).trim();
         if (body.email !== undefined) profilePayload.email = String(body.email).trim().toLowerCase();
