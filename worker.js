@@ -575,15 +575,18 @@ export default {
         } else if (!data.email_verification_required) {
           await sendWelcomeNotification(mapUser(data.user || data.customer || { id: "new-" + email, email, name: displayName, email_verified: true }));
         }
+        const otpRequired = Boolean(data.email_verification_required && verificationCode);
         return sendJson({
           ok: true,
-          emailVerificationRequired: Boolean(data.email_verification_required),
+          emailVerificationRequired: otpRequired,
           verificationExpiresAt: data.verification_expires_at || undefined,
           user: mapUser({ id: "pending-" + email, email, name: displayName, email_verified: !data.email_verification_required }),
           token: "",
-          message: data.email_verification_required
-            ? "Account created. Check your email and verify your address before signing in."
-            : "Account is ready. Please sign in.",
+          message: otpRequired
+            ? "Account created. Check your email for the six-digit verification code."
+            : data.email_verification_required
+              ? "Account created. Open the verification link sent to your email, then sign in."
+              : "Account is ready. Please sign in.",
         }, 201);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/select-company") {
