@@ -192,7 +192,7 @@ export default {
       };
       const sendVerificationOtp = async (email, fullName, code, idempotencyKey) => {
         const safeCode = String(code || "").trim();
-        if (!/^\d{6}$/.test(safeCode)) return false;
+        if (!/^\\d{6}$/.test(safeCode)) return false;
         return sendLedgerEmailTemplate({
           from: "RSS Account Ledger Verification <verify@rssledger.shop>",
           to: String(email || "").trim().toLowerCase(),
@@ -201,7 +201,7 @@ export default {
             USER_NAME: escapeEmailValue(fullName || "there", 120),
             VERIFICATION_CODE: safeCode,
           },
-          idempotencyKey,
+          idempotencyKey: idempotencyKey || "rss-ledger-verify-" + (await digestToken(String(email || "").trim().toLowerCase() + ":" + safeCode)),
         });
       };
 
@@ -569,7 +569,8 @@ export default {
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.email_verification_code || data.otp;
         if (data.email_verification_required && verificationCode) {
-          await sendVerificationOtp(email, displayName, verificationCode, "rss-ledger-verify-" + email);
+          const verificationSent = await sendVerificationOtp(email, displayName, verificationCode);
+          if (!verificationSent) return sendJson({ error: "Your account was created, but the verification email could not be sent yet. Please use Resend Code after email service verification is complete." }, 502);
         } else if (!data.email_verification_required) {
           await sendWelcomeNotification(mapUser(data.user || data.customer || { id: "new-" + email, email, name: displayName, email_verified: true }));
         }
@@ -747,6 +748,39 @@ export default {
           user: mapUser(user),
           recoveryKey: data.recovery_key || data.recoveryKey || undefined,
         }, 200);
+      }
+      if (request.method === "POST" && assetPath === "/api/rss-core/resend-verification") {
+        const body = await readBody();
+        const email = String(body.email || "").trim().toLowerCase();
+        if (!email || !email.includes("@")) return sendJson({ error: "Enter a valid email address." }, 400);
+        const { response, data } = await callCore("/api/v1/customer-auth/resend-otp", {
+          email, project_key: projectKey,
+        });
+        if (!response.ok) return sendJson(data, response.status);
+        const verificationCode = data.verification_code || data.verificationCode || data.otp;
+        if (verificationCode) {
+          const sent = await sendVerificationOtp(email, "", verificationCode);
+          if (!sent) return sendJson({ error: "The verification email could not be sent yet. Please try again after email authentication is ready." }, 502);
+        }
+        return sendJson({ ok: true, message: data.message || "If this account needs verification, a new code has been sent." }, 200);
+      }
+      if (request.method === "POST" && assetPath === "/api/rss-core/verify-registration") {
+        const body = await readBody();
+        const email = String(body.email || "").trim().toLowerCase();
+        const code = String(body.code || "").trim();
+        if (!email || !email.includes("@") || !/^\\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit verification code." }, 400);
+        const { response, data } = await callCore("/api/v1/customer-auth/verify-otp", {
+          email, otp: code, project_key: projectKey,
+        });
+        if (!response.ok) return sendJson(data, response.status);
+        const verifiedUser = mapUser({
+          id: data.customer_id,
+          email: data.email || email,
+          name: data.display_name || "",
+          email_verified: true,
+        });
+        await sendWelcomeNotification(verifiedUser);
+        return sendJson({ ok: true, user: verifiedUser }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/verify-email") {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
