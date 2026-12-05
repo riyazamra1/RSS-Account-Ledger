@@ -38,7 +38,6 @@ import {
 } from './data/initialData';
 import { Header } from './components/Header';
 import { WorkbookTabs } from './components/WorkbookTabs';
-import { FormulaBar } from './components/FormulaBar';
 import { SheetTopSummaryBar } from './components/SheetTopSummaryBar';
 import { DashboardView } from './components/DashboardView';
 import { ReportsView } from './components/ReportsView';
@@ -60,7 +59,6 @@ import { LinkedProfilesView } from './components/LinkedProfilesView';
 import { RSSLogo } from './components/RSSLogo';
 import { useThemeMode } from './components/ThemeToggle';
 import { AddTransactionModal } from './components/AddTransactionModal';
-import { FormulaAuditorModal } from './components/FormulaAuditorModal';
 import { CompanySettingsModal } from './components/CompanySettingsModal';
 import { PrintVoucherModal } from './components/PrintVoucherModal';
 import { ExcelPreviewModal } from './components/ExcelPreviewModal';
@@ -139,7 +137,7 @@ import { History, CheckCircle, Download, X, Copy, Check, RefreshCw, HardDriveDow
 
 const DEFAULT_SHEET_ORDER: SheetTab[] = [
   'dashboard', 'reports', 'directory', 'daybook', 'sales', 'purchases',
-  'customers', 'suppliers', 'staff', 'banks', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history', 'formulas'
+  'customers', 'suppliers', 'staff', 'banks', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'budgeting', 'history'
 ];
 
 export default function App() {
@@ -430,7 +428,6 @@ export default function App() {
     ExpenseCategory | undefined
   >(undefined);
   const [isExcelPreviewOpen, setIsExcelPreviewOpen] = useState(false);
-  const [isFormulaAuditOpen, setIsFormulaAuditOpen] = useState(false);
   const [isCompanySettingsOpen, setIsCompanySettingsOpen] = useState(false);
 
   const [selectedProfileKey, setSelectedProfileKey] = useState<string | null>(null);
@@ -2278,12 +2275,6 @@ export default function App() {
         />
 
         <div className="flex-1 flex flex-col min-w-0">
-          {/* 3. Excel Formula Bar (Interactive fx inspection) */}
-          <FormulaBar
-            activeTab={activeTab}
-            onOpenAudit={() => setIsFormulaAuditOpen(true)}
-          />
-
       {/* Direct Clickable Excel Download Banner */}
       {exportDownloadLink && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-3 rounded-lg shadow-xl border border-slate-700 flex flex-wrap items-center gap-3 max-w-lg">
@@ -2293,7 +2284,6 @@ export default function App() {
               {exportDownloadLink.fileName}
             </div>
             <div className="text-[11px] text-slate-300">
-              Formatted Excel tables &amp; live formulas ready
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -2377,7 +2367,6 @@ export default function App() {
             expenses={expenses}
             onNavigateTab={setActiveTab}
             onOpenAddModal={openAddModal}
-            onOpenAudit={() => setIsFormulaAuditOpen(true)}
             onPrintSummary={(report) =>
               setPrintDocument({ type: 'executiveReport', data: report })
             }
@@ -2863,11 +2852,6 @@ export default function App() {
         }}
       />
 
-      <FormulaAuditorModal
-        isOpen={isFormulaAuditOpen}
-        onClose={() => setIsFormulaAuditOpen(false)}
-      />
-
       <CompanySettingsModal
         isOpen={isCompanySettingsOpen && isAdminUser}
         onClose={() => setIsCompanySettingsOpen(false)}
@@ -2945,12 +2929,6 @@ export default function App() {
           >
             <History className="w-3.5 h-3.5" />
             <span>Activity History ({history.length})</span>
-          </button>
-          <button
-            onClick={() => setIsFormulaAuditOpen(true)}
-            className="hover:text-emerald-600 transition-colors"
-          >
-            Formula Inspection
           </button>
           <button
             onClick={() => setIsExcelPreviewOpen(true)}

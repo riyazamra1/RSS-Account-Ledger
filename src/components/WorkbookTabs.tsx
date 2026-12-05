@@ -151,7 +151,7 @@ export const WorkbookTabs: React.FC<WorkbookTabsProps> = ({
       </div>
 
       <div className="flex lg:flex-col overflow-x-auto lg:overflow-x-visible gap-1 no-scrollbar">
-        {sheetOrder.filter((id) => !allowedTabs || allowedTabs.includes(id)).map((id, index) => {
+        {sheetOrder.filter((id) => id !== 'formulas' && (!allowedTabs || allowedTabs.includes(id))).map((id, index) => {
           const meta = ALL_TABS_META[id];
           if (!meta) return null;
           const isActive = activeTab === id;
