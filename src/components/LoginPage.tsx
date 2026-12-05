@@ -235,7 +235,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     e.preventDefault();
     if (!pendingVerification) return;
     const code = verificationCode.trim();
-    if (!/^\\d{6}$/.test(code)) {
+    if (!/^\d{6}$/.test(code)) {
       setError('Enter the six-digit verification code.');
       return;
     }
@@ -526,7 +526,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       required
                       autoFocus
                       value={verificationCode}
-                      onChange={(e) => setVerificationCode(e.target.value.replace(/\\D/g, '').slice(0, 6))}
+                      onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="000000"
                       className="w-full text-center tracking-[0.45em] text-2xl font-mono font-bold px-3 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
