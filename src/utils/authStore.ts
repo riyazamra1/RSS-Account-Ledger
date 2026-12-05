@@ -155,7 +155,7 @@ export async function rssCoreRegister(payload: {
     inMemoryCurrentUser = data.user;
     inMemoryTenantUsers = [data.user];
   }
-  return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, verificationExpiresAt: data.verification_expires_at, message: data.message };
+  return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, verificationExpiresAt: data.verificationExpiresAt, message: data.message };
 }
 
 export async function rssCoreLogin(
