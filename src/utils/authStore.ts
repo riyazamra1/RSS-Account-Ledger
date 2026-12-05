@@ -273,10 +273,10 @@ export async function rssCoreCreateStaffUser(payload: {
     headers: buildAuthHeaders(),
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ user: UserAccount; recoveryKey: string }>(res);
+  const data = await parseJsonSafe<{ user: UserAccount; recoveryKey: string; diagnosticCode?: string }>(res);
   if (!res.ok || !data.user) {
-    const diagnostic = typeof (data as { diagnosticCode?: unknown }).diagnosticCode === 'string'
-      ? ` (database diagnostic: ${(data as { diagnosticCode: string }).diagnosticCode})`
+    const diagnostic = typeof data.diagnosticCode === 'string'
+      ? ` (database diagnostic: ${data.diagnosticCode})`
       : '';
     throw new Error((data.error || 'Failed to create staff user.') + diagnostic);
   }
