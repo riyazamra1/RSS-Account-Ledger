@@ -457,7 +457,7 @@ export default function App() {
     }
   }, []);
 
-  const handleGoogleDriveBackup = async (accessToken?: string) => {
+  const handleGoogleDriveBackup = async (accessToken?: string, password?: string) => {
     const tid = currentUser?.tenantId;
     const activeToken = accessToken || getGoogleDriveAccessToken();
     if (!activeToken) {
@@ -465,7 +465,7 @@ export default function App() {
       showToast(msg);
       return { success: false, needsReauth: true, message: msg };
     }
-    showToast('Uploading complete backup (.json + .xlsx) to your Google Drive...');
+    showToast('Uploading encrypted .rssbackup to your Google Drive...');
     const payload = buildCurrentBackup(false);
     const result = await backupToGoogleDrive(
       {
@@ -486,6 +486,7 @@ export default function App() {
         accessToken: activeToken,
         tenantId: tid,
         backupPayload: payload,
+        password,
         mode: 'manual',
       }
     );
@@ -1009,6 +1010,7 @@ export default function App() {
         bankIn: 0,
         bankOut: entry.paymentMode !== 'Cash' ? entry.amountPaid : 0,
         remarks: `Payment via ${entry.paymentMode}`,
+        transactionDetails: `Supplier Payment · Bill ${entry.billNo}`,
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
@@ -1064,6 +1066,7 @@ export default function App() {
           bankIn: 0,
           bankOut: entry.paymentMode !== 'Cash' ? grossSalaryOut : 0,
           remarks: `Paid via ${entry.paymentMode}`,
+          transactionDetails: `Staff Salary · ${entry.employeeName} · ${entry.monthYear}`,
         });
       }
     }
@@ -1105,6 +1108,7 @@ export default function App() {
         bankIn: entry.paymentMode !== 'Cash' ? loanDed : 0,
         bankOut: 0,
         remarks: `Auto-credited from salary (${entry.monthYear})`,
+        transactionDetails: `Staff Loan Repayment · ${entry.employeeName}`,
       });
 
       logActivity(
@@ -1153,6 +1157,7 @@ export default function App() {
         bankIn: 0,
         bankOut: entry.totalPaid,
         remarks: `Auto-posted from Loans & EMI`,
+        transactionDetails: `Loan Repayment · ${entry.loanType}`,
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
@@ -1175,6 +1180,7 @@ export default function App() {
         bankIn: entry.type === 'Received' ? entry.amount : 0,
         bankOut: entry.type === 'Issued' ? entry.amount : 0,
         remarks: `Auto-posted from Cheques Register`,
+        transactionDetails: `Cheque ${entry.type} · ${entry.chequeNo}`,
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
@@ -1197,6 +1203,7 @@ export default function App() {
       bankIn: 0,
       bankOut: entry.paymentMode !== 'Cash' ? entry.amount : 0,
       remarks: `Approved by ${entry.approvedBy}`,
+      transactionDetails: `Expenses · ${entry.category} · ${entry.description}`,
     };
     setDayBook((prev) => [...prev, dbEntry]);
     logActivity('ADD', 'Daily Expenses', entry.description, entry.paidTo, entry.voucherNo, entry.amount);
@@ -1348,6 +1355,7 @@ export default function App() {
         bankIn: 0,
         bankOut: 0,
         remarks: 'Direct receipt settlement',
+        transactionDetails: `Customer Payment · Invoice ${item.invoiceNo}`,
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
@@ -1388,6 +1396,7 @@ export default function App() {
         bankIn: 0,
         bankOut: item.paymentMode !== 'Cash' ? diff : 0,
         remarks: `Auto-posted from Purchases (${item.paymentMode})`,
+        transactionDetails: `Supplier Payment · Bill ${item.billNo}`,
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
@@ -1729,7 +1738,7 @@ export default function App() {
     showToast('Workspace ledger cleared. Ready for fresh entries.');
   };
 
-  // Restore full ledger snapshot from a validated .json backup file, Google Drive, or local recovery point
+  // Restore full ledger snapshot from a validated encrypted .rssbackup file, Google Drive, or local recovery point
   const handleRestoreBackup = async (
     payload: LedgerBackupPayload,
     options: { restoreUsers: boolean; sourceLabel: string }
@@ -2311,6 +2320,7 @@ export default function App() {
             salary={salary}
             loans={loans}
             cheques={cheques}
+            banks={banks}
             expenses={expenses}
             onNavigateTab={setActiveTab}
             onOpenAddModal={openAddModal}
@@ -2424,6 +2434,7 @@ export default function App() {
             onUpdateCustomer={handleUpdateCustomer}
             onDeleteCustomer={handleDeleteCustomer}
             onUpdateChequeStatus={handleUpdateChequeStatus}
+            onSelectEntity={handleOpenEntityProfile}
             onEditCheque={(entry) => openEditModal('cheques', entry)}
             onAddCheque={() => openAddModal('cheques')}
             currencySymbol={currency}
@@ -2437,6 +2448,7 @@ export default function App() {
             onUpdateSupplier={handleUpdateSupplier}
             onDeleteSupplier={handleDeleteSupplier}
             currencySymbol={currency}
+            onSelectEntity={handleOpenEntityProfile}
           />
         )}
 
@@ -2448,6 +2460,7 @@ export default function App() {
             onUpdateStaff={handleUpdateStaffMember}
             onDeleteStaff={handleDeleteStaffMember}
             currencySymbol={currency}
+            onSelectEntity={handleOpenEntityProfile}
           />
         )}
 
@@ -2522,6 +2535,7 @@ export default function App() {
             onUpdateStatus={handleUpdateChequeStatus}
             onSelectEntity={handleOpenEntityProfile}
             currency={currency}
+            chequeNumberPrefix={'CHQ-'}
             globalSearch={globalSearch}
           />
         )}
@@ -2656,6 +2670,7 @@ export default function App() {
         salary={salary}
         linkedProfiles={linkedProfiles}
         currentUserName={currentUser?.fullName}
+        chequeNumberPrefix={'CHQ-'}
         preselectedStaffId={preselectedStaffId}
         preselectedExpenseCategory={preselectedExpenseCategory}
         editingRecord={editingRecord}

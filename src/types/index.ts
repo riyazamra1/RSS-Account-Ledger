@@ -144,6 +144,7 @@ export interface DayBookEntry {
   bankIn: number;
   bankOut: number;
   remarks: string;
+  transactionDetails?: string;
 }
 
 export interface SalesEntry {
@@ -291,6 +292,7 @@ export interface CompanyProfile {
   email: string;
   openingCash: number;
   openingBank: number;
+  chequeNumberPrefix?: string;
   currencySymbol: string;
   logoDataUrl?: string;
 }

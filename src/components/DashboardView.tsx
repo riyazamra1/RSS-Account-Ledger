@@ -25,6 +25,7 @@ import {
   StaffSalaryEntry,
   LoanEntry,
   ChequeEntry,
+  BankMaster,
   DailyExpenseEntry,
   SheetTab,
 } from '../types';
@@ -57,6 +58,7 @@ interface DashboardViewProps {
   salary: StaffSalaryEntry[];
   loans: LoanEntry[];
   cheques: ChequeEntry[];
+  banks: BankMaster[];
   expenses: DailyExpenseEntry[];
   onNavigateTab: (tab: SheetTab) => void;
   onOpenAddModal: (tab?: SheetTab) => void;
@@ -138,6 +140,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   salary,
   loans,
   cheques,
+  banks,
   expenses,
   onNavigateTab,
   onOpenAddModal,
@@ -154,6 +157,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalBankIn = dayBook.reduce((acc, d) => acc + d.bankIn, 0);
   const totalBankOut = dayBook.reduce((acc, d) => acc + d.bankOut, 0);
   const currentBank = company.openingBank + totalBankIn - totalBankOut;
+  const includedBankAccountBalance = banks.filter((bank) => bank.includeInMainBalance !== false).reduce((total, bank) => total + (Number(bank.openingBalance) || 0), 0);
+  const dashboardBankBalance = currentBank + includedBankAccountBalance;
 
   const totalSalesRevenue = sales.reduce((acc, s) => acc + s.totalAmount, 0);
   const totalSalesReceived = sales.reduce((acc, s) => acc + s.amountPaid, 0);
@@ -353,11 +358,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
           <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-            {formatCurrency(currentBank, currency)}
+            {formatCurrency(dashboardBankBalance, currency)}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between">
-            <span>In: +{formatCurrency(totalBankIn, currency)}</span>
-            <span>Out: -{formatCurrency(totalBankOut, currency)}</span>
+            <span>Ledger: {formatCurrency(currentBank, currency)}</span>
+            <span>Accounts: +{formatCurrency(includedBankAccountBalance, currency)}</span>
           </div>
         </div>
 

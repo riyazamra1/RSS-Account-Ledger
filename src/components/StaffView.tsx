@@ -9,6 +9,7 @@ interface StaffViewProps {
   onUpdateStaff: (staff: StaffMember) => void;
   onDeleteStaff: (id: string) => void;
   currencySymbol: string;
+  onSelectEntity?: (name: string, type: 'staff') => void;
 }
 
 export const StaffView: React.FC<StaffViewProps> = ({
@@ -18,6 +19,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
   onUpdateStaff,
   onDeleteStaff,
   currencySymbol,
+  onSelectEntity,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -167,7 +169,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
                   return (
                     <tr key={staff.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-3.5 px-4 font-mono font-medium text-blue-600">{staff.employeeId}</td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-800">{staff.employeeName}</td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-800"><button type="button" onClick={() => onSelectEntity?.(staff.employeeName, 'staff')} className="text-left hover:text-blue-700 hover:underline" title="Open complete staff profile">{staff.employeeName}</button></td>
                       <td className="py-3.5 px-4">
                         {staff.mobileNumber ? (
                           <span className="inline-flex items-center gap-1.5 text-slate-600">
@@ -245,8 +247,8 @@ export const StaffView: React.FC<StaffViewProps> = ({
                 <input
                   type="text"
                   required
+                  readOnly
                   value={formData.employeeId}
-                  onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
               </div>
@@ -265,9 +267,12 @@ export const StaffView: React.FC<StaffViewProps> = ({
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Mobile Number</label>
                 <input
                   type="text"
-                  placeholder="e.g. +94 71 987 6543"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={15}
+                  placeholder="e.g. 0771234567"
                   value={formData.mobileNumber}
-                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value.replace(/\D/g, '') })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
               </div>

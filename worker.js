@@ -134,6 +134,15 @@ export default {
           )
         `);
         await sql.query(`
+          CREATE TABLE IF NOT EXISTS rss_account_ledger_active_sessions (
+            user_id TEXT PRIMARY KEY,
+            owner_customer_id TEXT NOT NULL,
+            token_hash TEXT NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+        await sql.query(`
           CREATE TABLE IF NOT EXISTS rss_account_ledger_staff_login_choices (
             selection_hash TEXT NOT NULL,
             staff_id TEXT NOT NULL REFERENCES rss_account_ledger_staff_users(id) ON DELETE CASCADE,
@@ -176,8 +185,18 @@ export default {
           JOIN rss_account_ledger_staff_users u ON u.id = s.staff_id
           WHERE s.token_hash = $1 AND s.expires_at > NOW() LIMIT 1
         `, [tokenHash]);
-        if (rows[0]) return { customerId: String(rows[0].owner_customer_id), user: publicStaffUser(rows[0]), role: rows[0].role, owner: false };
-        return await getCoreOwner(token);
+        if (rows[0]) {
+          const sessionKey = "email:" + String(rows[0].email).trim().toLowerCase();
+          const active = await sql.query("SELECT token_hash, expires_at FROM rss_account_ledger_active_sessions WHERE user_id = $1 LIMIT 1", [sessionKey]);
+          if (active[0] && (active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now())) return null;
+          return { customerId: String(rows[0].owner_customer_id), user: publicStaffUser(rows[0]), role: rows[0].role, owner: false };
+        }
+        const owner = await getCoreOwner(token);
+        if (!owner) return null;
+        const ownerSessionKey = "email:" + String(owner.user.email || "").trim().toLowerCase();
+        const active = await sql.query("SELECT token_hash, expires_at FROM rss_account_ledger_active_sessions WHERE user_id = $1 LIMIT 1", [ownerSessionKey]);
+        if (active[0] && (active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now())) return null;
+        return owner;
       };
 
       const handleWorkspace = async () => {
@@ -384,9 +403,14 @@ export default {
           if (!choices[0]) return sendJson({ error: "Company selection expired. Please sign in again." }, 401);
           const selected = choices[0];
           const token = newRandomHex(32);
+          await sql.query("DELETE FROM rss_account_ledger_staff_sessions WHERE staff_id IN (SELECT id FROM rss_account_ledger_staff_users WHERE lower(email) = lower($1) OR lower(username) = lower($2))", [selected.email, selected.username]);
           await sql.query(
             "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
             [await digestToken(token), selected.id, selected.owner_customer_id]
+          );
+          await sql.query(
+            "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
+            ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
           );
           await sql.query("DELETE FROM rss_account_ledger_staff_login_choices WHERE selection_hash = $1", [selectionHash]);
           return sendJson({ user: publicStaffUser(selected), token }, 200);
@@ -440,9 +464,14 @@ export default {
             if (validMatches.length === 1) {
               const selected = validMatches[0];
               const token = newRandomHex(32);
+              await sql.query("DELETE FROM rss_account_ledger_staff_sessions WHERE staff_id IN (SELECT id FROM rss_account_ledger_staff_users WHERE lower(email) = lower($1) OR lower(username) = lower($2))", [selected.email, selected.username]);
               await sql.query(
                 "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
                 [await digestToken(token), selected.id, selected.owner_customer_id]
+              );
+              await sql.query(
+                "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
+                ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
               );
               return sendJson({ user: publicStaffUser(selected), token }, 200);
             }
@@ -454,7 +483,16 @@ export default {
         if (!identifier.includes("@")) return sendJson({ error: "Please sign in with your registered email address." }, 400);
         const { response, data } = await callCore("/api/v1/customer-auth/login", { email: identifier, password });
         if (!response.ok) return sendJson(data, response.status);
-        return sendJson({ user: mapUser(data.user), token: data.token }, 200);
+        const ownerUser = mapUser(data.user);
+        if (connectionString && data.token && ownerUser.id) {
+          const sql = neon(connectionString);
+          await ensureStaffTables(sql);
+          await sql.query(
+            "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
+            ["email:" + String(ownerUser.email || "").trim().toLowerCase(), ownerUser.id, await digestToken(data.token)]
+          );
+        }
+        return sendJson({ user: ownerUser, token: data.token }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/forgot-password/lookup") {
         const body = await readBody();

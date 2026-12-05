@@ -1,6 +1,5 @@
-import { ExcelWorkbookData, buildExcelWorkbook } from './excelExporter';
-import { LedgerBackupPayload } from './backupRestore';
-import * as XLSX from 'xlsx';
+import { ExcelWorkbookData } from './excelExporter';
+import { LedgerBackupPayload, encryptBackupText } from './backupRestore';
 const AUTO_SYNC_CONFIG_PREFIX = 'rss_account_ledger_gdrive_sync_config_v3';
 const DEFAULT_OAUTH_CLIENT_ID =
   '323106086007-tio6g15u275i77hhb772pt8adc8fvos8.apps.googleusercontent.com';
@@ -18,6 +17,7 @@ let activeDriveTenantId: string | null = null;
 let isSigningIn = false;
 let driveRestoreInFlight: Promise<boolean> | null = null;
 let lastDriveRestoreAttemptAt = 0;
+let cachedDriveBackupPassword: string | null = null;
 let autoSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 function driveTokenStorageKey(tenantId: string): string {
@@ -87,7 +87,7 @@ export interface GoogleDriveBackupFileItem {
   webViewLink?: string;
   tenantId?: string;
   companyName?: string;
-  backupKind?: 'full-json' | 'excel';
+  backupKind?: 'encrypted-rssbackup';
 }
 
 function getSyncConfigStorageKey(tenantId?: string | null): string {
@@ -517,6 +517,7 @@ export async function backupToGoogleDrive(
     accessToken?: string;
     tenantId?: string | null;
     backupPayload?: LedgerBackupPayload;
+    password?: string;
     mode?: 'manual' | 'auto';
   }
 ): Promise<{
@@ -530,25 +531,32 @@ export async function backupToGoogleDrive(
   const mode = options?.mode || 'manual';
   const config = getDriveSyncConfig(tenantId);
   const token = options?.accessToken || cachedAccessToken;
+  const password = options?.password || cachedDriveBackupPassword;
 
   if (!token) {
-    if (mode === 'auto') {
-      return {
-        success: false,
-        needsReauth: true,
-        message: 'Google Drive not connected for auto-sync.',
-      };
-    }
     return {
       success: false,
       needsReauth: true,
-      message: 'Please click "Sign in with Google" first to save your backup to your Google Drive.',
+      message: mode === 'auto'
+        ? 'Google Drive is not connected for auto-sync.'
+        : 'Please connect Google Drive before creating a cloud backup.',
     };
   }
+  if (!options?.backupPayload) {
+    return { success: false, message: 'A complete ledger snapshot is required for a restorable backup.' };
+  }
+  if (!password || password.length < 8) {
+    return {
+      success: false,
+      message: 'A backup password of at least 8 characters is required. Create a manual encrypted backup to enable Drive auto-sync for this browser session.',
+    };
+  }
+  if (options.password) cachedDriveBackupPassword = options.password;
 
   try {
-    const dateStr = new Date().toISOString().slice(0, 10);
-    const stampStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const stampStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
     const safeName =
       (workbookData.company.name || 'RSS_Account_Ledger')
         .replace(/[^a-zA-Z0-9]+/g, '_')
@@ -560,109 +568,64 @@ export async function backupToGoogleDrive(
       tenantId,
       config.folderId
     );
-
-    const commonProps: Record<string, string> = {
-      rssApp: 'rss-account-ledger',
-      companyName: (workbookData.company.name || 'Workspace').slice(0, 80),
-      ...(tenantId ? { tenantId } : {}),
-    };
-
-    // 1. Upload formatted Excel (.xlsx) report workbook
-    const wb = buildExcelWorkbook(workbookData);
-    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    const xlsxBlob = new Blob([wbout], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    const xlsxFileName =
-      mode === 'auto'
-        ? `${safeName}_AutoSync_Ledger.xlsx`
-        : `${safeName}_Ledger_${stampStr}.xlsx`;
-
-    const xlsxResult = await uploadOrUpdateDriveFile({
+    const encryptedText = await encryptBackupText(
+      JSON.stringify(options.backupPayload, null, 2),
+      password
+    );
+    const backupBlob = new Blob([encryptedText], { type: 'application/octet-stream' });
+    const fileName = mode === 'auto'
+      ? `${safeName}_AutoSync_FullBackup.rssbackup`
+      : `${safeName}_Backup_${stampStr}.rssbackup`;
+    const result = await uploadOrUpdateDriveFile({
       token,
-      fileName: xlsxFileName,
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      blob: xlsxBlob,
+      fileName,
+      mimeType: 'application/octet-stream',
+      blob: backupBlob,
       folderId,
-      updateFileId: mode === 'auto' ? config.autoSyncXlsxFileId : undefined,
-      appProperties: { ...commonProps, backupKind: 'excel' },
+      updateFileId: mode === 'auto' ? config.autoSyncJsonFileId : undefined,
+      appProperties: {
+        rssApp: 'rss-account-ledger',
+        backupKind: 'encrypted-rssbackup',
+        companyName: (workbookData.company.name || 'Workspace').slice(0, 80),
+        ...(tenantId ? { tenantId } : {}),
+      },
     });
 
-    if (xlsxResult.status === 401) {
+    if (result.status === 401) {
       clearCachedDriveToken(tenantId || activeDriveTenantId);
       saveDriveSyncConfig({ ...config, lastSyncStatus: 'failed' }, tenantId);
       return {
         success: false,
         needsReauth: true,
-        message: 'Google Drive session expired. Please click "Sign in with Google" to reconnect.',
+        message: 'Google Drive session expired. Please reconnect Google Drive.',
       };
     }
-
-    if (!xlsxResult.ok) {
-      throw new Error(`Google Drive API error (${xlsxResult.status}): ${xlsxResult.errorText}`);
-    }
-
-    // 2. Upload full restorable JSON snapshot (.json) so customer can 1-click restore everything
-    let jsonFileId = mode === 'auto' ? config.autoSyncJsonFileId : undefined;
-    if (options?.backupPayload) {
-      const jsonBlob = new Blob([JSON.stringify(options.backupPayload, null, 2)], {
-        type: 'application/json',
-      });
-      const jsonFileName =
-        mode === 'auto'
-          ? `${safeName}_AutoSync_FullBackup.json`
-          : `${safeName}_FullBackup_${dateStr}_${stampStr}.json`;
-
-      const jsonResult = await uploadOrUpdateDriveFile({
-        token,
-        fileName: jsonFileName,
-        mimeType: 'application/json',
-        blob: jsonBlob,
-        folderId,
-        updateFileId: mode === 'auto' ? config.autoSyncJsonFileId : undefined,
-        appProperties: { ...commonProps, backupKind: 'full-json' },
-      });
-
-      if (jsonResult.ok && jsonResult.fileId) {
-        jsonFileId = jsonResult.fileId;
-      }
+    if (!result.ok || !result.fileId) {
+      throw new Error(`Google Drive upload failed (${result.status}): ${result.errorText || 'No file ID returned'}`);
     }
 
     const nowIso = new Date().toISOString();
-    saveDriveSyncConfig(
-      {
-        ...config,
-        enabled: true,
-        folderId: folderId || config.folderId,
-        lastSyncedAt: nowIso,
-        lastSyncStatus: 'success',
-        lastFileId: xlsxResult.fileId || config.lastFileId,
-        lastJsonFileId: jsonFileId || config.lastJsonFileId,
-        ...(mode === 'auto'
-          ? {
-              autoSyncXlsxFileId: xlsxResult.fileId || config.autoSyncXlsxFileId,
-              autoSyncJsonFileId: jsonFileId || config.autoSyncJsonFileId,
-            }
-          : {}),
-      },
-      tenantId
-    );
+    saveDriveSyncConfig({
+      ...config,
+      enabled: true,
+      folderId: folderId || config.folderId,
+      lastSyncedAt: nowIso,
+      lastSyncStatus: 'success',
+      lastFileId: result.fileId,
+      lastJsonFileId: result.fileId,
+      ...(mode === 'auto' ? { autoSyncJsonFileId: result.fileId } : {}),
+    }, tenantId);
 
     return {
       success: true,
-      message: options?.backupPayload
-        ? `Backed up complete ledger (.json + .xlsx) to Google Drive!`
-        : `Backed up Excel workbook (${xlsxFileName}) to Google Drive!`,
-      fileId: xlsxResult.fileId,
-      jsonFileId,
+      message: `Encrypted full ledger backup (${fileName}) saved to Google Drive.`,
+      fileId: result.fileId,
+      jsonFileId: result.fileId,
     };
   } catch (err: any) {
-    console.error('Google Drive backup error:', err);
+    console.error('Google Drive encrypted backup error:', err);
     saveDriveSyncConfig({ ...config, lastSyncStatus: 'failed' }, tenantId);
-    return {
-      success: false,
-      message: err?.message || 'Google Drive backup failed.',
-    };
+    return { success: false, message: err?.message || 'Google Drive encrypted backup failed.' };
   }
 }
 
@@ -723,18 +686,10 @@ export async function listGoogleDriveBackups(
         if (tenantId && props.tenantId && props.tenantId !== tenantId) {
           return false;
         }
-        return (
-          props.rssApp === 'rss-account-ledger' ||
-          f.name.endsWith('.json') ||
-          f.name.endsWith('.xlsx')
-        );
+        return f.name.toLowerCase().endsWith('.rssbackup') && props.rssApp === 'rss-account-ledger';
       })
       .map((f) => {
         const props = f.appProperties || {};
-        const isJson =
-          props.backupKind === 'full-json' ||
-          f.name.toLowerCase().endsWith('.json') ||
-          f.mimeType.includes('json');
         return {
           id: f.id,
           name: f.name,
@@ -744,7 +699,7 @@ export async function listGoogleDriveBackups(
           webViewLink: f.webViewLink,
           tenantId: props.tenantId,
           companyName: props.companyName,
-          backupKind: isJson ? 'full-json' : 'excel',
+          backupKind: 'encrypted-rssbackup',
         };
       });
 

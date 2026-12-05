@@ -55,6 +55,7 @@ interface AddTransactionModalProps {
   salary?: StaffSalaryEntry[];
   linkedProfiles?: LinkedEntityProfile[];
   currentUserName?: string;
+  chequeNumberPrefix?: string;
 }
 
 const VALID_FORM_TABS: SheetTab[] = [
@@ -98,6 +99,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   salary = [],
   linkedProfiles = [],
   currentUserName,
+  chequeNumberPrefix = 'CHQ-',
 }) => {
   const resolveFormTab = (tab: SheetTab): SheetTab => {
     if (tab === 'budgeting') return 'expenses';
@@ -188,7 +190,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [loanNextDue, setLoanNextDue] = useState(todayStr);
 
   // 6. Cheque State
-  const [chqNo, setChqNo] = useState(`CHQ-${Math.floor(100000 + Math.random() * 900000)}`);
+  const [chqNo, setChqNo] = useState(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
+  useEffect(() => {
+    if (!editingRecord || editingRecord.type !== 'cheques') {
+      setChqNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
+    }
+  }, [chequeNumberPrefix]);
   const [chqBank, setChqBank] = useState<string>(SRI_LANKA_BANKS[0]);
   const [chqParty, setChqParty] = useState('');
   const [chqCustomPartyMode, setChqCustomPartyMode] = useState(false);
@@ -1623,8 +1630,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   <input
                     type="text"
                     required
+                    readOnly
                     value={empId}
-                    onChange={(e) => setEmpId(e.target.value)}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
@@ -1988,9 +1995,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     required
                     value={chqNo}
-                    onChange={(e) => setChqNo(e.target.value)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const numberPart = raw.startsWith(chequeNumberPrefix) ? raw.slice(chequeNumberPrefix.length) : raw;
+                      setChqNo(`${chequeNumberPrefix}${numberPart.replace(/\D/g, '')}`);
+                    }}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>

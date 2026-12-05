@@ -132,6 +132,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
       email,
       openingCash: Number(openingCash) || 0,
       openingBank: Number(openingBank) || 0,
+      chequeNumberPrefix: 'CHQ-',
       logoDataUrl: logoDataUrl || undefined,
     });
     onClose();
@@ -257,8 +258,11 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={15}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                 className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
               />
             </div>

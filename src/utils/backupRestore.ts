@@ -155,7 +155,7 @@ export function validateBackupFileText(
   try {
     parsed = safeJsonParse(rawText);
   } catch {
-    return { valid: false, error: 'Invalid JSON format. Please choose a valid RSS Account Ledger (.json) backup file.' };
+    return { valid: false, error: 'Invalid backup data. Please choose a valid password-encrypted RSS Account Ledger (.rssbackup) file.' };
   }
 
   if (!parsed || typeof parsed !== 'object') {
@@ -297,26 +297,7 @@ export async function exportBackupToFile(
   const fileName = `${safeBase}_Backup_${stamp}.rssbackup`;
   const jsonText = await encryptBackupText(JSON.stringify(payload, null, 2), password);
 
-  // Try server-backed download endpoint first so sandboxed iframes & desktop apps download reliably
-  try {
-    const res = await fetch('/api/prepare-backup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName, backup: payload }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { downloadUrl: string; fileName: string };
-      const anchor = document.createElement('a');
-      anchor.href = data.downloadUrl;
-      anchor.download = data.fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      return { fileName: data.fileName, downloadUrl: data.downloadUrl, isServerUrl: true };
-    }
-  } catch {
-    // Fall back to direct browser Blob download
-  }
+  // Never send plaintext backup payloads to the server. The .rssbackup file is encrypted in-browser before download.
 
   const blob = new Blob([jsonText], { type: 'application/octet-stream' });
   const blobUrl = URL.createObjectURL(blob);

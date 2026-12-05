@@ -80,6 +80,7 @@ interface CustomersViewProps {
   onEditCheque?: (cheque: ChequeEntry) => void;
   onAddCheque?: () => void;
   currencySymbol: string;
+  onSelectEntity?: (name: string, type: 'customer') => void;
 }
 
 export const CustomersView: React.FC<CustomersViewProps> = ({
@@ -92,6 +93,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   onEditCheque,
   onAddCheque,
   currencySymbol,
+  onSelectEntity,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -397,7 +399,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                               }}
                               className="w-10 h-8 rounded-lg object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
                             />
-                            <span className="truncate">{cust.name}</span>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); onSelectEntity?.(cust.name, 'customer'); }} className="truncate text-left hover:text-indigo-600 hover:underline" title="Open complete customer profile">{cust.name}</button>
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
@@ -804,8 +806,8 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <input
                   type="text"
                   required
+                  readOnly
                   value={formData.customerId}
-                  onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
@@ -828,9 +830,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. +94 77 123 4567"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={15}
+                  placeholder="e.g. 0771234567"
                   value={formData.mobileNumber}
-                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value.replace(/\D/g, '') })}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
