@@ -10,6 +10,8 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [
-    { "pattern": "rssapps.net/accounts/ledger*", "zone_name": "rssapps.net" }
+    { "pattern": "rssapps.net/accounts/ledger*", "zone_name": "rssapps.net" },
+    { "pattern": "rssledger.shop/*", "zone_name": "rssledger.shop" },
+    { "pattern": "admin.rssledger.shop/*", "zone_name": "rssledger.shop" }
   ]
 }

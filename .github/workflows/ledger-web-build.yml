@@ -1,5 +1,5 @@
 name: Ledger Web Build
-# Build and deploy only the isolated Ledger subpath
+# Build and deploy Ledger on the legacy path and the new branded domains
 
 on:
   push:
@@ -83,5 +83,17 @@ jobs:
             exit 1
           fi
           curl -fsS https://rssapps.net/accounts/ledger/ | grep -q '/accounts/ledger/assets/'
+          # New hostnames become reachable after rssledger.shop is activated in Cloudflare.
+          # Keep these checks non-blocking until the registrar nameserver change is complete.
+          if curl -fsS --max-time 10 https://rssledger.shop/daybook >/tmp/rssledger-customer.html; then
+            grep -q '/accounts/ledger/assets/' /tmp/rssledger-customer.html
+          else
+            echo "Customer domain not active yet; legacy deployment remains available."
+          fi
+          if curl -fsS --max-time 10 https://admin.rssledger.shop/ >/tmp/rssledger-admin.html; then
+            grep -q '/accounts/ledger/assets/' /tmp/rssledger-admin.html
+          else
+            echo "Admin subdomain not active yet; activate rssledger.shop nameservers first."
+          fi
 
 # Rebuild and deploy latest Ledger application updates to its isolated subpath.

@@ -7,14 +7,26 @@ export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
     const pathname = incoming.pathname;
+    const hostname = incoming.hostname.toLowerCase();
 
-    // Cloudflare route matching is scoped to /accounts/ledger*. Some
-    // edge/proxy paths may arrive already stripped; accept those only
-    // inside this dedicated Worker route.
+    // Keep the legacy URL live while serving the new branded domains.
+    // The customer portal keeps /daybook in the address bar; its app shell
+    // and API/assets continue using the existing /accounts/ledger base path.
+    if (hostname === "rssledger.shop" && (pathname === "/" || pathname === "/index.html")) {
+      return Response.redirect(new URL("/daybook", incoming).toString(), 302);
+    }
+
     let assetPath;
-    if (pathname === BASE_PATH || pathname.startsWith(BASE_PATH + "/")) {
+    if (hostname === "rssledger.shop" && (pathname === "/daybook" || pathname === "/daybook/")) {
+      assetPath = "/";
+    } else if (pathname === BASE_PATH || pathname.startsWith(BASE_PATH + "/")) {
       assetPath = pathname.slice(BASE_PATH.length) || "/";
     } else if (pathname === "/" || pathname.startsWith("/api/") || pathname.startsWith("/assets/")) {
+      // The admin subdomain serves the same role-aware Ledger application at
+      // its root. Admin permissions remain enforced by the authenticated API.
+      if (hostname !== "admin.rssledger.shop" && hostname !== "rssapps.net") {
+        return new Response("Not found", { status: 404 });
+      }
       assetPath = pathname;
     } else {
       return new Response("Not found", { status: 404 });
