@@ -55,6 +55,12 @@ if (neonConnectionString) {
   }
 }
 
+if (process.env.NODE_ENV === 'production' && !neonConnectionString) {
+  throw new Error(
+    'RSS_ACCOUNT_LEDGER_DATABASE_URL is required in production. Refusing to start with local-file-only account storage.'
+  );
+}
+
 const ALLOWED_WORKSPACE_KEYS = new Set([
   'company',
   'daybook',
@@ -165,26 +171,24 @@ function loadRssCoreDb(): RssCoreDatabase {
   return { version: 1, users: [], workspaces: {} };
 }
 
-function saveRssCoreDb(db: RssCoreDatabase) {
-  try {
-    fs.mkdirSync(DATA_ROOT, { recursive: true });
-    const tmpFile = `${RSS_CORE_DB_FILE}.tmp.${process.pid}`;
-    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
-    fs.renameSync(tmpFile, RSS_CORE_DB_FILE);
-  } catch (err) {
-    console.error('Failed to save local RSS Core DB:', err);
-  }
-
+async function saveRssCoreDb(db: RssCoreDatabase): Promise<void> {
+  // Neon is the durable source of truth whenever configured. Never report a
+  // successful API write until PostgreSQL has acknowledged the commit.
   if (neonPool) {
+    await neonReady;
     const payloadStr = JSON.stringify(db);
-    neonPool.query(
+    await neonPool.query(
       `INSERT INTO rss_core_ecosystem_store (id, payload, updated_at) VALUES ('main_ecosystem', $1, CURRENT_TIMESTAMP)
        ON CONFLICT (id) DO UPDATE SET payload = $1, updated_at = CURRENT_TIMESTAMP`,
       [payloadStr]
-    ).catch((err) => {
-      console.error('Failed to sync RSS Core database state to Neon PostgreSQL:', err);
-    });
+    );
   }
+
+  // Keep a local recovery/cache copy only after the authoritative DB write.
+  fs.mkdirSync(DATA_ROOT, { recursive: true });
+  const tmpFile = `${RSS_CORE_DB_FILE}.tmp.${process.pid}`;
+  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, RSS_CORE_DB_FILE);
 }
 
 function hashSecretServer(secret: string, existingSalt?: string): { hash: string; salt: string } {
@@ -541,7 +545,7 @@ async function startServer() {
   // ---------------------------------------------------------------------------
 
   // Register a brand-new Customer Workspace (completely isolated from all other customers)
-  app.post('/api/rss-core/register', (req, res) => {
+  app.post('/api/rss-core/register', async (req, res) => {
     try {
       const body = req.body as Record<string, unknown>;
       const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
@@ -638,7 +642,7 @@ Razeen Smart Solution Security & Cloud Team`;
         updatedAt: now,
         data: buildInitialWorkspaceData(businessName, email),
       };
-      saveRssCoreDb(db);
+      await saveRssCoreDb(db);
 
       const token = signSessionToken(newUser);
       res.status(201).json({
@@ -653,7 +657,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Sign in by Email OR Username + Password (returns JWT/HMAC Bearer token for JS memory)
-  app.post('/api/rss-core/login', (req, res) => {
+  app.post('/api/rss-core/login', async (req, res) => {
     try {
       const body = req.body as Record<string, unknown>;
       const identifier =
@@ -681,7 +685,7 @@ Razeen Smart Solution Security & Cloud Team`;
           updatedAt: new Date().toISOString(),
           data: buildInitialWorkspaceData(user.businessName || user.fullName, user.email),
         };
-        saveRssCoreDb(db);
+        await saveRssCoreDb(db);
       }
 
       const token = signSessionToken(user);
@@ -730,7 +734,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Forgot Password Step 2: Verify Security Answer OR Recovery Key & reset password
-  app.post('/api/rss-core/forgot-password/reset', (req, res) => {
+  app.post('/api/rss-core/forgot-password/reset', async (req, res) => {
     try {
       const body = req.body as Record<string, unknown>;
       const identifier =
@@ -789,7 +793,7 @@ Razeen Smart Solution Security & Cloud Team`;
         passwordSalt: nextPwd.salt,
         passwordUpdatedAt: now,
       };
-      saveRssCoreDb(db);
+      await saveRssCoreDb(db);
 
       res.json({
         ok: true,
@@ -802,7 +806,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Load isolated workspace data & shared staff list ONLY for caller's tenantId
-  app.get('/api/rss-core/workspace', (req, res) => {
+  app.get('/api/rss-core/workspace', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -826,7 +830,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Save full workspace snapshot ONLY into caller's tenantId
-  app.put('/api/rss-core/workspace', (req, res) => {
+  app.put('/api/rss-core/workspace', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -851,12 +855,12 @@ Razeen Smart Solution Security & Cloud Team`;
       updatedAt,
       data: nextData,
     };
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
     res.json({ ok: true, updatedAt });
   });
 
   // Save a single ledger collection/setting key strictly inside caller's tenantId
-  app.put('/api/rss-core/workspace/key/:key', (req, res) => {
+  app.put('/api/rss-core/workspace/key/:key', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -881,13 +885,13 @@ Razeen Smart Solution Security & Cloud Team`;
     existing.data[key] = stripForbiddenKeys(body.value);
     existing.updatedAt = new Date().toISOString();
     db.workspaces[auth.tenantId] = existing;
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
 
     res.json({ ok: true, updatedAt: existing.updatedAt });
   });
 
   // Reset ledger data ONLY inside caller's tenantId (preserves users & emails)
-  app.post('/api/rss-core/workspace/reset', (req, res) => {
+  app.post('/api/rss-core/workspace/reset', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -907,12 +911,12 @@ Razeen Smart Solution Security & Cloud Team`;
       updatedAt,
       data: freshData,
     };
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
     res.json({ ok: true, updatedAt });
   });
 
   // List staff users belonging strictly to caller's customer workspace
-  app.get('/api/rss-core/staff', (req, res) => {
+  app.get('/api/rss-core/staff', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -924,7 +928,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Create a Staff User inside caller's SAME tenantId (shares the same customer workspace data)
-  app.post('/api/rss-core/staff', (req, res) => {
+  app.post('/api/rss-core/staff', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -994,7 +998,7 @@ Razeen Smart Solution Security & Cloud Team`;
     };
 
     db.users.push(staffUser);
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
 
     res.status(201).json({
       user: toPublicUser(staffUser),
@@ -1003,7 +1007,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Update password for self (with currentPassword) or staff in same tenantId (by Admin/Owner)
-  app.put('/api/rss-core/staff/:id/password', (req, res) => {
+  app.put('/api/rss-core/staff/:id/password', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -1047,13 +1051,13 @@ Razeen Smart Solution Security & Cloud Team`;
       passwordSalt: nextPwd.salt,
       passwordUpdatedAt: new Date().toISOString(),
     };
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
 
     res.json({ user: toPublicUser(db.users[idx]) });
   });
 
   // Remove a staff user inside same tenantId (cannot remove workspace owner or self)
-  app.delete('/api/rss-core/staff/:id', (req, res) => {
+  app.delete('/api/rss-core/staff/:id', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -1080,12 +1084,12 @@ Razeen Smart Solution Security & Cloud Team`;
     }
 
     db.users = db.users.filter((u) => u.id !== targetId);
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
     res.json({ ok: true });
   });
 
   // Update logged-in user profile (name, email, avatar, security question/recovery key)
-  app.put('/api/rss-core/profile', (req, res) => {
+  app.put('/api/rss-core/profile', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -1163,7 +1167,7 @@ Razeen Smart Solution Security & Cloud Team`;
       recoveryKeyHash: nextRkHash,
       recoveryKeySalt: nextRkSalt,
     };
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
 
     res.json({
       user: toPublicUser(db.users[idx]),
@@ -1172,7 +1176,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Verify Email with 6-digit code
-  app.post('/api/rss-core/verify-email', (req, res) => {
+  app.post('/api/rss-core/verify-email', async (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -1200,7 +1204,7 @@ Razeen Smart Solution Security & Cloud Team`;
       ...user,
       emailVerified: true,
     };
-    saveRssCoreDb(db);
+    await saveRssCoreDb(db);
     res.json({ ok: true, user: toPublicUser(db.users[idx]) });
   });
 
@@ -1344,7 +1348,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Generate and cache a live formatted Excel workbook from current client ledger state
-  app.post('/api/prepare-excel', async (req, res) => {
+  app.post('/api/prepare-excel', (req, res) => {
     try {
       const body = req.body as Partial<ExcelWorkbookData>;
       if (
@@ -1506,9 +1510,10 @@ async function restoreRssCoreDbFromNeon(): Promise<void> {
       console.log('Seeded Neon from the existing local RSS Core database.');
     }
   } catch (err) {
-    // Do not initialize an empty account database if Neon is unavailable. Keep the
-    // local snapshot as a fallback and make the persistence issue visible in logs.
-    console.error('Neon restore failed; using local RSS Core snapshot only:', err);
+    console.error('Neon restore failed:', err);
+    // If Neon is configured, fail startup rather than silently serving an empty or
+    // stale local-only account database that can lose writes on the next restart.
+    throw err;
   }
 }
 
