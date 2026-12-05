@@ -55,6 +55,12 @@ if (neonConnectionString) {
   }
 }
 
+if (process.env.NODE_ENV === 'production' && !neonConnectionString) {
+  throw new Error(
+    'RSS_ACCOUNT_LEDGER_DATABASE_URL is required in production. Refusing to start with local-file-only account storage.'
+  );
+}
+
 const ALLOWED_WORKSPACE_KEYS = new Set([
   'company',
   'daybook',
