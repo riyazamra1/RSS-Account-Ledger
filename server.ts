@@ -700,7 +700,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Forgot Password Step 1: Lookup user recovery options by Email or Username
-  app.post('/api/rss-core/forgot-password/lookup', async (req, res) => {
+  app.post('/api/rss-core/forgot-password/lookup', (req, res) => {
     try {
       const body = req.body as Record<string, unknown>;
       const identifier =
@@ -1209,7 +1209,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Get Welcome Email & Verification Inbox
-  app.get('/api/rss-core/welcome-email', async (req, res) => {
+  app.get('/api/rss-core/welcome-email', (req, res) => {
     const ctx = requireRssCoreAuth(req, res);
     if (!ctx) return;
     const { auth, db } = ctx;
@@ -1228,7 +1228,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Prepare a validated JSON backup snapshot for reliable download
-  app.post('/api/prepare-backup', async (req, res) => {
+  app.post('/api/prepare-backup', (req, res) => {
     try {
       const body = req.body as { fileName?: string; backup?: Record<string, unknown> };
       if (!body || !body.backup || typeof body.backup !== 'object') {
@@ -1265,7 +1265,7 @@ Razeen Smart Solution Security & Cloud Team`;
     }
   });
 
-  app.get('/api/download-backup/:token', async (req, res) => {
+  app.get('/api/download-backup/:token', (req, res) => {
     pruneCacheMap(backupCache);
     const token = req.params.token;
     if (!/^[a-f0-9]{16,64}$/i.test(token)) {
@@ -1289,7 +1289,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Cache a generated PDF document and return a direct shareable download URL
-  app.post('/api/prepare-pdf', async (req, res) => {
+  app.post('/api/prepare-pdf', (req, res) => {
     try {
       const body = req.body as { fileName?: string; pdfBase64?: string };
       if (!body || typeof body.pdfBase64 !== 'string' || body.pdfBase64.length < 100) {
@@ -1329,7 +1329,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Download or view a cached PDF document by token
-  app.get('/api/download-pdf/:token', async (req, res) => {
+  app.get('/api/download-pdf/:token', (req, res) => {
     pruneCacheMap(pdfCache);
     const token = req.params.token;
     if (!/^[a-f0-9]{16,64}$/i.test(token)) {
@@ -1348,7 +1348,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Generate and cache a live formatted Excel workbook from current client ledger state
-  app.post('/api/prepare-excel', async (req, res) => {
+  app.post('/api/prepare-excel', (req, res) => {
     try {
       const body = req.body as Partial<ExcelWorkbookData>;
       if (
@@ -1406,7 +1406,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Download a freshly prepared user workbook by token
-  app.get('/api/download-excel/:token', async (req, res) => {
+  app.get('/api/download-excel/:token', (req, res) => {
     pruneExportCache();
     const token = req.params.token;
     if (!/^[a-f0-9]{16,64}$/i.test(token)) {
