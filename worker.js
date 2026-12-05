@@ -762,6 +762,13 @@ export default {
         const { response, data } = await callCore("/api/v1/customer-auth/resend-otp", {
           email, project_key: projectKey,
         }, "POST", "", true);
+        if (!response.ok && response.status === 404) {
+          const legacy = await callCore("/api/v1/customer-auth/resend-verification", {
+            email, project_key: projectKey,
+          });
+          if (!legacy.response.ok) return sendJson(legacy.data, legacy.response.status);
+          return sendJson({ ok: true, legacyVerificationLink: true, message: "A verification link has been sent if this account needs verification. Open it, then sign in." }, 200);
+        }
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.otp;
         if (verificationCode) {
