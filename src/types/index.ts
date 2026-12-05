@@ -143,6 +143,9 @@ export interface DayBookEntry {
   cashOut: number;
   bankIn: number;
   bankOut: number;
+  /** Selected bank account; optional for compatibility with older entries. */
+  bankAccountId?: string;
+  bankAccountName?: string;
   remarks: string;
   transactionDetails?: string;
 }
