@@ -2,12 +2,81 @@ import React, { useState } from 'react';
 import { SupplierMaster } from '../types';
 import { Truck, Plus, Search, Trash2, Edit2, Phone, MapPin, Tag, Check } from 'lucide-react';
 
+const SUPPLIER_CATEGORIES_BY_COMPANY: Record<string, string[]> = {
+  'Food Products': [
+    'Food Raw Materials & Ingredients', 'Grains / Rice / Flour', 'Spices & Seasonings',
+    'Fresh Fruits & Vegetables', 'Meat / Poultry / Seafood', 'Dairy & Eggs',
+    'Edible Oils & Fats', 'Beverages', 'Bakery & Confectionery Supplies',
+    'Frozen & Processed Foods', 'Food Packaging Materials', 'Cleaning & Hygiene Supplies',
+    'Food Processing Equipment', 'Cold Storage / Refrigeration', 'Food Transport / Logistics',
+    'Wholesale Food Distributor', 'General Food Supplies',
+  ],
+  'Grocery / Retail': [
+    'Food & Grocery', 'Beverages', 'Household Products', 'Personal Care',
+    'Fresh Produce', 'Dairy & Bakery', 'Packaging', 'Retail Equipment', 'General Merchandise',
+  ],
+  'Restaurant / Food Service': [
+    'Food Ingredients', 'Fresh Produce', 'Meat / Poultry / Seafood', 'Dairy & Eggs',
+    'Beverages', 'Bakery Supplies', 'Food Packaging', 'Kitchen Equipment',
+    'Cleaning & Hygiene', 'Restaurant Furniture', 'Gas / Fuel', 'General Restaurant Supplies',
+  ],
+  'Agriculture / Farming': [
+    'Seeds & Planting Materials', 'Fertilizers', 'Pesticides / Crop Protection',
+    'Farm Machinery & Tools', 'Animal Feed', 'Livestock / Poultry', 'Irrigation Supplies',
+    'Harvest / Packaging Materials', 'Agricultural Produce', 'General Farm Supplies',
+  ],
+  'Manufacturing': [
+    'Raw Materials', 'Components / Parts', 'Machinery & Equipment', 'Tools',
+    'Packaging Materials', 'Industrial Chemicals', 'Maintenance Supplies', 'Logistics',
+    'General Manufacturing Supplies',
+  ],
+  'Construction / Hardware': [
+    'Cement & Building Materials', 'Steel / Metal', 'Timber / Wood', 'Electrical Supplies',
+    'Plumbing Supplies', 'Paints & Finishes', 'Tools & Hardware', 'Safety Equipment',
+    'Machinery / Equipment', 'General Construction Supplies',
+  ],
+  'Electronics / IT': [
+    'Computer Hardware', 'Networking Equipment', 'CCTV / Security Equipment',
+    'Electronic Components', 'Software / Licenses', 'Cables & Accessories',
+    'Power / UPS Supplies', 'Repair Parts', 'General IT Supplies',
+  ],
+  'Clothing / Textiles': [
+    'Fabric / Textiles', 'Garments / Apparel', 'Thread / Trims', 'Dyes / Chemicals',
+    'Sewing Equipment', 'Packaging', 'Fashion Accessories', 'General Textile Supplies',
+  ],
+  'Pharmacy / Healthcare': [
+    'Medical Supplies', 'Pharmaceutical Products', 'Healthcare Equipment',
+    'Personal Protective Equipment', 'Laboratory Supplies', 'Medical Packaging',
+    'Cleaning / Hygiene', 'General Healthcare Supplies',
+  ],
+  'Automotive / Vehicle Parts': [
+    'Vehicle Spare Parts', 'Tyres & Tubes', 'Lubricants / Oils', 'Batteries',
+    'Tools / Workshop Equipment', 'Vehicle Accessories', 'Fuel / Transport',
+    'General Automotive Supplies',
+  ],
+  'Wholesale / Distribution': [
+    'Goods for Resale', 'Bulk Raw Materials', 'Packaging', 'Warehousing Supplies',
+    'Transport / Logistics', 'Import / Export Services', 'General Wholesale Supplies',
+  ],
+  'Professional Services': [
+    'Accounting / Audit', 'Legal Services', 'IT / Software Services',
+    'Marketing / Printing', 'Consulting', 'Maintenance / Repair', 'Transport Services',
+    'Office Supplies', 'General Services',
+  ],
+  'General Trading': [
+    'General Supplies', 'Raw Materials', 'Goods for Resale', 'Packaging',
+    'Office Supplies', 'Equipment / Tools', 'Transport / Logistics', 'Other',
+  ],
+  Other: ['General Supplies', 'Materials', 'Services', 'Equipment', 'Other'],
+};
+
 interface SuppliersViewProps {
   suppliers: SupplierMaster[];
   onAddSupplier: (supplier: SupplierMaster) => void;
   onUpdateSupplier: (supplier: SupplierMaster) => void;
   onDeleteSupplier: (id: string) => void;
   currencySymbol: string;
+  companyCategory?: string;
   onSelectEntity?: (name: string, type: 'supplier') => void;
 }
 
@@ -17,8 +86,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   onUpdateSupplier,
   onDeleteSupplier,
   currencySymbol,
+  companyCategory = 'General Trading',
   onSelectEntity,
 }) => {
+  const categoryOptions = SUPPLIER_CATEGORIES_BY_COMPANY[companyCategory] || SUPPLIER_CATEGORIES_BY_COMPANY['General Trading'];
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<SupplierMaster | null>(null);
@@ -252,13 +323,20 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Category</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Raw Materials, Packaging, Hardware"
+                <select
+                  required
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
-                />
+                >
+                  {categoryOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+                  {!categoryOptions.includes(formData.category) && (
+                    <option value={formData.category}>{formData.category} (existing)</option>
+                  )}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Options are based on the company category: {companyCategory}.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Mobile Number</label>

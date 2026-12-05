@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CompanyProfile } from '../types';
+import { CompanyProfile, COMPANY_CATEGORIES } from '../types';
 import { X, RotateCcw, Save, Upload, Trash2, Image as ImageIcon } from 'lucide-react';
 import { RSSLogo } from './RSSLogo';
 
@@ -65,6 +65,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
   onResetData,
   currency,
 }) => {
+  const [category, setCategory] = useState(company.category || 'General Trading');
   const [name, setName] = useState(company.name);
   const [tagline, setTagline] = useState(company.tagline);
   const [taxId, setTaxId] = useState(company.taxId);
@@ -79,6 +80,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setCategory(company.category || 'General Trading');
       setName(company.name);
       setTagline(company.tagline);
       setTaxId(company.taxId);
@@ -124,6 +126,7 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
     e.preventDefault();
     onSave({
       ...company,
+      category,
       name,
       tagline,
       taxId,
@@ -213,6 +216,25 @@ export const CompanySettingsModal: React.FC<CompanySettingsModalProps> = ({
                 )}
               </div>
             </div>
+          </div>
+
+          <div>
+            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Company Category *
+            </label>
+            <select
+              required
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+            >
+              {COMPANY_CATEGORIES.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              This category controls the supplier categories available in the Supplier Directory.
+            </p>
           </div>
 
           <div>

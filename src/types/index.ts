@@ -283,7 +283,27 @@ export interface DailyExpenseEntry {
   approvedBy: string;
 }
 
+export const COMPANY_CATEGORIES = [
+  'Food Products',
+  'Grocery / Retail',
+  'Restaurant / Food Service',
+  'Agriculture / Farming',
+  'Manufacturing',
+  'Construction / Hardware',
+  'Electronics / IT',
+  'Clothing / Textiles',
+  'Pharmacy / Healthcare',
+  'Automotive / Vehicle Parts',
+  'Wholesale / Distribution',
+  'Professional Services',
+  'General Trading',
+  'Other',
+] as const;
+
+export type CompanyCategory = (typeof COMPANY_CATEGORIES)[number];
+
 export interface CompanyProfile {
+  category?: CompanyCategory | string;
   name: string;
   tagline: string;
   taxId: string; // GSTIN / Tax ID
