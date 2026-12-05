@@ -44,6 +44,7 @@ interface WorkbookTabsProps {
   matchedCounts?: TabCounts;
   hasGlobalSearch?: boolean;
   sheetOrder: SheetTab[];
+  allowedTabs?: SheetTab[];
   onReorderSheets: (newOrder: SheetTab[]) => void;
 }
 
@@ -75,6 +76,7 @@ export const WorkbookTabs: React.FC<WorkbookTabsProps> = ({
   matchedCounts,
   hasGlobalSearch = false,
   sheetOrder,
+  allowedTabs,
   onReorderSheets,
 }) => {
   const [draggedTab, setDraggedTab] = useState<SheetTab | null>(null);
@@ -149,7 +151,7 @@ export const WorkbookTabs: React.FC<WorkbookTabsProps> = ({
       </div>
 
       <div className="flex lg:flex-col overflow-x-auto lg:overflow-x-visible gap-1 no-scrollbar">
-        {sheetOrder.map((id, index) => {
+        {sheetOrder.filter((id) => !allowedTabs || allowedTabs.includes(id)).map((id, index) => {
           const meta = ALL_TABS_META[id];
           if (!meta) return null;
           const isActive = activeTab === id;
