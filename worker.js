@@ -139,6 +139,7 @@ export default {
             ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'Accountant',
             ADD COLUMN IF NOT EXISTS password_salt TEXT NOT NULL DEFAULT '',
             ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS recovery_key_hash TEXT NOT NULL DEFAULT '',
             ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         `);
         await sql.query(`
@@ -246,6 +247,7 @@ export default {
             }, 200);
           }
           if (request.method === "POST" && assetPath === "/api/rss-core/workspace/initialize") {
+            if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can initialize company workspace data." }, 403);
             const body = await readBody();
             if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return sendJson({ error: "Invalid initial workspace data." }, 400);
             const payload = JSON.stringify(body.data);
@@ -259,6 +261,22 @@ export default {
           if (request.method === "PUT" && assetPath === "/api/rss-core/workspace") {
             const body = await readBody();
             if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return sendJson({ error: "Invalid workspace data." }, 400);
+            const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
+            const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
+            const incomingData = { ...body.data };
+            if (!principal.owner && principal.role !== "Admin") {
+              if (JSON.stringify(incomingData.company ?? null) !== JSON.stringify(currentData.company ?? null)) {
+                return sendJson({ error: "Only an Admin can edit company details." }, 403);
+              }
+              if (principal.role === "Accountant") {
+                const allowedKeys = new Set(["daybook", "sales", "purchases", "customers", "suppliers", "banks", "cheques", "expenses", "history", "currency_v2", "sheet_order"]);
+                const mergedData = { ...currentData };
+                for (const key of allowedKeys) {
+                  if (Object.prototype.hasOwnProperty.call(incomingData, key)) mergedData[key] = incomingData[key];
+                }
+                body.data = mergedData;
+              }
+            }
             const payload = JSON.stringify(body.data);
             if (payload.length > 12_000_000) return sendJson({ error: "Workspace data is too large." }, 413);
             const rows = await sql.query(
@@ -271,6 +289,8 @@ export default {
             const key = decodeURIComponent(assetPath.slice("/api/rss-core/workspace/key/".length));
             const allowed = new Set(["company", "daybook", "sales", "purchases", "customers", "suppliers", "banks", "salary", "staff_loans", "loans", "cheques", "expenses", "staffList", "history", "budgets", "currency_v2", "sheet_order"]);
             if (!allowed.has(key)) return sendJson({ error: "Workspace key is not allowed." }, 400);
+            if (key === "company" && !principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can edit company details." }, 403);
+            if (principal.role === "Accountant" && !principal.owner && !["daybook", "sales", "purchases", "customers", "suppliers", "banks", "cheques", "expenses", "history", "currency_v2", "sheet_order"].includes(key)) return sendJson({ error: "Your role does not have permission to update this feature." }, 403);
             const body = await readBody();
             const value = JSON.stringify(body.value === undefined ? null : body.value);
             const rows = await sql.query(
@@ -305,6 +325,7 @@ export default {
             return sendJson({ error: "Method not allowed." }, 405);
           }
           if (request.method === "POST" && assetPath === "/api/rss-core/workspace/reset") {
+            if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can reset the workspace." }, 403);
             await sql.query("DELETE FROM rss_account_ledger_workspaces WHERE customer_id = $1", [customerId]);
             return sendJson({ ok: true }, 200);
           }
@@ -337,7 +358,7 @@ export default {
             return sendJson({ users: [principal.user, ...rows.map(publicStaffUser)] }, 200);
           }
           if (request.method === "POST" && !staffPath) {
-            if (!principal.owner && !["Admin"].includes(principal.role)) return sendJson({ error: "You do not have permission to add staff accounts." }, 403);
+            if (!principal.owner && !["Admin", "Manager"].includes(principal.role)) return sendJson({ error: "You do not have permission to add staff accounts." }, 403);
             const body = await readBody();
             const fullName = String(body.fullName || "").trim();
             const email = String(body.email || "").trim().toLowerCase();
@@ -349,6 +370,8 @@ export default {
             const id = crypto.randomUUID();
             const salt = newRandomHex(16);
             const passwordHash = await makePasswordHash(password, salt);
+            const recoveryKey = "RSS-STAFF-" + newRandomHex(12).toUpperCase();
+            const recoveryKeyHash = await digestToken(recoveryKey);
             const tenantId = "rss-core-" + principal.customerId;
             const duplicate = await sql.query(
               "SELECT id FROM rss_account_ledger_staff_users WHERE tenant_id = $1 AND (LOWER(email) = $2 OR LOWER(username) = $3) LIMIT 1",
@@ -356,10 +379,18 @@ export default {
             );
             if (duplicate.length) return sendJson({ error: "That email address or username is already in use." }, 409);
             const rows = await sql.query(
-              "INSERT INTO rss_account_ledger_staff_users (id,tenant_id,owner_customer_id,email,username,full_name,role,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
-              [id, tenantId, principal.customerId, email, username, fullName, role, salt, passwordHash]
+              "INSERT INTO rss_account_ledger_staff_users (id,tenant_id,owner_customer_id,email,username,full_name,role,password_salt,password_hash,recovery_key_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",
+              [id, tenantId, principal.customerId, email, username, fullName, role, salt, passwordHash, recoveryKeyHash]
             );
-            return sendJson({ user: publicStaffUser(rows[0]), recoveryKey: "" }, 201);
+            return sendJson({ user: publicStaffUser(rows[0]), recoveryKey }, 201);
+          }
+          const recoveryKeyMatch = staffPath.match(/^\/([^/]+)\/recovery-key$/);
+          if (request.method === "POST" && recoveryKeyMatch) {
+            if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can regenerate staff recovery keys." }, 403);
+            const targetId = decodeURIComponent(recoveryKeyMatch[1]);
+            const recoveryKey = "RSS-STAFF-" + newRandomHex(12).toUpperCase();
+            await sql.query("UPDATE rss_account_ledger_staff_users SET recovery_key_hash = $1 WHERE id = $2 AND tenant_id = $3", [await digestToken(recoveryKey), targetId, "rss-core-" + principal.customerId]);
+            return sendJson({ recoveryKey }, 200);
           }
           const passwordMatch = staffPath.match(/^\/([^/]+)\/password$/);
           if (request.method === "PUT" && passwordMatch) {
@@ -560,9 +591,16 @@ export default {
         return sendJson({ ok: true, message: reset.data.message || "Password changed. Sign in with your new password." }, 200);
       }
       if (request.method === "PUT" && assetPath === "/api/rss-core/profile") {
-        const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
         const body = await readBody();
+        const connectionString = dbConnection();
+        if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
+        const sql = neon(connectionString);
+        await ensureStaffTables(sql);
+        const principal = await getPrincipal(sql, token);
+        if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
+        if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can edit the owner profile or regenerate its recovery key." }, 403);
         const profilePayload = {};
         if (body.fullName !== undefined) profilePayload.name = String(body.fullName).trim();
         if (body.email !== undefined) profilePayload.email = String(body.email).trim().toLowerCase();
