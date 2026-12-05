@@ -83,7 +83,7 @@ export function clearTenantLocalStorage(tenantId: string): void {
 export function hasUnclaimedLegacyLedgerData(): boolean {
   try {
     if (localStorage.getItem(LEGACY_CLAIMED_KEY) === 'true') return false;
-    const checkArrays = ['daybook', 'sales', 'purchases', 'customers', 'suppliers', 'cheques', 'expenses'];
+    const checkArrays = ['daybook', 'sales', 'purchases', 'customers', 'suppliers', 'banks', 'salary', 'staff_loans', 'loans', 'cheques', 'expenses', 'staffList', 'history'];
     for (const k of checkArrays) {
       const parsed =
         safeParseJson<unknown>(localStorage.getItem(`${LEGACY_SHARED_PREFIX}${k}`)) ||
@@ -149,11 +149,9 @@ export async function fetchRssCoreWorkspace(
     if (Array.isArray(payload.users)) {
       saveUsers(payload.users);
     }
-    if (payload.data) {
-      for (const [k, v] of Object.entries(payload.data)) {
-        saveTenantLocalStorage(tenantId, k, v);
-      }
-    }
+    // Do not write cloud data over the browser's recovery copy inside this
+    // read helper. Login/polling callers compare and hydrate first; state writes
+    // then update the cache only after their data has been accepted.
     return payload;
   } catch (error) {
     if (error instanceof Error) throw error;
@@ -182,8 +180,11 @@ export async function saveRssCoreWorkspaceSnapshot(
   tenantId: string,
   data: Record<string, unknown>
 ): Promise<void> {
+  // Cache locally first so a network/database interruption cannot discard the
+  // latest state while the cloud write is pending.
+  for (const [k, v] of Object.entries(data)) saveTenantLocalStorage(tenantId, k, v);
   const token = getAuthToken();
-  if (!token) throw new Error('Your sign-in session is missing. Backup restore was not saved to the cloud.');
+  if (!token) throw new Error('Your sign-in session is missing. Backup restore is saved locally but not confirmed in the cloud.');
   const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
     method: 'PUT',
     headers: {
@@ -192,34 +193,47 @@ export async function saveRssCoreWorkspaceSnapshot(
     },
     body: JSON.stringify({ data }),
   });
-  if (!res.ok) throw new Error(`Cloud save failed (HTTP ${res.status}). Your restored data was not confirmed in Neon.`);
+  if (!res.ok) throw new Error(`Cloud save failed (HTTP ${res.status}). Your local recovery copy remains available.`);
   const result = await res.json() as { ok?: boolean };
-  if (!result.ok) throw new Error('Neon did not confirm the workspace save.');
-  for (const [k, v] of Object.entries(data)) saveTenantLocalStorage(tenantId, k, v);
+  if (!result.ok) throw new Error('Neon did not confirm the workspace save. Your local recovery copy remains available.');
 }
+
+// Serialize writes per tenant/category so rapid changes to one category cannot
+// complete out of order and replace a newer value with an older one.
+const workspaceKeySaveQueues = new Map<string, Promise<void>>();
 
 export async function saveRssCoreWorkspaceKey(
   tenantId: string,
   key: string,
   value: unknown
 ): Promise<void> {
+  // Keep a durable browser recovery copy immediately, before awaiting the network.
+  saveTenantLocalStorage(tenantId, key, value);
   const token = getAuthToken();
   if (!token) {
-    saveTenantLocalStorage(tenantId, key, value);
-    throw new Error('Your sign-in session is missing. This change is only stored on this device.');
+    throw new Error('Your sign-in session is missing. This change is stored on this device only.');
   }
-  const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ value }),
+
+  const queueKey = `${tenantId}::${key}`;
+  const previous = workspaceKeySaveQueues.get(queueKey) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(async () => {
+    const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ value }),
+    });
+    if (!res.ok) throw new Error(`Neon save failed for ${key} (HTTP ${res.status}). Local recovery copy remains available.`);
+    const result = await res.json() as { ok?: boolean };
+    if (!result.ok) throw new Error(`Neon did not confirm saving ${key}. Local recovery copy remains available.`);
   });
-  if (!res.ok) throw new Error(`Neon save failed for ${key} (HTTP ${res.status}).`);
-  const result = await res.json() as { ok?: boolean };
-  if (!result.ok) throw new Error(`Neon did not confirm saving ${key}.`);
-  saveTenantLocalStorage(tenantId, key, value);
+  workspaceKeySaveQueues.set(queueKey, next);
+  void next.finally(() => {
+    if (workspaceKeySaveQueues.get(queueKey) === next) workspaceKeySaveQueues.delete(queueKey);
+  }).catch(() => undefined);
+  return next;
 }
 
 export async function resetRssCoreWorkspaceData(tenantId: string): Promise<void> {
