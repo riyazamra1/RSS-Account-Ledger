@@ -216,7 +216,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       }
     } catch (err: any) {
       const message = err?.message || 'Registration failed. Please verify your details.';
-      if (String(message).toLowerCase().includes('verification email could not be sent') || String(message).toLowerCase().includes('account was created')) {
+      if (String(message).toLowerCase().includes('verification') || String(message).toLowerCase().includes('account was created') || String(message).toLowerCase().includes('requesting another code')) {
         setPendingVerification({
           email: regEmail.trim().toLowerCase(),
           password: regPassword,
