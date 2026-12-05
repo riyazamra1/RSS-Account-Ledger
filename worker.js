@@ -126,6 +126,28 @@ export default {
             UNIQUE (tenant_id, username)
           )
         `);
+        // Existing installations may have an older staff table. CREATE TABLE IF NOT EXISTS
+        // does not add columns to it, so migrate the schema before any staff query.
+        await sql.query(`
+          ALTER TABLE rss_account_ledger_staff_users
+            ADD COLUMN IF NOT EXISTS id TEXT,
+            ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS owner_customer_id TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS full_name TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'Accountant',
+            ADD COLUMN IF NOT EXISTS password_salt TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        `);
+        await sql.query(`
+          UPDATE rss_account_ledger_staff_users
+          SET id = md5(random()::text || clock_timestamp()::text || ctid::text)
+          WHERE id IS NULL OR id = ''
+        `);
+        await sql.query(`CREATE UNIQUE INDEX IF NOT EXISTS rss_account_ledger_staff_users_id_uidx ON rss_account_ledger_staff_users (id)`);
+        await sql.query(`CREATE INDEX IF NOT EXISTS rss_account_ledger_staff_users_tenant_idx ON rss_account_ledger_staff_users (tenant_id)`);
         await sql.query(`
           CREATE TABLE IF NOT EXISTS rss_account_ledger_staff_sessions (
             token_hash TEXT PRIMARY KEY,
@@ -328,6 +350,11 @@ export default {
             const salt = newRandomHex(16);
             const passwordHash = await makePasswordHash(password, salt);
             const tenantId = "rss-core-" + principal.customerId;
+            const duplicate = await sql.query(
+              "SELECT id FROM rss_account_ledger_staff_users WHERE tenant_id = $1 AND (LOWER(email) = $2 OR LOWER(username) = $3) LIMIT 1",
+              [tenantId, email, username]
+            );
+            if (duplicate.length) return sendJson({ error: "That email address or username is already in use." }, 409);
             const rows = await sql.query(
               "INSERT INTO rss_account_ledger_staff_users (id,tenant_id,owner_customer_id,email,username,full_name,role,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
               [id, tenantId, principal.customerId, email, username, fullName, role, salt, passwordHash]
