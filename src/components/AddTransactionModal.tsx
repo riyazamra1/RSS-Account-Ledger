@@ -131,6 +131,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [dbCashOut, setDbCashOut] = useState(0);
   const [dbBankIn, setDbBankIn] = useState(0);
   const [dbBankOut, setDbBankOut] = useState(0);
+  const [dbBankAccountId, setDbBankAccountId] = useState('');
   const [dbRemarks, setDbRemarks] = useState('');
 
   // 2. Sales State
@@ -358,6 +359,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setDbCashOut(d.cashOut || 0);
           setDbBankIn(d.bankIn || 0);
           setDbBankOut(d.bankOut || 0);
+          setDbBankAccountId(d.bankAccountId || '');
           setDbRemarks(d.remarks || '');
         } else if (editingRecord.type === 'sales') {
           setSlInvoice(d.invoiceNo || '');
@@ -433,6 +435,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
       setActiveTab(resolveFormTab(defaultTab));
       setDbCustomPartyMode(false);
+      setDbBankAccountId(banks[0]?.id || '');
       setSlCustomCustomerMode(false);
       setPurCustomSupplierMode(false);
       setChqCustomPartyMode(false);
@@ -492,6 +495,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     e.preventDefault();
 
     if (activeTab === 'daybook') {
+      if ((Number(dbBankIn) > 0 || Number(dbBankOut) > 0) && banks.length > 0 && !dbBankAccountId) {
+        window.alert('Please select the bank account for this transaction.');
+        return;
+      }
+      const selectedBankAccount = banks.find((bank) => bank.id === dbBankAccountId);
       const payload: DayBookEntry = {
         id: isEditingCurrentTab ? editingRecord!.data.id : `db-${Date.now()}`,
         date: dbDate,
@@ -503,6 +511,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         cashOut: Number(dbCashOut) || 0,
         bankIn: Number(dbBankIn) || 0,
         bankOut: Number(dbBankOut) || 0,
+        ...(selectedBankAccount ? {
+          bankAccountId: selectedBankAccount.id,
+          bankAccountName: `${selectedBankAccount.bankName} - ${selectedBankAccount.accountName}`,
+        } : {}),
         remarks: dbRemarks,
       };
       if (isEditingCurrentTab && onUpdateDayBook) {
@@ -1003,6 +1015,16 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 </div>
               )}
 
+              {banks.length > 0 && (
+                <div className="mb-3">
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Bank Account</label>
+                  <select value={dbBankAccountId} onChange={(e) => setDbBankAccountId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100">
+                    <option value="">Select bank account</option>
+                    {banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Bank In and Bank Out amounts will be assigned to this account.</p>
+                </div>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
                 <div>
                   <label className="block font-medium text-emerald-600 dark:text-emerald-400 mb-1">

@@ -89,6 +89,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [qCashOut, setQCashOut] = useState('');
   const [qBankIn, setQBankIn] = useState('');
   const [qBankOut, setQBankOut] = useState('');
+  const [qBankAccountId, setQBankAccountId] = useState(banks[0]?.id || '');
   const [qRemarks, setQRemarks] = useState('');
 
   const handleQuickSubmit = (e: React.FormEvent) => {
@@ -97,6 +98,11 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
     const cashOut = Number(qCashOut) || 0;
     const bankIn = Number(qBankIn) || 0;
     const bankOut = Number(qBankOut) || 0;
+    if ((bankIn > 0 || bankOut > 0) && banks.length > 0 && !qBankAccountId) {
+      window.alert('Please select the bank account for this transaction.');
+      return;
+    }
+    const selectedQuickBank = banks.find((bank) => bank.id === qBankAccountId);
     if (!qParticulars.trim() && cashIn === 0 && cashOut === 0 && bankIn === 0 && bankOut === 0) {
       return;
     }
@@ -113,6 +119,10 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       cashOut,
       bankIn,
       bankOut,
+      ...(selectedQuickBank ? {
+        bankAccountId: selectedQuickBank.id,
+        bankAccountName: `${selectedQuickBank.bankName} - ${selectedQuickBank.accountName}`,
+      } : {}),
       remarks: qRemarks.trim() || 'Daily Day Book entry',
     });
 
@@ -130,6 +140,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
     setQCashOut('');
     setQBankIn('');
     setQBankOut('');
+    setQBankAccountId(banks[0]?.id || '');
     setQRemarks('');
   };
 
@@ -659,6 +670,19 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             aria-label="Cash Out"
             className="px-2 py-1.5 font-mono tabular-nums text-right bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-md text-slate-900 dark:text-slate-100 placeholder-rose-700/60 dark:placeholder-rose-400/60"
           />
+          {banks.length > 0 && (
+            <select
+              value={qBankAccountId}
+              onChange={(e) => setQBankAccountId(e.target.value)}
+              aria-label="Select bank account"
+              className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 font-medium"
+            >
+              <option value="">-- Select Bank Account --</option>
+              {banks.map((bank) => (
+                <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>
+              ))}
+            </select>
+          )}
           <input
             type="number"
             min="0"

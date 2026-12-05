@@ -2521,6 +2521,7 @@ export default function App() {
         {activeTab === 'banks' && (
           <BanksView
             banks={banks}
+            dayBook={dayBook}
             onAddBank={handleAddBank}
             onUpdateBank={handleUpdateBank}
             onDeleteBank={handleDeleteBank}

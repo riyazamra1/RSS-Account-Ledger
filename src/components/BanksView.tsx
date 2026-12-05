@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { BankMaster, SRI_LANKA_BANKS } from '../types';
+import React, { useMemo, useState } from 'react';
+import { BankMaster, DayBookEntry, SRI_LANKA_BANKS } from '../types';
 import { Landmark, Plus, Search, Edit2, Trash2, X, Building2, Check, CreditCard } from 'lucide-react';
 
 interface BanksViewProps {
   banks: BankMaster[];
+  dayBook: DayBookEntry[];
   onAddBank: (bank: Omit<BankMaster, 'id'>) => void;
   onUpdateBank: (bank: BankMaster) => void;
   onDeleteBank: (id: string) => void;
@@ -12,6 +13,7 @@ interface BanksViewProps {
 
 export const BanksView: React.FC<BanksViewProps> = ({
   banks,
+  dayBook,
   onAddBank,
   onUpdateBank,
   onDeleteBank,
@@ -21,6 +23,20 @@ export const BanksView: React.FC<BanksViewProps> = ({
   const [selectedBankFilter, setSelectedBankFilter] = useState<string>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBank, setEditingBank] = useState<BankMaster | null>(null);
+  const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
+  const selectedBank = useMemo(() => banks.find((bank) => bank.id === selectedBankId) || null, [banks, selectedBankId]);
+  const selectedBankTransactions = useMemo(
+    () => selectedBank
+      ? dayBook.filter((entry) => entry.bankAccountId === selectedBank.id).slice()
+          .sort((a, b) => a.date.localeCompare(b.date) || a.voucherNo.localeCompare(b.voucherNo))
+      : [],
+    [dayBook, selectedBank]
+  );
+  const selectedBankBalance = selectedBank
+    ? selectedBank.openingBalance + selectedBankTransactions.reduce(
+        (balance, entry) => balance + (Number(entry.bankIn) || 0) - (Number(entry.bankOut) || 0), 0
+      )
+    : 0;
 
   // Form state
   const [accountName, setAccountName] = useState('');
@@ -205,7 +221,9 @@ export const BanksView: React.FC<BanksViewProps> = ({
                 filteredBanks.map((b) => (
                   <tr key={b.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100">
-                      {b.accountName}
+                      <button type="button" onClick={() => setSelectedBankId(selectedBankId === b.id ? null : b.id)} className="text-left hover:text-blue-600 dark:hover:text-blue-400 hover:underline" title="View transactions for this bank account">
+                        {b.accountName}
+                      </button>
                       {b.notes && (
                         <span className="block text-xs font-normal text-slate-500 dark:text-slate-400 truncate max-w-xs">
                           {b.notes}
@@ -265,6 +283,50 @@ export const BanksView: React.FC<BanksViewProps> = ({
           </table>
         </div>
       </div>
+
+      {selectedBank && (
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h3 className="font-bold text-slate-900 dark:text-slate-100">{selectedBank.bankName} — {selectedBank.accountName}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Account {selectedBank.accountNumber} · {selectedBank.accountType}</p>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="text-right">
+                <span className="block text-xs text-slate-500 dark:text-slate-400">Current balance</span>
+                <strong className="font-mono text-lg text-slate-900 dark:text-slate-100">{currency} {selectedBankBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+              </div>
+              <button type="button" onClick={() => setSelectedBankId(null)} className="p-2 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100" aria-label="Close bank transactions"><X className="w-4 h-4" /></button>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 dark:bg-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Voucher</th><th className="px-4 py-3">Particulars</th><th className="px-4 py-3">Party</th><th className="px-4 py-3 text-right">Bank In</th><th className="px-4 py-3 text-right">Bank Out</th><th className="px-4 py-3 text-right">Balance</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr className="bg-slate-50/70 dark:bg-slate-800/40">
+                  <td className="px-4 py-3">—</td><td className="px-4 py-3 font-mono">OPENING</td><td className="px-4 py-3">Opening balance</td><td className="px-4 py-3">—</td><td className="px-4 py-3 text-right">—</td><td className="px-4 py-3 text-right">—</td>
+                  <td className="px-4 py-3 text-right font-mono">{currency} {Number(selectedBank.openingBalance || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                </tr>
+                {selectedBankTransactions.map((entry, index) => {
+                  const balance = selectedBank.openingBalance + selectedBankTransactions.slice(0, index + 1)
+                    .reduce((sum, item) => sum + (Number(item.bankIn) || 0) - (Number(item.bankOut) || 0), 0);
+                  return (
+                    <tr key={entry.id}>
+                      <td className="px-4 py-3 whitespace-nowrap">{entry.date}</td><td className="px-4 py-3 font-mono">{entry.voucherNo}</td><td className="px-4 py-3">{entry.particulars}</td><td className="px-4 py-3">{entry.partyName}</td>
+                      <td className="px-4 py-3 text-right font-mono text-emerald-600">{Number(entry.bankIn) > 0 ? Number(entry.bankIn).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
+                      <td className="px-4 py-3 text-right font-mono text-rose-600">{Number(entry.bankOut) > 0 ? Number(entry.bankOut).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold">{currency} {balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    </tr>
+                  );
+                })}
+                {selectedBankTransactions.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500">No daybook transactions are linked to this bank account yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Add / Edit Bank Modal */}
       {isModalOpen && (
