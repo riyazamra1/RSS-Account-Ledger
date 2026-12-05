@@ -390,8 +390,13 @@ export default {
         } catch (error) {
           const message = String(error?.message || error || "");
           if (message.toLowerCase().includes("duplicate key")) return sendJson({ error: "That email address or username is already in use." }, 409);
-          const diagnosticCode = String(error?.code || error?.cause?.code || "STAFF_REQUEST_FAILED").slice(0, 40);
-          console.error("Ledger staff endpoint failed:", diagnosticCode, message);
+          const rawDiagnosticCode = String(error?.code || error?.cause?.code || "STAFF_REQUEST_FAILED").slice(0, 40);
+          // Numeric driver codes alone (for example "9") are not actionable.
+          // Include the database/driver message so the failing operation can be identified.
+          const diagnosticCode = message
+            ? (rawDiagnosticCode + ": " + message.slice(0, 180)).slice(0, 220)
+            : rawDiagnosticCode;
+          console.error("Ledger staff endpoint failed:", diagnosticCode, error?.stack || "");
           return sendJson({
             error: "Unable to process the staff account request. Please retry.",
             diagnosticCode,
