@@ -156,9 +156,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const totalBankIn = dayBook.reduce((acc, d) => acc + d.bankIn, 0);
   const totalBankOut = dayBook.reduce((acc, d) => acc + d.bankOut, 0);
-  const currentBank = company.openingBank + totalBankIn - totalBankOut;
   const includedBankAccountBalance = banks.filter((bank) => bank.includeInMainBalance !== false).reduce((total, bank) => total + (Number(bank.openingBalance) || 0), 0);
-  const dashboardBankBalance = currentBank + includedBankAccountBalance;
+  const openingBankBalance = banks.length > 0 ? includedBankAccountBalance : Number(company.openingBank) || 0;
+  const currentBank = (banks.length > 0 ? 0 : Number(company.openingBank) || 0) + totalBankIn - totalBankOut;
+  const dashboardBankBalance = openingBankBalance + totalBankIn - totalBankOut;
 
   const totalSalesRevenue = sales.reduce((acc, s) => acc + s.totalAmount, 0);
   const totalSalesReceived = sales.reduce((acc, s) => acc + s.amountPaid, 0);
@@ -337,7 +338,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* KPI Financial Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
             <span className="font-medium">Cash in Hand</span>
@@ -353,17 +354,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-            <span className="font-medium">Bank Balance</span>
-            <Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          </div>
-          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-            {formatCurrency(dashboardBankBalance, currency)}
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between">
-            <span>Ledger: {formatCurrency(currentBank, currency)}</span>
-            <span>Accounts: +{formatCurrency(includedBankAccountBalance, currency)}</span>
-          </div>
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1"><span className="font-medium">Opening Bank Balance</span><Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400" /></div>
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">{formatCurrency(openingBankBalance, currency)}</div>
+        </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1"><span className="font-medium">Total Banks Balance</span><Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /></div>
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">{formatCurrency(dashboardBankBalance, currency)}</div>
+          <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between"><span>Bank In: +{formatCurrency(totalBankIn, currency)}</span><span>Bank Out: -{formatCurrency(totalBankOut, currency)}</span></div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
