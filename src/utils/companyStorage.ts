@@ -65,12 +65,60 @@ export function saveTenantLocalStorage(tenantId: string, key: string, value: unk
   }
 }
 
+
+function readPendingWorkspaceKeys(tenantId: string): string[] {
+  try {
+    const raw = localStorage.getItem(`${TENANT_STORAGE_PREFIX}${tenantId}__pending_sync`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((key): key is string => typeof key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function markWorkspaceKeyPending(tenantId: string, key: string): void {
+  try {
+    const keys = new Set(readPendingWorkspaceKeys(tenantId));
+    keys.add(key);
+    localStorage.setItem(`${TENANT_STORAGE_PREFIX}${tenantId}__pending_sync`, JSON.stringify([...keys]));
+  } catch {
+    // The cloud write still proceeds if the browser recovery marker cannot be stored.
+  }
+}
+
+function clearWorkspaceKeyPending(tenantId: string, key: string): void {
+  try {
+    const keys = readPendingWorkspaceKeys(tenantId).filter((item) => item !== key);
+    const storageKey = `${TENANT_STORAGE_PREFIX}${tenantId}__pending_sync`;
+    if (keys.length > 0) localStorage.setItem(storageKey, JSON.stringify(keys));
+    else localStorage.removeItem(storageKey);
+  } catch {
+    // Keep the marker if browser storage is unavailable; retry on next login.
+  }
+}
+
+export function getTenantPendingWorkspaceKeys(tenantId: string): string[] {
+  return readPendingWorkspaceKeys(tenantId);
+}
+
+export async function syncTenantPendingWorkspaceKeys(
+  tenantId: string,
+  cachedData: Record<string, unknown>
+): Promise<void> {
+  const pendingKeys = readPendingWorkspaceKeys(tenantId);
+  for (const key of pendingKeys) {
+    if (!Object.prototype.hasOwnProperty.call(cachedData, key)) continue;
+    await saveRssCoreWorkspaceKey(tenantId, key, cachedData[key]);
+  }
+}
+
 export function clearTenantLocalStorage(tenantId: string): void {
   try {
     if (!tenantId) return;
     LEDGER_KEYS.forEach((suffix) => {
       localStorage.removeItem(getTenantStorageKey(tenantId, suffix));
     });
+    localStorage.removeItem(getTenantStorageKey(tenantId, '__pending_sync'));
   } catch {
     // ignore storage errors
   }
@@ -196,6 +244,7 @@ export async function saveRssCoreWorkspaceSnapshot(
   if (!res.ok) throw new Error(`Cloud save failed (HTTP ${res.status}). Your local recovery copy remains available.`);
   const result = await res.json() as { ok?: boolean };
   if (!result.ok) throw new Error('Neon did not confirm the workspace save. Your local recovery copy remains available.');
+  try { localStorage.removeItem(getTenantStorageKey(tenantId, '__pending_sync')); } catch { /* retain recovery data */ }
 }
 
 // Serialize writes per tenant/category so rapid changes to one category cannot
@@ -207,8 +256,10 @@ export async function saveRssCoreWorkspaceKey(
   key: string,
   value: unknown
 ): Promise<void> {
-  // Keep a durable browser recovery copy immediately, before awaiting the network.
+  // Mark the local copy dirty before contacting Neon. If refresh interrupts the
+  // request, the next login replays this key instead of accepting stale cloud data.
   saveTenantLocalStorage(tenantId, key, value);
+  markWorkspaceKeyPending(tenantId, key);
   const token = getAuthToken();
   if (!token) {
     throw new Error('Your sign-in session is missing. This change is stored on this device only.');
@@ -228,6 +279,8 @@ export async function saveRssCoreWorkspaceKey(
     if (!res.ok) throw new Error(`Neon save failed for ${key} (HTTP ${res.status}). Local recovery copy remains available.`);
     const result = await res.json() as { ok?: boolean };
     if (!result.ok) throw new Error(`Neon did not confirm saving ${key}. Local recovery copy remains available.`);
+    const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
+    if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
   });
   workspaceKeySaveQueues.set(queueKey, next);
   void next.finally(() => {

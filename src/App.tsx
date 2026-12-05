@@ -110,6 +110,8 @@ import {
   initializeRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceKey,
+  getTenantPendingWorkspaceKeys,
+  syncTenantPendingWorkspaceKeys,
   fetchRssCoreUserSheetOrder,
   saveRssCoreUserSheetOrder,
   resetRssCoreWorkspaceData,
@@ -1875,6 +1877,23 @@ export default function App() {
     }
     if (remote && remote.tenantId === user.tenantId && remote.data) {
       lastServerUpdatedAtRef.current = remote.updatedAt;
+      const pendingLocalKeys = getTenantPendingWorkspaceKeys(user.tenantId);
+      if (pendingLocalKeys.length > 0) {
+        // Replay only locally marked, unconfirmed writes over an older cloud snapshot.
+        const recoveredData = { ...remote.data };
+        for (const key of pendingLocalKeys) {
+          if (Object.prototype.hasOwnProperty.call(cachedSnapshot, key)) recoveredData[key] = cachedSnapshot[key];
+        }
+        hydrateWorkspaceData(recoveredData, user.businessName || user.fullName, user.email);
+        try {
+          await syncTenantPendingWorkspaceKeys(user.tenantId, cachedSnapshot);
+          lastServerUpdatedAtRef.current = new Date().toISOString();
+          showToast('Recovered and synchronized changes that were pending before the previous refresh.');
+        } catch (error) {
+          console.error('Pending workspace changes could not be synchronized:', error);
+          showToast('Some changes are still waiting to sync. Keep this page open and check your connection.');
+        }
+      } else {
       const remoteHasLedgerRecords =
         (Array.isArray(remote.data.daybook) && remote.data.daybook.length > 0) ||
         (Array.isArray(remote.data.sales) && remote.data.sales.length > 0) ||
@@ -1905,6 +1924,7 @@ export default function App() {
         (!Array.isArray(remote.data.sales) || remote.data.sales.length === 0) &&
         (!Array.isArray(remote.data.purchases) || remote.data.purchases.length === 0);
       setLegacyImportAvailable(isEmptyWorkspace && hasUnclaimedLegacyLedgerData());
+      }
     } else {
       // First login after Neon activation: migrate this browser's existing cached ledger
       // only when the account has no cloud workspace yet. The server uses INSERT ... DO NOTHING.
