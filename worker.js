@@ -247,6 +247,7 @@ export default {
             }, 200);
           }
           if (request.method === "POST" && assetPath === "/api/rss-core/workspace/initialize") {
+            if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can initialize company workspace data." }, 403);
             const body = await readBody();
             if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return sendJson({ error: "Invalid initial workspace data." }, 400);
             const payload = JSON.stringify(body.data);
