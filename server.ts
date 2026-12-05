@@ -1348,7 +1348,7 @@ Razeen Smart Solution Security & Cloud Team`;
   });
 
   // Generate and cache a live formatted Excel workbook from current client ledger state
-  app.post('/api/prepare-excel', (req, res) => {
+  app.post('/api/prepare-excel', async (req, res) => {
     try {
       const body = req.body as Partial<ExcelWorkbookData>;
       if (
