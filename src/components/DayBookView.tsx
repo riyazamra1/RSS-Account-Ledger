@@ -255,14 +255,17 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
   if (isPrintPreview) {
     return (
-      <div className={`daybook-print-root ${printHiddenClass} bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-4 sm:p-8 space-y-6 shadow-2xl`}>
+      <div className={`daybook-print-root daybook-print-${printOrientation} ${printHiddenClass} bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-4 sm:p-8 space-y-6 shadow-2xl`}>
         <style>{`
+          /* Screen preview mirrors the selected physical A4 sheet dimensions. */
+          .daybook-print-root { width: min(100%, ${printOrientation === 'landscape' ? '297mm' : '210mm'}); min-height: ${printOrientation === 'landscape' ? '210mm' : '297mm'}; max-width: none; box-sizing: border-box; margin-left: auto; margin-right: auto; }
+          .daybook-print-root .daybook-print-table-wrap { width: 100%; }
           @page { size: A4 ${printOrientation}; margin: ${printOrientation === 'landscape' ? '6mm' : '8mm'}; }
           @media print {
             html, body { width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
             body * { visibility: hidden !important; }
             .daybook-print-root, .daybook-print-root * { visibility: visible !important; }
-            .daybook-print-root { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; color: #111 !important; }
+            .daybook-print-root { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; min-height: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: #fff !important; color: #111 !important; }
             .daybook-print-root .no-print { display: none !important; }
             .daybook-print-table-wrap { overflow: visible !important; border: 0 !important; }
             .daybook-print-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; border-collapse: collapse !important; font-size: ${printOrientation === 'landscape' ? '7pt' : '5.5pt'} !important; }
@@ -1037,9 +1040,6 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 </td>
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-blue-700 dark:text-blue-400 bg-slate-200/60 dark:bg-slate-700/60">
                   {formatCurrency(finalBankBalance, currency)}
-                </td>
-                <td colSpan={2} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Formula Verified
                 </td>
               </tr>
             </tfoot>
