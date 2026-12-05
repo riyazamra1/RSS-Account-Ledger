@@ -120,16 +120,16 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({
       {/* Excel Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="uppercase w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
                 <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Voucher #</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Date</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">C: Category</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">D: Description / Reason</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">E: Paid To (Payee)</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-50 dark:bg-slate-800 font-bold">F: Expense Amount</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Voucher #</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Date</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Category</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Description / Reason</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Paid To (Payee)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-50 dark:bg-slate-800 font-bold">Expense Amount</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Payment Mode</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Approved By</th>
                 <th className="py-1 px-2 text-center no-print">Actions</th>

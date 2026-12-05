@@ -111,19 +111,19 @@ export const LoanView: React.FC<LoanViewProps> = ({
       {/* Excel Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="uppercase w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
                 <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Loan #</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">B: Lender / Bank</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">C: Facility Type</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">D: Principal Sanctioned</th>
-                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">E: Rate %</th>
-                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">F: Tenure (Mo)</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-blue-50/40 dark:bg-blue-950/20 font-bold">G: Monthly EMI</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">H: Total Paid</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/40 dark:bg-rose-950/20 font-bold">I: Remaining Balance (=D-H)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Loan #</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Lender / Bank</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Facility Type</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Principal Sanctioned</th>
+                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Rate %</th>
+                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Tenure (Mo)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-blue-50/40 dark:bg-blue-950/20 font-bold">Monthly EMI</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Total Paid</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/40 dark:bg-rose-950/20 font-bold">Remaining Balance (=D-H)</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Next Due</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-center">Status</th>
                 <th className="py-1 px-2 text-center no-print">Actions</th>

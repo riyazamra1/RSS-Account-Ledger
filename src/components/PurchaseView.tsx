@@ -120,18 +120,18 @@ export const PurchaseView: React.FC<PurchaseViewProps> = ({
       {/* Excel Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="uppercase w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
                 <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Bill / PO #</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Date</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">C: Supplier / Vendor</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">D: Category</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">E: Goods / Description</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">F: Bill Amount</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/40 dark:bg-emerald-950/20">G: Amount Paid</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/40 dark:bg-rose-950/20 font-bold">H: Balance Due (=F-G)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Bill / PO #</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Date</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Supplier / Vendor</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Category</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Goods / Description</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Bill Amount</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/40 dark:bg-emerald-950/20">Amount Paid</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/40 dark:bg-rose-950/20 font-bold">Balance Due (=F-G)</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-center">Status</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Due Date</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Payment Mode</th>

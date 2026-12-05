@@ -454,20 +454,20 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
       {/* Excel Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="uppercase w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
                 <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Cheque #</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Drawee Bank Name</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">C: Party Name</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">D: Type</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">E: Issue Date</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">F: Due Date</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-50 dark:bg-slate-800 font-bold">G: Cheque Amount</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Cheque #</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Drawee Bank Name</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Party Name</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Type</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Issue Date</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Due Date</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-50 dark:bg-slate-800 font-bold">Cheque Amount</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-center">Clearance Status</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Clearing Date</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">H: Notes / PO Ref</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Notes / PO Ref</th>
                 <th className="py-1 px-2 text-center no-print">Actions</th>
               </tr>
             </thead>
