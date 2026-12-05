@@ -357,7 +357,7 @@ export default {
             return sendJson({ users: [principal.user, ...rows.map(publicStaffUser)] }, 200);
           }
           if (request.method === "POST" && !staffPath) {
-            if (!principal.owner && !["Admin"].includes(principal.role)) return sendJson({ error: "You do not have permission to add staff accounts." }, 403);
+            if (!principal.owner && !["Admin", "Manager"].includes(principal.role)) return sendJson({ error: "You do not have permission to add staff accounts." }, 403);
             const body = await readBody();
             const fullName = String(body.fullName || "").trim();
             const email = String(body.email || "").trim().toLowerCase();
@@ -599,7 +599,7 @@ export default {
         await ensureStaffTables(sql);
         const principal = await getPrincipal(sql, token);
         if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
-        if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can edit company profile details or regenerate the recovery key." }, 403);
+        if (!principal.owner) return sendJson({ error: "Only the workspace Admin can edit the owner profile or regenerate its recovery key." }, 403);
         const profilePayload = {};
         if (body.fullName !== undefined) profilePayload.name = String(body.fullName).trim();
         if (body.email !== undefined) profilePayload.email = String(body.email).trim().toLowerCase();
