@@ -87,10 +87,10 @@ export default {
         try { return await request.json(); } catch { return {}; }
       };
         // This service credential stays server-side and is never returned to browser clients.
-      const callCore = async (path, body, method = "POST", token = "") => {
+      const callCore = async (path, body, method = "POST", token = "", serviceAuth = false) => {
         const headers = { ...jsonHeaders };
         if (token) headers.Authorization = "Bearer " + token;
-        else if (env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN) headers.Authorization = "Bearer " + env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN;
+        else if (serviceAuth && env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN) headers.Authorization = "Bearer " + env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN;
         const response = await fetch(coreBase + path, {
           method,
           headers,
@@ -567,7 +567,7 @@ export default {
         if (String(body.password || "").length < 8) return sendJson({ error: "Password must be at least 8 characters." }, 400);
         const { response, data } = await callCore("/api/v1/customer-auth/register", {
           email, password: body.password, display_name: displayName,
-        });
+        }, "POST", "", true);
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.email_verification_code || data.otp;
         if (data.email_verification_required && verificationCode) {
@@ -761,7 +761,7 @@ export default {
         if (!email || !email.includes("@")) return sendJson({ error: "Enter a valid email address." }, 400);
         const { response, data } = await callCore("/api/v1/customer-auth/resend-otp", {
           email, project_key: projectKey,
-        });
+        }, "POST", "", true);
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.otp;
         if (verificationCode) {
@@ -777,7 +777,7 @@ export default {
         if (!email || !email.includes("@") || !/^\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit verification code." }, 400);
         const { response, data } = await callCore("/api/v1/customer-auth/rss-account-ledger/verify-otp", {
           email, otp: code, project_key: projectKey,
-        });
+        }, "POST", "", true);
         if (!response.ok) return sendJson(data, response.status);
         const verifiedUser = mapUser({
           id: data.customer_id,
