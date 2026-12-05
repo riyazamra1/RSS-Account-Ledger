@@ -232,13 +232,13 @@ export async function rssCoreResetPassword(payload: {
   method: 'security_answer' | 'recovery_key';
   proof: string;
   newPassword: string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; legacyVerificationLink?: boolean }> {
   const res = await fetch('/accounts/ledger/api/rss-core/forgot-password/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ ok: boolean; message: string }>(res);
+  const data = await parseJsonSafe<{ ok: boolean; message: string; legacyVerificationLink?: boolean }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Password reset failed.');
   }
