@@ -350,6 +350,11 @@ export default {
             const salt = newRandomHex(16);
             const passwordHash = await makePasswordHash(password, salt);
             const tenantId = "rss-core-" + principal.customerId;
+            const duplicate = await sql.query(
+              "SELECT id FROM rss_account_ledger_staff_users WHERE tenant_id = $1 AND (LOWER(email) = $2 OR LOWER(username) = $3) LIMIT 1",
+              [tenantId, email, username]
+            );
+            if (duplicate.length) return sendJson({ error: "That email address or username is already in use." }, 409);
             const rows = await sql.query(
               "INSERT INTO rss_account_ledger_staff_users (id,tenant_id,owner_customer_id,email,username,full_name,role,password_salt,password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
               [id, tenantId, principal.customerId, email, username, fullName, role, salt, passwordHash]
