@@ -189,6 +189,13 @@ export default function App() {
   // UI state
   const [activeTab, setActiveTab] = useState<SheetTab>('dashboard');
   const [currency, setCurrency] = useState<string>('Rs.');
+  const isAdminUser = Boolean(currentUser && (currentUser.isWorkspaceOwner || currentUser.role === 'Admin'));
+  const allowedRoleTabs: SheetTab[] = !currentUser || isAdminUser || currentUser.role === 'Manager'
+    ? DEFAULT_SHEET_ORDER
+    : ['dashboard', 'reports', 'daybook', 'sales', 'purchases', 'customers', 'suppliers', 'banks', 'cheques', 'expenses', 'history'];
+  useEffect(() => {
+    if (!allowedRoleTabs.includes(activeTab)) setActiveTab('dashboard');
+  }, [activeTab, allowedRoleTabs.join('|')]);
 
   const hydrateWorkspaceData = useCallback(
     (data: Record<string, unknown>, fallbackBusinessName?: string, fallbackEmail?: string) => {
@@ -2145,13 +2152,15 @@ export default function App() {
       <Header
         company={company}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => { if (allowedRoleTabs.includes(tab)) setActiveTab(tab); }}
         onExportExcel={handleExportExcel}
         onOpenPreviewSheet={() => setIsExcelPreviewOpen(true)}
         onOpenAddModal={() => openAddModal(activeTab)}
-        onOpenCompanySettings={() => setIsCompanySettingsOpen(true)}
+        onOpenCompanySettings={() => { if (isAdminUser) setIsCompanySettingsOpen(true); }}
+        canEditCompany={isAdminUser}
         currency={currency}
         onCurrencyChange={(sym) => {
+          if (!isAdminUser) return;
           setCurrency(sym);
           setCompany((prev) => ({ ...prev, currencySymbol: sym }));
           logActivity('UPDATE', 'Settings', `Changed display currency to ${sym}`, company.name);
@@ -2245,7 +2254,8 @@ export default function App() {
       <div className="flex flex-col lg:flex-row flex-1 w-full">
         <WorkbookTabs
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(tab) => { if (allowedRoleTabs.includes(tab)) setActiveTab(tab); }}
+          allowedTabs={allowedRoleTabs}
           counts={{
             dayBook: dayBook.length,
             sales: sales.length,
@@ -2855,10 +2865,11 @@ export default function App() {
       />
 
       <CompanySettingsModal
-        isOpen={isCompanySettingsOpen}
+        isOpen={isCompanySettingsOpen && isAdminUser}
         onClose={() => setIsCompanySettingsOpen(false)}
         company={company}
         onSave={(updated) => {
+          if (!isAdminUser) return;
           setCompany(updated);
           logActivity('UPDATE', 'Settings', 'Updated company profile details & opening balances', updated.name);
           showToast('Company profile updated.');
