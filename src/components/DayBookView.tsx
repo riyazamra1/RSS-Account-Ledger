@@ -1006,7 +1006,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
               {filteredEntries.length === 0 && (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-slate-400">
+                  <td colSpan={14} className="py-8 text-center text-slate-400">
                     No transactions match your search/filter criteria.
                   </td>
                 </tr>
@@ -1017,13 +1017,9 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             <tfoot>
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
-                <td colSpan={4} className="py-2.5 px-3">
+                <td colSpan={5} className="py-2.5 px-3">
                   TOTAL INFLOWS, OUTFLOWS & BALANCES
                 </td>
-                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-slate-500 font-mono text-[11px]">
-                  =SUM(...)
-                </td>
-                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-slate-400 font-normal">-</td>
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
                   {formatCurrency(totalCashIn, currency)}
                 </td>
