@@ -63,7 +63,6 @@ interface DashboardViewProps {
   expenses: DailyExpenseEntry[];
   onNavigateTab: (tab: SheetTab) => void;
   onOpenAddModal: (tab?: SheetTab) => void;
-  onOpenAudit: () => void;
   onPrintSummary?: (report: ExecutiveReportPdfPayload) => void;
   currency: string;
   globalSearch?: string;
@@ -145,7 +144,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   expenses,
   onNavigateTab,
   onOpenAddModal,
-  onOpenAudit,
   onPrintSummary,
   currency,
   globalSearch = '',
@@ -271,14 +269,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
               {company.name} Financial Dashboard
             </span>
-            <span className="text-xs text-slate-400">·</span>
-            <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
-              Automated Formula Engine Active
-            </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Live overview of Day Book balances, month-over-month trends, receivables, payables, payroll, and operating expenses.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -330,12 +321,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
           >
             Record Day Transaction
-          </button>
-          <button
-            onClick={onOpenAudit}
-            className="px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 rounded-md transition-colors whitespace-nowrap"
-          >
-            Audit Formulas
           </button>
         </div>
       </div>
