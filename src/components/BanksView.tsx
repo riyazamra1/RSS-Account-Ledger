@@ -32,12 +32,6 @@ export const BanksView: React.FC<BanksViewProps> = ({
       : [],
     [dayBook, selectedBank]
   );
-  const selectedBankBalance = selectedBank
-    ? selectedBank.openingBalance + selectedBankTransactions.reduce(
-        (balance, entry) => balance + (Number(entry.bankIn) || 0) - (Number(entry.bankOut) || 0), 0
-      )
-    : 0;
-
   // Form state
   const [accountName, setAccountName] = useState('');
   const [bankName, setBankName] = useState<string>(SRI_LANKA_BANKS[0]);
