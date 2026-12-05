@@ -338,13 +338,13 @@ export async function rssCoreUpdateProfile(payload: {
   return data;
 }
 
-export async function rssCoreResendRegistrationOtp(email: string): Promise<{ ok: boolean; message: string }> {
+export async function rssCoreResendRegistrationOtp(email: string): Promise<{ ok: boolean; message: string; legacyVerificationLink?: boolean }> {
   const res = await fetch('/accounts/ledger/api/rss-core/resend-verification', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim().toLowerCase() }),
   });
-  const data = await parseJsonSafe<{ ok: boolean; message: string }>(res);
+  const data = await parseJsonSafe<{ ok: boolean; message: string; legacyVerificationLink?: boolean }>(res);
   if (!res.ok || !data.ok) {
     throw new Error(data.error || 'Unable to send a new verification code.');
   }
