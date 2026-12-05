@@ -282,62 +282,62 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
         {/* Printable Grid Table */}
         <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-lg">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full min-w-[1400px] table-fixed text-left border-collapse text-[10px]">
             <thead>
-              <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-slate-700 font-semibold">
-                <th className="py-2.5 px-3">Date</th>
-                <th className="py-2.5 px-3">Voucher</th>
-                <th className="py-2.5 px-3">Particulars</th>
-                <th className="py-2.5 px-3">Party Name</th>
-                <th className="py-2.5 px-3">Transaction Details</th>
-                <th className="py-2.5 px-3 text-right">Cash In</th>
-                <th className="py-2.5 px-3 text-right">Cash Out</th>
-                <th className="py-2.5 px-3 text-right font-bold bg-slate-200/50">Cash Bal</th>
-                <th className="py-2.5 px-3 text-right">Bank In</th>
-                <th className="py-2.5 px-3 text-right">Bank Out</th>
-                <th className="py-2.5 px-3 text-right font-bold bg-slate-200/50">Bank Bal</th>
-                <th className="py-2.5 px-3">Remarks</th>
+              <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-400 dark:border-slate-600 font-bold uppercase tracking-wide">
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">DATE</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">VOUCHER</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">PARTICULARS</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">PARTY NAME</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">TRANSACTION DETAILS</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3 text-right">CASH IN</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3 text-right">CASH OUT</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3 text-right font-bold bg-slate-200/50">CASH BAL</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3 text-right">BANK IN</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3 text-right">BANK OUT</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3 text-right font-bold bg-slate-200/50">BANK BAL</th>
+                <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">REMARKS</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11px]">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[9px]">
               <tr className="bg-slate-50/60 dark:bg-slate-800/40 font-semibold">
-                <td className="py-2 px-3">-</td>
-                <td className="py-2 px-3">OPENING</td>
-                <td className="py-2 px-3" colSpan={4}>Opening Reserves</td>
-                <td className="py-2 px-3 text-right">-</td>
-                <td className="py-2 px-3 text-right">-</td>
-                <td className="py-2 px-3 text-right font-bold">{formatCurrency(company.openingCash, currency)}</td>
-                <td className="py-2 px-3 text-right">-</td>
-                <td className="py-2 px-3 text-right">-</td>
-                <td className="py-2 px-3 text-right font-bold">{formatCurrency(company.openingBank, currency)}</td>
-                <td className="py-2 px-3 text-slate-400">System Opening</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">OPENING</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3" colSpan={4}>Opening Reserves</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold">{formatCurrency(company.openingCash, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold">{formatCurrency(company.openingBank, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-slate-400">System Opening</td>
               </tr>
               {filteredEntries.map((row) => (
                 <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                  <td className="py-2 px-3">{formatDate(row.date)}</td>
-                  <td className="py-2 px-3 font-semibold">{row.voucherNo}</td>
-                  <td className="py-2 px-3 font-sans">{row.particulars}</td>
-                  <td className="py-2 px-3 font-sans">{row.partyName}</td>
-                  <td className="py-2 px-3 font-sans">{row.transactionDetails || ({ Salary: 'Staff Salary', Expense: 'Expenses', 'Customer Receipt': 'Customer Payment', 'Vendor Payment': 'Supplier Payment', Sales: 'Sales Entry', Purchase: 'Purchase Entry', Loan: 'Loan / EMI', 'Contra (Cash/Bank)': 'Cash / Bank Transfer', 'Capital/Misc': 'Capital / Miscellaneous' } as Record<DayBookEntry['accountType'], string>)[row.accountType]}</td>
-                  <td className="py-2 px-3 text-right text-emerald-600">{row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '-'}</td>
-                  <td className="py-2 px-3 text-right text-rose-600">{row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '-'}</td>
-                  <td className="py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedCashBal, currency)}</td>
-                  <td className="py-2 px-3 text-right text-emerald-600">{row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '-'}</td>
-                  <td className="py-2 px-3 text-right text-rose-600">{row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '-'}</td>
-                  <td className="py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedBankBal, currency)}</td>
-                  <td className="py-2 px-3 text-slate-500 font-sans">{row.remarks || '-'}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3">{formatDate(row.date)}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 font-semibold">{row.voucherNo}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 font-sans">{row.particulars}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 font-sans">{row.partyName}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 font-sans">{row.transactionDetails || ({ Salary: 'Staff Salary', Expense: 'Expenses', 'Customer Receipt': 'Customer Payment', 'Vendor Payment': 'Supplier Payment', Sales: 'Sales Entry', Purchase: 'Purchase Entry', Loan: 'Loan / EMI', 'Contra (Cash/Bank)': 'Cash / Bank Transfer', 'Capital/Misc': 'Capital / Miscellaneous' } as Record<DayBookEntry['accountType'], string>)[row.accountType]}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right text-emerald-600">{row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '-'}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right text-rose-600">{row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '-'}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedCashBal, currency)}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right text-emerald-600">{row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '-'}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right text-rose-600">{row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '-'}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold bg-slate-50">{formatCurrency(row.calculatedBankBal, currency)}</td>
+                  <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-slate-500 font-sans">{row.remarks || '-'}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300">
                 <td colSpan={6} className="py-2.5 px-3">TOTAL / CLOSING BALANCES</td>
-                <td className="py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalCashIn, currency)}</td>
-                <td className="py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalCashOut, currency)}</td>
-                <td className="py-2.5 px-3 text-right font-bold bg-slate-200">{formatCurrency(finalCashBalance, currency)}</td>
-                <td className="py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalBankIn, currency)}</td>
-                <td className="py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalBankOut, currency)}</td>
-                <td className="py-2.5 px-3 text-right font-bold bg-slate-200" colSpan={2}>{formatCurrency(finalBankBalance, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalCashIn, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalCashOut, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right font-bold bg-slate-200">{formatCurrency(finalCashBalance, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-emerald-600">{formatCurrency(totalBankIn, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right text-rose-600">{formatCurrency(totalBankOut, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2.5 px-3 text-right font-bold bg-slate-200" colSpan={2}>{formatCurrency(finalBankBalance, currency)}</td>
               </tr>
             </tfoot>
           </table>
@@ -783,49 +783,49 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             {/* Excel Column Labels: A, B, C... */}
             <thead>
-              <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
-                <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Date</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Voucher #</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">C: Particulars</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">D: Party</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">F: Transaction Details</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">G: Cash In</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">G: Cash Out</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">H: Cash Balance</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">I: Bank In</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">J: Bank Out</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">K: Bank Balance</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">L: Remarks</th>
-                <th className="py-1 px-2 text-center no-print">Actions</th>
+              <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 font-semibold text-[10px] uppercase tracking-wide border-b border-slate-300 dark:border-slate-600 text-center select-none">
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">DATE</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">VOUCHER #</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">PARTICULARS</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">PARTY NAME</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">TRANSACTION DETAILS</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">CASH IN</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">CASH OUT</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">CASH BALANCE</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/50 dark:bg-emerald-950/20">BANK IN</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/50 dark:bg-rose-950/20">BANK OUT</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-slate-100 dark:bg-slate-800 font-bold">BANK BALANCE</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">REMARKS</th>
+                <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle py-1 px-2 text-center no-print">Actions</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {/* Row 2: Opening Balance Row */}
               <tr className="bg-slate-50/60 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 italic">
-                <td className="py-2 text-center font-mono text-[11px] text-slate-400 bg-slate-100/60 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 text-center font-mono text-[11px] text-slate-400 bg-slate-100/60 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-700">
                   2
                 </td>
-                <td className="py-2 px-3 font-mono">-</td>
-                <td className="py-2 px-3 font-mono font-medium text-slate-800 dark:text-slate-200">OPENING</td>
-                <td className="py-2 px-4 font-semibold text-slate-800 dark:text-slate-200">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 font-mono">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 font-mono font-medium text-slate-800 dark:text-slate-200">OPENING</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-4 font-semibold text-slate-800 dark:text-slate-200">
                   Opening Cash & Bank Reserves
                 </td>
-                <td className="py-2 px-3">{company.name}</td>
-                <td className="py-2 px-3">Capital</td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3">{company.name}</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3">Capital</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
                   {formatCurrency(company.openingCash, currency)}
                 </td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
                   {formatCurrency(company.openingBank, currency)}
                 </td>
-                <td className="py-2 px-3 text-slate-500">Initial Setup</td>
-                <td className="py-2 px-2 text-center text-slate-400 no-print">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-slate-500">Initial Setup</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-2 text-center text-slate-400 no-print">-</td>
               </tr>
 
               {/* Data Rows */}
@@ -834,19 +834,19 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                   key={row.id}
                   className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
                 >
-                  <td className="py-2 text-center font-mono text-[11px] text-slate-400 bg-slate-50/50 dark:bg-slate-800/30 border-r border-slate-200 dark:border-slate-700">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 text-center font-mono text-[11px] text-slate-400 bg-slate-50/50 dark:bg-slate-800/30 border-r border-slate-200 dark:border-slate-700">
                     {row.rowNumber}
                   </td>
-                  <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
                     {formatDate(row.date)}
                   </td>
-                  <td className="py-2 px-3 font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                     {row.voucherNo}
                   </td>
-                  <td className="py-2 px-4 text-slate-900 dark:text-slate-100 max-w-xs truncate" title={row.particulars}>
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-4 text-slate-900 dark:text-slate-100 max-w-xs truncate" title={row.particulars}>
                     {row.particulars}
                   </td>
-                  <td className="py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
                     {onSelectEntity && row.partyName ? (
                       <button
                         type="button"
@@ -860,15 +860,15 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                       row.partyName
                     )}
                   </td>
-                  <td className="py-2 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                     {row.accountType}
                   </td>
                   {/* Cash In */}
-                  <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
                     {row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '-'}
                   </td>
                   {/* Cash Out */}
-                  <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">
                     {row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '-'}
                   </td>
                   {/* Running Cash Balance */}
@@ -879,11 +879,11 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                     {formatCurrency(row.calculatedCashBal, currency)}
                   </td>
                   {/* Bank In */}
-                  <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
                     {row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '-'}
                   </td>
                   {/* Bank Out */}
-                  <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium whitespace-nowrap">
                     {row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '-'}
                   </td>
                   {/* Running Bank Balance */}
@@ -894,11 +894,11 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                     {formatCurrency(row.calculatedBankBal, currency)}
                   </td>
                   {/* Remarks */}
-                  <td className="py-2 px-3 text-slate-500 max-w-xs truncate" title={row.remarks}>
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-slate-500 max-w-xs truncate" title={row.remarks}>
                     {row.remarks || '-'}
                   </td>
                   {/* Actions */}
-                  <td className="py-2 px-2 text-center whitespace-nowrap no-print">
+                  <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-2 text-center whitespace-nowrap no-print">
                     <div className="flex items-center justify-center gap-1">
                       <button
                         onClick={() => onPrintVoucher(row)}
@@ -940,30 +940,30 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             {/* Total Summary Row with Real Excel Formula References */}
             <tfoot>
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
-                <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={4} className="py-2.5 px-3">
                   TOTAL INFLOWS, OUTFLOWS & BALANCES
                 </td>
-                <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px]">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-slate-500 font-mono text-[11px]">
                   =SUM(...)
                 </td>
-                <td className="py-2.5 px-3 text-slate-400 font-normal">-</td>
-                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-slate-400 font-normal">-</td>
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
                   {formatCurrency(totalCashIn, currency)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-rose-600">
                   {formatCurrency(totalCashOut, currency)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 bg-slate-200/60 dark:bg-slate-700/60">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 bg-slate-200/60 dark:bg-slate-700/60">
                   {formatCurrency(finalCashBalance, currency)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
                   {formatCurrency(totalBankIn, currency)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-rose-600">
                   {formatCurrency(totalBankOut, currency)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-mono tabular-nums text-blue-700 dark:text-blue-400 bg-slate-200/60 dark:bg-slate-700/60">
+                <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 px-3 text-right font-mono tabular-nums text-blue-700 dark:text-blue-400 bg-slate-200/60 dark:bg-slate-700/60">
                   {formatCurrency(finalBankBalance, currency)}
                 </td>
                 <td colSpan={2} className="py-2.5 px-3 text-slate-400 font-normal italic">
