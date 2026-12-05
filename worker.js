@@ -122,6 +122,89 @@ export default {
         headers: { "Cache-Control": "no-store" },
       });
 
+      // Transactional mail is sent from the Ledger Worker so the Resend key
+      // never reaches the browser. Delivery failures must not block account access.
+      const escapeEmailValue = (value, max = 500) => String(value ?? "").slice(0, max)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      const sendLedgerEmailTemplate = async ({ from, to, templateId, variables, idempotencyKey }) => {
+        if (!env.RESEND_API_KEY || !to) return false;
+        try {
+          const response = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + env.RESEND_API_KEY,
+              "Content-Type": "application/json",
+              "User-Agent": "RSS-Account-Ledger/2.0.5",
+              ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+            },
+            body: JSON.stringify({ from, to, template: { id: templateId, variables } }),
+          });
+          if (!response.ok) {
+            const detail = (await response.text()).slice(0, 300);
+            console.error("RSS Ledger email delivery failed:", response.status, detail);
+            return false;
+          }
+          return true;
+        } catch (error) {
+          console.error("RSS Ledger email delivery request failed:", String(error).slice(0, 240));
+          return false;
+        }
+      };
+      const getLoginEmailContext = () => {
+        const cf = request.cf || {};
+        const location = [cf.city, cf.region, cf.country].filter(Boolean).join(", ") || "Not available";
+        let loginTime = "Not available";
+        try {
+          loginTime = new Intl.DateTimeFormat("en-LK", {
+            dateStyle: "medium", timeStyle: "long", timeZone: "Asia/Colombo",
+          }).format(new Date());
+        } catch {}
+        return {
+          LOGIN_TIME: loginTime,
+          DEVICE: escapeEmailValue(request.headers.get("user-agent") || "Not available", 300),
+          IP_ADDRESS: escapeEmailValue(request.headers.get("cf-connecting-ip") || "Not available", 100),
+          LOCATION: escapeEmailValue(location, 200),
+        };
+      };
+      const sendLoginNotification = async (user) => {
+        if (!user?.email) return false;
+        return sendLedgerEmailTemplate({
+          from: "RSS Account Ledger Security <notification@rssledger.shop>",
+          to: String(user.email).trim().toLowerCase(),
+          templateId: "9ada4683-9d43-48f7-99d2-582253333642",
+          variables: {
+            USER_NAME: escapeEmailValue(user.fullName || "there", 120),
+            ...getLoginEmailContext(),
+          },
+          idempotencyKey: "rss-ledger-login-" + String(user.id || "user") + "-" + crypto.randomUUID(),
+        });
+      };
+      const sendWelcomeNotification = async (user) => {
+        if (!user?.email || !user?.id) return false;
+        return sendLedgerEmailTemplate({
+          from: "RSS Account Ledger Support <support@rssledger.shop>",
+          to: String(user.email).trim().toLowerCase(),
+          templateId: "3601e16b-4b5c-4a9b-818e-548647610f4b",
+          variables: { USER_NAME: escapeEmailValue(user.fullName || "there", 120) },
+          idempotencyKey: "rss-ledger-welcome-" + String(user.id),
+        });
+      };
+      const sendVerificationOtp = async (email, fullName, code, idempotencyKey) => {
+        const safeCode = String(code || "").trim();
+        if (!/^\\d{6}$/.test(safeCode)) return false;
+        return sendLedgerEmailTemplate({
+          from: "RSS Account Ledger Verification <verify@rssledger.shop>",
+          to: String(email || "").trim().toLowerCase(),
+          templateId: "4f63adbb-65cd-4a21-bb8e-3f41f2f61119",
+          variables: {
+            USER_NAME: escapeEmailValue(fullName || "there", 120),
+            VERIFICATION_CODE: safeCode,
+          },
+          idempotencyKey,
+        });
+      };
+
       const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
       const ensureStaffTables = async (sql) => {
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
@@ -484,6 +567,10 @@ export default {
           email, password: body.password, display_name: displayName,
         });
         if (!response.ok) return sendJson(data, response.status);
+        const verificationCode = data.verification_code || data.verificationCode || data.email_verification_code || data.otp;
+        if (data.email_verification_required && verificationCode) {
+          await sendVerificationOtp(email, displayName, verificationCode, "rss-ledger-verify-" + email);
+        }
         return sendJson({
           ok: true,
           emailVerificationRequired: Boolean(data.email_verification_required),
@@ -522,6 +609,7 @@ export default {
             ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
           );
           await sql.query("DELETE FROM rss_account_ledger_staff_login_choices WHERE selection_hash = $1", [selectionHash]);
+          await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
           return sendJson({ user: publicStaffUser(selected), token }, 200);
         } catch (error) {
           console.error("Ledger company selection failed:", String(error));
@@ -582,6 +670,7 @@ export default {
                 "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
                 ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
               );
+              await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
               return sendJson({ user: publicStaffUser(selected), token }, 200);
             }
           } catch (error) {
@@ -601,6 +690,7 @@ export default {
             ["email:" + String(ownerUser.email || "").trim().toLowerCase(), ownerUser.id, await digestToken(data.token)]
           );
         }
+        await sendLoginNotification({ id: ownerUser.id, email: ownerUser.email, fullName: ownerUser.fullName });
         return sendJson({ user: ownerUser, token: data.token }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/forgot-password/lookup") {
@@ -664,7 +754,9 @@ export default {
           code: String(body.code || "").trim(),
         }, "POST", token);
         if (!response.ok) return sendJson(data, response.status);
-        return sendJson({ user: mapUser(data.user || data.customer || data) }, 200);
+        const verifiedUser = mapUser(data.user || data.customer || data);
+        await sendWelcomeNotification(verifiedUser);
+        return sendJson({ user: verifiedUser }, 200);
       }
       if (request.method === "GET" && assetPath === "/api/rss-core/welcome-email") {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
