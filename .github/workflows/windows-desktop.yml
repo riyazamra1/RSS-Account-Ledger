@@ -46,4 +46,4 @@ jobs:
             ledger-source/release/*.exe
             ledger-source/release/*.blockmap
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
