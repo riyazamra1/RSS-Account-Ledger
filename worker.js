@@ -13,7 +13,10 @@ export default {
     // The customer portal keeps /daybook in the address bar; its app shell
     // and API/assets continue using the existing /accounts/ledger base path.
     if (hostname === "rssledger.shop" && (pathname === "/" || pathname === "/index.html")) {
-      return Response.redirect(new URL("/daybook", incoming).toString(), 302);
+      const page = await env.ASSETS.fetch(new Request(new URL("/marketing.html", incoming), request));
+      const headers = new Headers(page.headers);
+      headers.set("Cache-Control", "public, max-age=300");
+      return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
     }
 
     let assetPath;
