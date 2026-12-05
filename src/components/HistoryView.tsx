@@ -173,7 +173,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {/* Spreadsheet History Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="uppercase w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-500 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
                 <th className="w-10 py-1.5 border-r border-slate-200 dark:border-slate-700">#</th>

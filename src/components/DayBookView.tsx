@@ -157,10 +157,15 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
     setQRemarks('');
   };
 
+  // Use the registered bank accounts' opening balances when accounts exist.
+  const openingBankBalance = banks.length > 0
+    ? banks.reduce((total, bank) => total + (Number(bank.openingBalance) || 0), 0)
+    : Number(company.openingBank) || 0;
+
   // Compute running balances chronologically
   const enrichedEntries = useMemo(() => {
     let runningCash = company.openingCash;
-    let runningBank = company.openingBank;
+    let runningBank = openingBankBalance;
 
     return dayBook.map((entry, index) => {
       runningCash = runningCash + entry.cashIn - entry.cashOut;
@@ -175,7 +180,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
         bankBalFormula: index === 0 ? `=K2+I3-J3` : `=K${index + 2}+I${index + 3}-J${index + 3}`,
       };
     });
-  }, [dayBook, company.openingCash, company.openingBank]);
+  }, [dayBook, company.openingCash, openingBankBalance]);
 
   // Filtered view (global date range + local date pill + search + account type)
   const filteredEntries = useMemo(() => {
@@ -231,10 +236,10 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
     hasGlobalDate
       ? filteredEntries.length > 0
         ? filteredEntries[filteredEntries.length - 1].calculatedBankBal
-        : company.openingBank
+        : openingBankBalance
       : enrichedEntries.length > 0
       ? enrichedEntries[enrichedEntries.length - 1].calculatedBankBal
-      : company.openingBank;
+      : openingBankBalance;
 
   if (isPrintPreview) {
     return (
@@ -282,7 +287,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
         {/* Printable Grid Table */}
         <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-lg">
-          <table className="w-full min-w-[1400px] table-fixed text-left border-collapse text-[10px]">
+          <table className="uppercase w-full min-w-[1400px] table-fixed text-left border-collapse text-[10px]">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-400 dark:border-slate-600 font-bold uppercase tracking-wide">
                 <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-2 align-middle py-2.5 px-3">DATE</th>
@@ -309,7 +314,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold">{formatCurrency(company.openingCash, currency)}</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right">-</td>
-                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold">{formatCurrency(company.openingBank, currency)}</td>
+                <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-right font-bold">{formatCurrency(openingBankBalance, currency)}</td>
                 <td className="border border-slate-300 dark:border-slate-600 align-middle break-words py-2 px-3 text-slate-400">System Opening</td>
               </tr>
               {filteredEntries.map((row) => (
@@ -482,7 +487,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 onPrintReport({
                   filterSummary: `${rangePrefix}${dateLabel} · ${typeLabel}`,
                   openingCash: company.openingCash,
-                  openingBank: company.openingBank,
+                  openingBank: openingBankBalance,
                   closingCash: finalCashBalance,
                   closingBank: finalBankBalance,
                   totalCashIn,
@@ -529,7 +534,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
         <div>
           <span className="text-slate-400 block text-[11px]">Opening Bank Balance</span>
           <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
-            {formatCurrency(company.openingBank, currency)}
+            {formatCurrency(openingBankBalance, currency)}
           </span>
         </div>
         <div>
@@ -780,8 +785,8 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       {/* Spreadsheet Grid Container */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            {/* Excel Column Labels: A, B, C... */}
+          <table className="uppercase w-full text-left border-collapse text-xs">
+            {}
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 font-semibold text-[10px] uppercase tracking-wide border-b border-slate-300 dark:border-slate-600 text-center select-none">
                 <th className="border-r border-b border-slate-300 dark:border-slate-600 align-middle w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
@@ -822,7 +827,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums text-slate-400">-</td>
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/50">
-                  {formatCurrency(company.openingBank, currency)}
+                  {formatCurrency(openingBankBalance, currency)}
                 </td>
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-3 text-slate-500">Initial Setup</td>
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2 px-2 text-center text-slate-400 no-print">-</td>

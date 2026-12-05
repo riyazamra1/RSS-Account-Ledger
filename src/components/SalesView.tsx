@@ -122,21 +122,21 @@ export const SalesView: React.FC<SalesViewProps> = ({
       {/* Excel Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="uppercase w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-400 font-mono text-[10px] border-b border-slate-200 dark:border-slate-700 text-center select-none">
                 <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">A: Invoice #</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">B: Date</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">C: Customer</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">D: Goods / Items</th>
-                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">E: Qty</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">F: Unit Price</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">G: Subtotal (=E*F)</th>
-                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">H: Tax %</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">I: Total (=G+Tax)</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/40 dark:bg-emerald-950/20">J: Paid Amount</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-amber-50/40 dark:bg-amber-950/20 font-bold">K: Balance Due (=I-J)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Invoice #</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Date</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Customer</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Goods / Items</th>
+                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Qty</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Unit Price</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Subtotal (=E*F)</th>
+                <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Tax %</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Total (=G+Tax)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-emerald-50/40 dark:bg-emerald-950/20">Paid Amount</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-amber-50/40 dark:bg-amber-950/20 font-bold">Balance Due (=I-J)</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-center">Status</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Due Date</th>
                 <th className="py-1 px-2 text-center no-print">Actions</th>
