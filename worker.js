@@ -192,7 +192,7 @@ export default {
       };
       const sendVerificationOtp = async (email, fullName, code, idempotencyKey) => {
         const safeCode = String(code || "").trim();
-        if (!/^\\d{6}$/.test(safeCode)) return false;
+        if (!/^\d{6}$/.test(safeCode)) return false;
         return sendLedgerEmailTemplate({
           from: "RSS Account Ledger Verification <verify@rssledger.shop>",
           to: String(email || "").trim().toLowerCase(),
@@ -768,8 +768,8 @@ export default {
         const body = await readBody();
         const email = String(body.email || "").trim().toLowerCase();
         const code = String(body.code || "").trim();
-        if (!email || !email.includes("@") || !/^\\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit verification code." }, 400);
-        const { response, data } = await callCore("/api/v1/customer-auth/verify-otp", {
+        if (!email || !email.includes("@") || !/^\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit verification code." }, 400);
+        const { response, data } = await callCore("/api/v1/customer-auth/rss-account-ledger/verify-otp", {
           email, otp: code, project_key: projectKey,
         });
         if (!response.ok) return sendJson(data, response.status);
