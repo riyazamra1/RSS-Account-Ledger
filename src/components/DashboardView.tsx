@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -149,6 +149,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currency,
   globalSearch = '',
 }) => {
+  const [selectedBalance, setSelectedBalance] = useState<'cash' | 'banks' | 'total' | 'receivable' | 'payable' | null>(null);
+
   // Core Ledger Calculations
   const totalCashIn = dayBook.reduce((acc, d) => acc + d.cashIn, 0);
   const totalCashOut = dayBook.reduce((acc, d) => acc + d.cashOut, 0);
@@ -337,60 +339,64 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* KPI Financial Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-            <span className="font-medium">Cash in Hand</span>
-            <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-            {formatCurrency(currentCash, currency)}
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between">
-            <span>In: +{formatCurrency(totalCashIn, currency)}</span>
-            <span>Out: -{formatCurrency(totalCashOut, currency)}</span>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1"><span className="font-medium">Opening Bank Balance</span><Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400" /></div>
-          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">{formatCurrency(openingBankBalance, currency)}</div>
-        </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1"><span className="font-medium">Total Banks Balance</span><Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /></div>
-          <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">{formatCurrency(dashboardBankBalance, currency)}</div>
-          <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between"><span>Bank In: +{formatCurrency(totalBankIn, currency)}</span><span>Bank Out: -{formatCurrency(totalBankOut, currency)}</span></div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-            <span className="font-medium">Accounts Receivable</span>
-            <TrendingUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          </div>
-          <div className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
-            {formatCurrency(totalReceivables, currency)}
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between">
-            <span>Sales: {formatCurrency(totalSalesRevenue, currency)}</span>
-            <span>Paid: {formatCurrency(totalSalesReceived, currency)}</span>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-            <span className="font-medium">Accounts Payable</span>
-            <TrendingDown className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-          </div>
-          <div className="text-xl font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400">
-            {formatCurrency(totalPayables, currency)}
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 font-mono tabular-nums flex items-center justify-between">
-            <span>Bills: {formatCurrency(totalPurchasesCost, currency)}</span>
-            <span>Paid: {formatCurrency(totalPurchasesPaid, currency)}</span>
-          </div>
-        </div>
+      {/* KPI Financial Summary — exactly two rows on desktop */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {([
+          { key: 'cash', label: 'Cash Balance', value: currentCash, icon: Wallet, color: 'text-emerald-600 dark:text-emerald-400', hint: `In: +${formatCurrency(totalCashIn, currency)} · Out: -${formatCurrency(totalCashOut, currency)}` },
+          { key: 'banks', label: 'Banks Balance', value: dashboardBankBalance, icon: Building2, color: 'text-blue-600 dark:text-blue-400', hint: `Bank In: +${formatCurrency(totalBankIn, currency)} · Bank Out: -${formatCurrency(totalBankOut, currency)}` },
+          { key: 'total', label: 'Total Balance', value: currentCash + dashboardBankBalance, icon: Wallet, color: 'text-slate-700 dark:text-slate-200', hint: 'Cash Balance + Banks Balance' },
+          { key: 'receivable', label: 'Accounts Receivable Balance', value: totalReceivables, icon: TrendingUp, color: 'text-amber-600 dark:text-amber-400', hint: `Sales: ${formatCurrency(totalSalesRevenue, currency)} · Received: ${formatCurrency(totalSalesReceived, currency)}` },
+          { key: 'payable', label: 'Accounts Payable Balance', value: totalPayables, icon: TrendingDown, color: 'text-rose-600 dark:text-rose-400', hint: `Bills: ${formatCurrency(totalPurchasesCost, currency)} · Paid: ${formatCurrency(totalPurchasesPaid, currency)}` },
+        ] as const).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button key={item.key} type="button" onClick={() => setSelectedBalance(item.key)} className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 hover:border-emerald-400 dark:hover:border-emerald-600 hover:shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500" aria-label={`View ${item.label} details`}>
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
+                <span className="font-semibold">{item.label}</span>
+                <Icon className={`w-4 h-4 ${item.color}`} />
+              </div>
+              <div className={`text-xl font-bold font-mono tabular-nums ${item.color}`}>{formatCurrency(item.value, currency)}</div>
+              <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">{item.hint}</div>
+              <div className="mt-3 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">View full details →</div>
+            </button>
+          );
+        })}
       </div>
+
+      {selectedBalance && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedBalance(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="balance-detail-title" className="w-full max-w-5xl max-h-[90vh] overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col">
+            <header className="flex items-center justify-between gap-4 p-5 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <h2 id="balance-detail-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  {selectedBalance === 'cash' ? 'Cash Balance Details' : selectedBalance === 'banks' ? 'Banks Balance Details' : selectedBalance === 'total' ? 'Total Balance Details' : selectedBalance === 'receivable' ? 'Accounts Receivable Details' : 'Accounts Payable Details'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Current ledger balances and supporting transactions</p>
+              </div>
+              <button type="button" onClick={() => setSelectedBalance(null)} className="px-3 py-2 text-sm rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Close</button>
+            </header>
+            <div className="overflow-auto p-4 sm:p-5 space-y-5">
+              {(selectedBalance === 'cash' || selectedBalance === 'total') && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Cash Balance</h3><strong className="font-mono text-emerald-700 dark:text-emerald-400">{formatCurrency(currentCash, currency)}</strong></div>
+                  <div className="text-xs text-slate-500">Opening: {formatCurrency(company.openingCash, currency)} · Cash In: {formatCurrency(totalCashIn, currency)} · Cash Out: {formatCurrency(totalCashOut, currency)}</div>
+                  <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg"><table className="w-full text-xs text-left min-w-[700px]"><thead className="bg-slate-50 dark:bg-slate-800 text-slate-500"><tr><th className="p-3">Date</th><th className="p-3">Voucher</th><th className="p-3">Particulars</th><th className="p-3">Party</th><th className="p-3 text-right">Cash In</th><th className="p-3 text-right">Cash Out</th><th className="p-3 text-right">Balance</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800"><tr className="bg-slate-50/70 dark:bg-slate-800/40"><td className="p-3">—</td><td className="p-3 font-mono">OPENING</td><td className="p-3">Opening cash balance</td><td className="p-3">—</td><td className="p-3 text-right">—</td><td className="p-3 text-right">—</td><td className="p-3 text-right font-mono">{formatCurrency(company.openingCash, currency)}</td></tr>{[...dayBook].filter((entry) => (Number(entry.cashIn) || 0) !== 0 || (Number(entry.cashOut) || 0) !== 0).sort((a,b) => a.date.localeCompare(b.date)).map((entry, index, rows) => { const balance = Number(company.openingCash || 0) + rows.slice(0,index+1).reduce((sum,row) => sum + (Number(row.cashIn)||0) - (Number(row.cashOut)||0),0); return <tr key={entry.id}><td className="p-3 whitespace-nowrap">{formatDate(entry.date)}</td><td className="p-3 font-mono">{entry.voucherNo}</td><td className="p-3">{entry.transactionDetails || entry.particulars}</td><td className="p-3">{entry.partyName || '—'}</td><td className="p-3 text-right text-emerald-600">{Number(entry.cashIn) ? formatCurrency(entry.cashIn,currency) : '—'}</td><td className="p-3 text-right text-rose-600">{Number(entry.cashOut) ? formatCurrency(entry.cashOut,currency) : '—'}</td><td className="p-3 text-right font-mono font-semibold">{formatCurrency(balance,currency)}</td></tr>; })}</tbody></table></div>
+                </section>
+              )}
+              {(selectedBalance === 'banks' || selectedBalance === 'total') && (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Individual Bank Account Balances</h3><strong className="font-mono text-blue-700 dark:text-blue-400">{formatCurrency(dashboardBankBalance, currency)}</strong></div>
+                  {banks.length === 0 ? <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800 text-sm text-slate-500">No bank accounts registered. Legacy opening bank balance: {formatCurrency(Number(company.openingBank)||0,currency)}</div> : <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{banks.map((bank) => { const linked = dayBook.filter((entry) => entry.bankAccountId === bank.id || (!entry.bankAccountId && entry.bankAccountName && entry.bankAccountName === bank.accountName)); const inTotal = linked.reduce((sum,entry) => sum + (Number(entry.bankIn)||0),0); const outTotal = linked.reduce((sum,entry) => sum + (Number(entry.bankOut)||0),0); const balance = (Number(bank.openingBalance)||0) + inTotal - outTotal; return <div key={bank.id} className="border border-slate-200 dark:border-slate-700 rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold text-sm text-slate-900 dark:text-slate-100">{bank.accountName}</div><div className="text-xs text-slate-500">{bank.bankName} · {bank.accountNumber}</div><div className="text-[11px] text-slate-400 mt-1">{bank.branch || 'Branch not specified'} · {bank.accountType}</div></div><strong className="font-mono text-sm text-blue-700 dark:text-blue-400">{formatCurrency(balance,currency)}</strong></div><div className="mt-3 text-[11px] text-slate-500">Opening {formatCurrency(bank.openingBalance,currency)} · In {formatCurrency(inTotal,currency)} · Out {formatCurrency(outTotal,currency)}</div><div className="mt-1 text-[10px]">{bank.includeInMainBalance === false ? <span className="text-amber-600">Excluded from dashboard total</span> : <span className="text-emerald-600">Included in dashboard total</span>}</div></div>; })}</div>}
+                  {dayBook.some((entry) => (Number(entry.bankIn)||0)!==0 || (Number(entry.bankOut)||0)!==0) && <div className="text-xs text-slate-500">Bank transactions are included in the dashboard total. Transactions without a matching bank account are reflected in the total but cannot be assigned to an individual account.</div>}
+                </section>
+              )}
+              {selectedBalance === 'total' && <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 dark:border-slate-700 pt-4 font-bold"><span>Total Cash + Banks</span><span className="font-mono">{formatCurrency(currentCash + dashboardBankBalance,currency)}</span></div>}
+              {selectedBalance === 'receivable' && <section className="space-y-3"><div className="flex justify-between gap-2"><h3 className="font-semibold text-sm">Outstanding Customer Balances</h3><strong className="font-mono text-amber-600">{formatCurrency(totalReceivables,currency)}</strong></div><div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg"><table className="w-full min-w-[700px] text-xs text-left"><thead className="bg-slate-50 dark:bg-slate-800 text-slate-500"><tr><th className="p-3">Invoice</th><th className="p-3">Date</th><th className="p-3">Customer</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Received</th><th className="p-3 text-right">Balance Due</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{sales.filter((entry) => Number(entry.balanceDue)>0).map((entry) => <tr key={entry.id}><td className="p-3 font-mono">{entry.invoiceNo}</td><td className="p-3 whitespace-nowrap">{formatDate(entry.date)}</td><td className="p-3">{entry.customerName}</td><td className="p-3 text-right">{formatCurrency(entry.totalAmount,currency)}</td><td className="p-3 text-right">{formatCurrency(entry.amountPaid,currency)}</td><td className="p-3 text-right font-semibold text-amber-600">{formatCurrency(entry.balanceDue,currency)}</td><td className="p-3">{entry.paymentStatus}</td></tr>)}</tbody></table></div></section>}
+              {selectedBalance === 'payable' && <section className="space-y-3"><div className="flex justify-between gap-2"><h3 className="font-semibold text-sm">Outstanding Supplier Balances</h3><strong className="font-mono text-rose-600">{formatCurrency(totalPayables,currency)}</strong></div><div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg"><table className="w-full min-w-[700px] text-xs text-left"><thead className="bg-slate-50 dark:bg-slate-800 text-slate-500"><tr><th className="p-3">Bill</th><th className="p-3">Date</th><th className="p-3">Supplier</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Paid</th><th className="p-3 text-right">Balance Due</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{purchases.filter((entry) => Number(entry.balanceDue)>0).map((entry) => <tr key={entry.id}><td className="p-3 font-mono">{entry.billNo}</td><td className="p-3 whitespace-nowrap">{formatDate(entry.date)}</td><td className="p-3">{entry.supplierName}</td><td className="p-3 text-right">{formatCurrency(entry.totalAmount,currency)}</td><td className="p-3 text-right">{formatCurrency(entry.amountPaid,currency)}</td><td className="p-3 text-right font-semibold text-rose-600">{formatCurrency(entry.balanceDue,currency)}</td><td className="p-3">{entry.paymentStatus}</td></tr>)}</tbody></table></div></section>}
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* ALL CHARTS VISUAL ANALYTICS SECTION */}
       {/* Chart 1: Full-Width Month-over-Month Performance Trend (Focal Anchor) */}
