@@ -36,12 +36,38 @@ jobs:
             let deletedCount = 0;
             let deletedBytes = 0;
             let keptCount = 0;
+            const keepLatestByName = new Map([
+              ["RSS-Account-Ledger-Windows-x64", 3],
+              ["RSS-Account-Ledger-web-dist", 2],
+            ]);
+            const keptByName = new Map();
+            artifacts.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 
             for (const artifact of artifacts) {
               if (/backup|release/i.test(artifact.name)) {
                 keptCount++;
                 continue;
               }
+
+              const keepLimit = keepLatestByName.get(artifact.name);
+              if (keepLimit) {
+                const alreadyKept = keptByName.get(artifact.name) || 0;
+                if (alreadyKept < keepLimit) {
+                  keptByName.set(artifact.name, alreadyKept + 1);
+                  keptCount++;
+                  continue;
+                }
+                await github.rest.actions.deleteArtifact({
+                  owner,
+                  repo,
+                  artifact_id: artifact.id
+                });
+                deletedCount++;
+                deletedBytes += artifact.size_in_bytes || 0;
+                core.info(`Deleted superseded build artifact ${artifact.name} (${artifact.id}, ${artifact.size_in_bytes} bytes)`);
+                continue;
+              }
+
               if (!artifact.expired && Date.parse(artifact.created_at) < cutoff) {
                 await github.rest.actions.deleteArtifact({
                   owner,
@@ -50,11 +76,13 @@ jobs:
                 });
                 deletedCount++;
                 deletedBytes += artifact.size_in_bytes || 0;
-                core.info(`Deleted artifact ${artifact.name} (${artifact.id}, ${artifact.size_in_bytes} bytes)`);
+                core.info(`Deleted old artifact ${artifact.name} (${artifact.id}, ${artifact.size_in_bytes} bytes)`);
+              } else {
+                keptCount++;
               }
             }
 
-            core.notice(`Deleted ${deletedCount} artifacts (${(deletedBytes / 1024 / 1024).toFixed(1)} MiB); preserved ${keptCount} backup/release artifacts. Newer artifacts were retained.`);
+            core.notice(`Deleted ${deletedCount} artifacts (${(deletedBytes / 1024 / 1024).toFixed(1)} MiB); kept ${keptCount} current, backup, or release artifacts.`);
 
       - name: Delete inactive Actions caches older than 72 hours
         uses: actions/github-script@v7
