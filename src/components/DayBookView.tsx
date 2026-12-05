@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   CompanyProfile,
   DayBookEntry,
@@ -91,6 +91,17 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [qBankOut, setQBankOut] = useState('');
   const [qBankAccountId, setQBankAccountId] = useState(banks[0]?.id || '');
   const [qRemarks, setQRemarks] = useState('');
+
+  // Keep the quick-entry bank selector in sync when bank accounts load or change.
+  useEffect(() => {
+    if (banks.length === 0) {
+      setQBankAccountId('');
+      return;
+    }
+    if (!banks.some((bank) => bank.id === qBankAccountId)) {
+      setQBankAccountId(banks[0].id);
+    }
+  }, [banks, qBankAccountId]);
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();

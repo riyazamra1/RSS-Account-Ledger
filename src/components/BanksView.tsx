@@ -204,7 +204,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
                 <th className="py-3 px-4">Account Number</th>
                 <th className="py-3 px-4">Branch</th>
                 <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4 text-right">Account Balance</th>
+                <th className="py-3 px-4 text-right">Opening Balance</th>
                 <th className="py-3 px-4 text-center">Dashboard Total</th>
                 <th className="py-3 px-4 text-center">Actions</th>
               </tr>
@@ -291,13 +291,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
               <h3 className="font-bold text-slate-900 dark:text-slate-100">{selectedBank.bankName} — {selectedBank.accountName}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">Account {selectedBank.accountNumber} · {selectedBank.accountType}</p>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="text-right">
-                <span className="block text-xs text-slate-500 dark:text-slate-400">Current balance</span>
-                <strong className="font-mono text-lg text-slate-900 dark:text-slate-100">{currency} {selectedBankBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-              </div>
-              <button type="button" onClick={() => setSelectedBankId(null)} className="p-2 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100" aria-label="Close bank transactions"><X className="w-4 h-4" /></button>
-            </div>
+            <button type="button" onClick={() => setSelectedBankId(null)} className="p-2 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100" aria-label="Close bank transactions"><X className="w-4 h-4" /></button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">

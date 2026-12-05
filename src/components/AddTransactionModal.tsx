@@ -134,6 +134,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [dbBankAccountId, setDbBankAccountId] = useState('');
   const [dbRemarks, setDbRemarks] = useState('');
 
+  // If bank accounts load after the entry modal opens, select the first available account.
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'daybook') return;
+    if (banks.length === 0) {
+      setDbBankAccountId('');
+      return;
+    }
+    if (!editingRecord || editingRecord.type !== 'daybook') {
+      if (!banks.some((bank) => bank.id === dbBankAccountId)) {
+        setDbBankAccountId(banks[0].id);
+      }
+    }
+  }, [banks, isOpen, activeTab, editingRecord, dbBankAccountId]);
+
   // 2. Sales State
   const [slInvoice, setSlInvoice] = useState(`INV-${Math.floor(4100 + Math.random() * 400)}`);
   const [slDate, setSlDate] = useState(todayStr);
