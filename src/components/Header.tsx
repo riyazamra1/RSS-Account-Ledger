@@ -33,6 +33,7 @@ interface HeaderProps {
   onOpenPreviewSheet: () => void;
   onOpenAddModal: () => void;
   onOpenCompanySettings: () => void;
+  canEditCompany?: boolean;
   currency: string;
   onCurrencyChange: (c: string) => void;
   globalSearch: string;
@@ -56,6 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenPreviewSheet,
   onOpenAddModal,
   onOpenCompanySettings,
+  canEditCompany = true,
   currency,
   onCurrencyChange,
   globalSearch,
@@ -143,9 +145,10 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Zone 1: Brand logo & title, single line */}
         <div className="flex items-center gap-2.5 shrink-0">
           <button
-            onClick={onOpenCompanySettings}
+            disabled={!canEditCompany}
+            onClick={canEditCompany ? onOpenCompanySettings : undefined}
             className="flex items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
-            title="Click to edit company details & opening balances"
+            title={canEditCompany ? "Click to edit company details & opening balances" : "Only Admin can edit company details"}
           >
             <RSSLogo size={36} customLogoUrl={company.logoDataUrl} />
             <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap block group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
@@ -433,7 +436,8 @@ export const Header: React.FC<HeaderProps> = ({
             {['Rs.', '₹', '$', '€', '£'].map((sym) => (
               <button
                 key={sym}
-                onClick={() => onCurrencyChange(sym)}
+                disabled={!canEditCompany}
+                onClick={() => canEditCompany && onCurrencyChange(sym)}
                 className={`px-2 py-1 transition-colors whitespace-nowrap ${
                   currency === sym
                     ? 'bg-emerald-600 text-white font-semibold'
