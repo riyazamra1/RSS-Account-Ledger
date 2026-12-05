@@ -192,7 +192,7 @@ export default {
       };
       const sendVerificationOtp = async (email, fullName, code, idempotencyKey) => {
         const safeCode = String(code || "").trim();
-        if (!/^\\d{6}$/.test(safeCode)) return false;
+        if (!/^\d{6}$/.test(safeCode)) return false;
         return sendLedgerEmailTemplate({
           from: "RSS Account Ledger Verification <verify@rssledger.shop>",
           to: String(email || "").trim().toLowerCase(),
@@ -570,6 +570,8 @@ export default {
         const verificationCode = data.verification_code || data.verificationCode || data.email_verification_code || data.otp;
         if (data.email_verification_required && verificationCode) {
           await sendVerificationOtp(email, displayName, verificationCode, "rss-ledger-verify-" + email);
+        } else if (!data.email_verification_required) {
+          await sendWelcomeNotification(mapUser(data.user || data.customer || { id: "new-" + email, email, name: displayName, email_verified: true }));
         }
         return sendJson({
           ok: true,
