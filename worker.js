@@ -89,6 +89,7 @@ export default {
       const callCore = async (path, body, method = "POST", token = "") => {
         const headers = { ...jsonHeaders };
         if (token) headers.Authorization = "Bearer " + token;
+        else if (env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN) headers.Authorization = "Bearer " + env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN;
         const response = await fetch(coreBase + path, {
           method,
           headers,
