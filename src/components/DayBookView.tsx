@@ -73,6 +73,8 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
   const [accountTypeFilter, setAccountTypeFilter] = useState<string>('all');
   const [transactionDetailsFilter, setTransactionDetailsFilter] = useState<string>('all');
   const [isPrintPreview, setIsPrintPreview] = useState(false);
@@ -188,7 +190,15 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
       let matchesDate = true;
       const todayStr = new Date().toISOString().slice(0, 10);
-      if (dateFilter === 'today') {
+      if (customStartDate || customEndDate) {
+        const rangeStart = customStartDate && customEndDate
+          ? (customStartDate <= customEndDate ? customStartDate : customEndDate)
+          : customStartDate;
+        const rangeEnd = customStartDate && customEndDate
+          ? (customStartDate <= customEndDate ? customEndDate : customStartDate)
+          : customEndDate;
+        matchesDate = (!rangeStart || item.date >= rangeStart) && (!rangeEnd || item.date <= rangeEnd);
+      } else if (dateFilter === 'today') {
         matchesDate = item.date === todayStr;
       } else if (dateFilter === 'week') {
         const itemDate = new Date(item.date).getTime();
@@ -200,7 +210,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
       return matchesGlobal && matchesGlobalDate && matchesSearch && matchesType && matchesDetails && matchesDate;
     });
-  }, [enrichedEntries, globalSearch, globalDateRange, searchTerm, accountTypeFilter, transactionDetailsFilter, dateFilter]);
+  }, [enrichedEntries, globalSearch, globalDateRange, searchTerm, accountTypeFilter, transactionDetailsFilter, dateFilter, customStartDate, customEndDate]);
 
   // Aggregate totals
   const totalCashIn = filteredEntries.reduce((acc, e) => acc + e.cashIn, 0);
@@ -368,6 +378,50 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                 {period === 'all' ? 'All Dates' : period === 'week' ? 'Past 7 Days' : period === 'month' ? 'This Month' : 'Today'}
               </button>
             ))}
+          </div>
+
+          {/* Custom Date Range */}
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1.5 bg-slate-50 dark:bg-slate-800">
+            <Calendar className="w-3.5 h-3.5 text-slate-500" />
+            <label className="flex items-center gap-1 text-[11px] text-slate-500">
+              From
+              <input
+                type="date"
+                aria-label="Filter from date"
+                value={customStartDate}
+                onChange={(e) => {
+                  setCustomStartDate(e.target.value);
+                  setDateFilter('all');
+                }}
+                className="min-w-0 w-[128px] bg-transparent text-xs text-slate-700 dark:text-slate-200 focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-[11px] text-slate-500">
+              To
+              <input
+                type="date"
+                aria-label="Filter to date"
+                value={customEndDate}
+                onChange={(e) => {
+                  setCustomEndDate(e.target.value);
+                  setDateFilter('all');
+                }}
+                className="min-w-0 w-[128px] bg-transparent text-xs text-slate-700 dark:text-slate-200 focus:outline-none"
+              />
+            </label>
+            {(customStartDate || customEndDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomStartDate('');
+                  setCustomEndDate('');
+                }}
+                className="text-[11px] font-medium text-rose-600 hover:text-rose-700"
+                title="Clear custom date filter"
+              >
+                Clear
+              </button>
+            )}
           </div>
 
           {/* Account Type Filter */}
