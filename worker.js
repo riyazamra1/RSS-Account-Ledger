@@ -86,6 +86,7 @@ export default {
       const readBody = async () => {
         try { return await request.json(); } catch { return {}; }
       };
+        // This service credential stays server-side and is never returned to browser clients.
       const callCore = async (path, body, method = "POST", token = "") => {
         const headers = { ...jsonHeaders };
         if (token) headers.Authorization = "Bearer " + token;
