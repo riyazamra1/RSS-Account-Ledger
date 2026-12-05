@@ -143,7 +143,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         setTab('verify');
         try {
           const resend = await rssCoreResendRegistrationOtp(email);
-          setSuccessMsg(resend.message || 'A new verification code has been sent if this account requires verification.');
+          if (resend.legacyVerificationLink) {
+            switchTab('login');
+            setSuccessMsg(resend.message);
+          } else {
+            setSuccessMsg(resend.message || 'A new verification code has been sent if this account requires verification.');
+          }
           setError(null);
         } catch (resendError: any) {
           setError(resendError?.message || message);
@@ -265,7 +270,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setIsBusy(true);
     try {
       const result = await rssCoreResendRegistrationOtp(pendingVerification.email);
-      setSuccessMsg(result.message || 'If the account needs verification, a new code has been sent.');
+      if (result.legacyVerificationLink) {
+        switchTab('login');
+        setSuccessMsg(result.message);
+      } else {
+        setSuccessMsg(result.message || 'If the account needs verification, a new code has been sent.');
+      }
     } catch (err: any) {
       setError(err?.message || 'Unable to resend the verification code.');
     } finally {
