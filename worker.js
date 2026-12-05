@@ -577,6 +577,7 @@ export default {
         return sendJson({
           ok: true,
           emailVerificationRequired: Boolean(data.email_verification_required),
+          verificationExpiresAt: data.verification_expires_at || undefined,
           user: mapUser({ id: "pending-" + email, email, name: displayName, email_verified: !data.email_verification_required }),
           token: "",
           message: data.email_verification_required
