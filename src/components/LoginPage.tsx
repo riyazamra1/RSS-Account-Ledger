@@ -8,6 +8,8 @@ import {
   rssCoreSelectCompany,
   rssCoreLookupForgotPassword,
   rssCoreResetPassword,
+  rssCoreResendRegistrationOtp,
+  rssCoreVerifyRegistrationOtp,
 } from '../utils/authStore';
 import { DEFAULT_APP_LOGO_URL } from './RSSLogo';
 import { ThemeMode, ThemeToggle } from './ThemeToggle';
@@ -49,7 +51,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   theme,
   onToggleTheme,
 }) => {
-  const [tab, setTab] = useState<'login' | 'register' | 'forgot'>('login');
+  const [tab, setTab] = useState<'login' | 'register' | 'forgot' | 'verify'>('login');
 
   // Sign In state
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -74,6 +76,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     recoveryKey: string;
   } | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState<{ email: string; password: string; fullName: string } | null>(null);
+  const [verificationCode, setVerificationCode] = useState('');
 
   // Forgot Password state
   const [forgotIdentifier, setForgotIdentifier] = useState('');
@@ -88,8 +92,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const switchTab = (next: 'login' | 'register' | 'forgot') => {
+  const switchTab = (next: 'login' | 'register' | 'forgot' | 'verify') => {
     setTab(next);
+    if (next !== 'verify') {
+      setPendingVerification(null);
+      setVerificationCode('');
+    }
     setError(null);
     setSuccessMsg(null);
     setShowPassword(false);
@@ -127,7 +135,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         onLoginSuccess(result.user!);
       }, 300);
     } catch (err: any) {
-      setError(err?.message || 'Invalid email/username or password.');
+      const message = err?.message || 'Invalid email/username or password.';
+      if (String(message).toLowerCase().includes('verify your email') && loginIdentifier.includes('@')) {
+        const email = loginIdentifier.trim().toLowerCase();
+        setPendingVerification({ email, password: loginPassword, fullName: '' });
+        setVerificationCode('');
+        setTab('verify');
+        try {
+          const resend = await rssCoreResendRegistrationOtp(email);
+          if (resend.legacyVerificationLink) {
+            switchTab('login');
+            setSuccessMsg(resend.message);
+          } else {
+            setSuccessMsg(resend.message || 'A new verification code has been sent if this account requires verification.');
+          }
+          setError(null);
+        } catch (resendError: any) {
+          setError(resendError?.message || message);
+        }
+      } else {
+        setError(message);
+      }
       setIsBusy(false);
     }
   };
@@ -174,16 +202,82 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         username: regEmail.trim().split('@')[0],
         password: regPassword,
       });
-      if (res.emailVerificationRequired || !res.token) {
+      if (res.emailVerificationRequired) {
+        setPendingVerification({
+          email: regEmail.trim().toLowerCase(),
+          password: regPassword,
+          fullName: regFullName.trim(),
+        });
+        setVerificationCode('');
+        setTab('verify');
+        setSuccessMsg(`A six-digit verification code has been sent to ${regEmail.trim().toLowerCase()}.`);
+      } else if (!res.token) {
         setTab('login');
         setLoginIdentifier(regEmail.trim().toLowerCase());
-        setSuccessMsg(res.message || 'Account created. Verify your email before signing in.');
+        setSuccessMsg(res.message || 'Account created. Please sign in.');
       } else {
         setRegisteredResult({ user: res.user, recoveryKey: res.recoveryKey });
         setSuccessMsg(`RSS Core workspace created for ${res.user.businessName || res.user.fullName}!`);
       }
     } catch (err: any) {
-      setError(err?.message || 'Registration failed. Please verify your details.');
+      const message = err?.message || 'Registration failed. Please verify your details.';
+      if (String(message).toLowerCase().includes('verification') || String(message).toLowerCase().includes('account was created') || String(message).toLowerCase().includes('requesting another code')) {
+        setPendingVerification({
+          email: regEmail.trim().toLowerCase(),
+          password: regPassword,
+          fullName: regFullName.trim(),
+        });
+        setVerificationCode('');
+        setTab('verify');
+      }
+      setError(message);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleVerifyRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingVerification) return;
+    const code = verificationCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the six-digit verification code.');
+      return;
+    }
+    setError(null);
+    setSuccessMsg(null);
+    setIsBusy(true);
+    try {
+      await rssCoreVerifyRegistrationOtp(pendingVerification.email, code);
+      const result = await rssCoreLogin(pendingVerification.email, pendingVerification.password);
+      if (!result.user) throw new Error('Email verified, but sign-in could not be completed. Please sign in.');
+      const verifiedUser = result.user;
+      setPendingVerification(null);
+      setVerificationCode('');
+      setSuccessMsg('Email verified. Opening your Ledger workspace...');
+      setTimeout(() => onLoginSuccess(verifiedUser), 300);
+    } catch (err: any) {
+      setError(err?.message || 'Email verification failed.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleResendRegistrationCode = async () => {
+    if (!pendingVerification) return;
+    setError(null);
+    setSuccessMsg(null);
+    setIsBusy(true);
+    try {
+      const result = await rssCoreResendRegistrationOtp(pendingVerification.email);
+      if (result.legacyVerificationLink) {
+        switchTab('login');
+        setSuccessMsg(result.message);
+      } else {
+        setSuccessMsg(result.message || 'If the account needs verification, a new code has been sent.');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to resend the verification code.');
     } finally {
       setIsBusy(false);
     }
@@ -366,6 +460,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         ) : (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
             {/* Tab Switcher */}
+            {tab !== 'verify' && (
             <div className="grid grid-cols-3 border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 p-1.5 gap-1">
               <button
                 type="button"
@@ -401,6 +496,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 Forgot Pass
               </button>
             </div>
+            )}
 
             <div className="p-4 sm:p-6 space-y-4">
               {error && (
@@ -414,6 +510,61 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{successMsg}</span>
                 </div>
+              )}
+
+              {/* EMAIL VERIFICATION */}
+              {tab === 'verify' && pendingVerification && (
+                <form onSubmit={handleVerifyRegistration} className="space-y-4 text-xs">
+                  <div className="text-center space-y-2">
+                    <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center">
+                      <Mail className="w-6 h-6 text-emerald-700 dark:text-emerald-300" />
+                    </div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">Verify your email address</h2>
+                    <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Enter the six-digit code sent to <strong className="text-slate-700 dark:text-slate-200">{pendingVerification.email}</strong>.
+                      The code expires after 10 minutes.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">Verification Code</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      value={verificationCode}
+                      onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      className="w-full text-center tracking-[0.45em] text-2xl font-mono font-bold px-3 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isBusy || verificationCode.trim().length !== 6}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl shadow-md transition-colors"
+                  >
+                    {isBusy ? 'Verifying...' : 'Verify Email & Continue'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={handleResendRegistrationCode}
+                    className="w-full py-2.5 border border-slate-200 dark:border-slate-700 text-emerald-700 dark:text-emerald-400 font-semibold rounded-xl disabled:opacity-60"
+                  >
+                    {isBusy ? 'Please wait...' : 'Resend Verification Code'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => switchTab('login')}
+                    className="w-full py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  >
+                    Back to Sign In
+                  </button>
+                </form>
               )}
 
               {/* SIGN IN */}

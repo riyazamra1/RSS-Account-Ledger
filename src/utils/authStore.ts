@@ -140,13 +140,13 @@ export async function rssCoreRegister(payload: {
   password: string;
   securityQuestion?: string;
   securityAnswer?: string;
-}): Promise<{ user: UserAccount; token: string; recoveryKey: string; emailVerificationRequired?: boolean; message?: string }> {
+}): Promise<{ user: UserAccount; token: string; recoveryKey: string; emailVerificationRequired?: boolean; verificationExpiresAt?: number; message?: string }> {
   const res = await fetch('/accounts/ledger/api/rss-core/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ user: UserAccount; token: string; recoveryKey?: string; emailVerificationRequired?: boolean; message?: string }>(res);
+  const data = await parseJsonSafe<{ user: UserAccount; token: string; recoveryKey?: string; emailVerificationRequired?: boolean; verificationExpiresAt?: number; message?: string }>(res);
   if (!res.ok || !data.user) {
     throw new Error(data.error || 'Registration failed.');
   }
@@ -155,7 +155,7 @@ export async function rssCoreRegister(payload: {
     inMemoryCurrentUser = data.user;
     inMemoryTenantUsers = [data.user];
   }
-  return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, message: data.message };
+  return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, verificationExpiresAt: data.verificationExpiresAt, message: data.message };
 }
 
 export async function rssCoreLogin(
@@ -232,13 +232,13 @@ export async function rssCoreResetPassword(payload: {
   method: 'security_answer' | 'recovery_key';
   proof: string;
   newPassword: string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; legacyVerificationLink?: boolean }> {
   const res = await fetch('/accounts/ledger/api/rss-core/forgot-password/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ ok: boolean; message: string }>(res);
+  const data = await parseJsonSafe<{ ok: boolean; message: string; legacyVerificationLink?: boolean }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Password reset failed.');
   }
@@ -336,6 +336,32 @@ export async function rssCoreUpdateProfile(payload: {
   inMemoryCurrentUser = data.user;
   inMemoryTenantUsers = inMemoryTenantUsers.map((u) => (u.id === data.user.id ? data.user : u));
   return data;
+}
+
+export async function rssCoreResendRegistrationOtp(email: string): Promise<{ ok: boolean; message: string; legacyVerificationLink?: boolean }> {
+  const res = await fetch('/accounts/ledger/api/rss-core/resend-verification', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+  const data = await parseJsonSafe<{ ok: boolean; message: string; legacyVerificationLink?: boolean }>(res);
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Unable to send a new verification code.');
+  }
+  return data;
+}
+
+export async function rssCoreVerifyRegistrationOtp(email: string, code: string): Promise<UserAccount> {
+  const res = await fetch('/accounts/ledger/api/rss-core/verify-registration', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), code: code.trim() }),
+  });
+  const data = await parseJsonSafe<{ user: UserAccount }>(res);
+  if (!res.ok || !data.user) {
+    throw new Error(data.error || 'Email verification failed.');
+  }
+  return data.user;
 }
 
 export async function rssCoreVerifyEmail(code: string): Promise<UserAccount> {

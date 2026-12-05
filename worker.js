@@ -86,9 +86,11 @@ export default {
       const readBody = async () => {
         try { return await request.json(); } catch { return {}; }
       };
-      const callCore = async (path, body, method = "POST", token = "") => {
+        // This service credential stays server-side and is never returned to browser clients.
+      const callCore = async (path, body, method = "POST", token = "", serviceAuth = false) => {
         const headers = { ...jsonHeaders };
         if (token) headers.Authorization = "Bearer " + token;
+        else if (serviceAuth && env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN) headers.Authorization = "Bearer " + env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN;
         const response = await fetch(coreBase + path, {
           method,
           headers,
@@ -201,7 +203,7 @@ export default {
             USER_NAME: escapeEmailValue(fullName || "there", 120),
             VERIFICATION_CODE: safeCode,
           },
-          idempotencyKey,
+          idempotencyKey: idempotencyKey || "rss-ledger-verify-" + (await digestToken(String(email || "").trim().toLowerCase() + ":" + safeCode)),
         });
       };
 
@@ -565,22 +567,27 @@ export default {
         if (String(body.password || "").length < 8) return sendJson({ error: "Password must be at least 8 characters." }, 400);
         const { response, data } = await callCore("/api/v1/customer-auth/register", {
           email, password: body.password, display_name: displayName,
-        });
+        }, "POST", "", true);
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.email_verification_code || data.otp;
         if (data.email_verification_required && verificationCode) {
-          await sendVerificationOtp(email, displayName, verificationCode, "rss-ledger-verify-" + email);
+          const verificationSent = await sendVerificationOtp(email, displayName, verificationCode);
+          if (!verificationSent) return sendJson({ error: "Your account was created, but the verification email could not be sent yet. Please use Resend Code after email service verification is complete." }, 502);
         } else if (!data.email_verification_required) {
           await sendWelcomeNotification(mapUser(data.user || data.customer || { id: "new-" + email, email, name: displayName, email_verified: true }));
         }
+        const otpRequired = Boolean(data.email_verification_required && verificationCode);
         return sendJson({
           ok: true,
-          emailVerificationRequired: Boolean(data.email_verification_required),
+          emailVerificationRequired: otpRequired,
+          verificationExpiresAt: data.verification_expires_at || undefined,
           user: mapUser({ id: "pending-" + email, email, name: displayName, email_verified: !data.email_verification_required }),
           token: "",
-          message: data.email_verification_required
-            ? "Account created. Check your email and verify your address before signing in."
-            : "Account is ready. Please sign in.",
+          message: otpRequired
+            ? "Account created. Check your email for the six-digit verification code."
+            : data.email_verification_required
+              ? "Account created. Open the verification link sent to your email, then sign in."
+              : "Account is ready. Please sign in.",
         }, 201);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/select-company") {
@@ -747,6 +754,46 @@ export default {
           user: mapUser(user),
           recoveryKey: data.recovery_key || data.recoveryKey || undefined,
         }, 200);
+      }
+      if (request.method === "POST" && assetPath === "/api/rss-core/resend-verification") {
+        const body = await readBody();
+        const email = String(body.email || "").trim().toLowerCase();
+        if (!email || !email.includes("@")) return sendJson({ error: "Enter a valid email address." }, 400);
+        const { response, data } = await callCore("/api/v1/customer-auth/resend-otp", {
+          email, project_key: projectKey,
+        }, "POST", "", true);
+        if (!response.ok && response.status === 404) {
+          const legacy = await callCore("/api/v1/customer-auth/resend-verification", {
+            email, project_key: projectKey,
+          });
+          if (!legacy.response.ok) return sendJson(legacy.data, legacy.response.status);
+          return sendJson({ ok: true, legacyVerificationLink: true, message: "A verification link has been sent if this account needs verification. Open it, then sign in." }, 200);
+        }
+        if (!response.ok) return sendJson(data, response.status);
+        const verificationCode = data.verification_code || data.verificationCode || data.otp;
+        if (verificationCode) {
+          const sent = await sendVerificationOtp(email, "", verificationCode);
+          if (!sent) return sendJson({ error: "The verification email could not be sent yet. Please try again after email authentication is ready." }, 502);
+        }
+        return sendJson({ ok: true, message: data.message || "If this account needs verification, a new code has been sent." }, 200);
+      }
+      if (request.method === "POST" && assetPath === "/api/rss-core/verify-registration") {
+        const body = await readBody();
+        const email = String(body.email || "").trim().toLowerCase();
+        const code = String(body.code || "").trim();
+        if (!email || !email.includes("@") || !/^\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit verification code." }, 400);
+        const { response, data } = await callCore("/api/v1/customer-auth/rss-account-ledger/verify-otp", {
+          email, otp: code, project_key: projectKey,
+        }, "POST", "", true);
+        if (!response.ok) return sendJson(data, response.status);
+        const verifiedUser = mapUser({
+          id: data.customer_id,
+          email: data.email || email,
+          name: data.display_name || "",
+          email_verified: true,
+        });
+        await sendWelcomeNotification(verifiedUser);
+        return sendJson({ ok: true, user: verifiedUser }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/verify-email") {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
