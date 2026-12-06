@@ -148,7 +148,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currency,
   globalSearch = '',
 }) => {
-  const [selectedBalance, setSelectedBalance] = useState<'cash' | 'banks' | 'total' | 'receivable' | 'payable' | 'expenses' | null>(null);
+  const [selectedBalance, setSelectedBalance] = useState<'cash' | 'banks' | 'total' | 'receivable' | 'payable' | 'cheques' | null>(null);
 
   // Core Ledger Calculations
   const totalCashIn = dayBook.reduce((acc, d) => acc + d.cashIn, 0);
@@ -197,6 +197,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalPendingIssued = pendingIssuedCheques.reduce((acc, c) => acc + c.amount, 0);
   const totalReceivedChequeBalance = cheques.filter((c) => c.type === 'Received' && !c.usedForPayment && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
   const totalIssuedChequeBalance = cheques.filter((c) => (c.type === 'Issued' || c.usedForPayment) && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
+  const allChequeBalance = totalReceivedChequeBalance + totalIssuedChequeBalance;
+  const pendingChequeBalance = totalPendingReceived + totalPendingIssued;
 
   // Chart Datasets
   const monthlyData = useMemo(() => {
@@ -333,9 +335,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           { key: 'cash', label: 'Cash Balance', value: currentCash, icon: Wallet, color: 'text-emerald-600 dark:text-emerald-400', hint: `In: +${formatCurrency(totalCashIn, currency)} · Out: -${formatCurrency(totalCashOut, currency)}` },
           { key: 'banks', label: 'Banks Balance', value: dashboardBankBalance, icon: Building2, color: 'text-blue-600 dark:text-blue-400', hint: `Bank In: +${formatCurrency(totalBankIn, currency)} · Bank Out: -${formatCurrency(totalBankOut, currency)}` },
           { key: 'total', label: 'Total Balance', value: currentCash + dashboardBankBalance, icon: Wallet, color: 'text-slate-700 dark:text-slate-200', hint: 'Cash Balance + Banks Balance' },
-          { key: 'receivable', label: 'Accounts Receivable Balance', value: totalReceivables, icon: TrendingUp, color: 'text-amber-600 dark:text-amber-400', hint: `Sales: ${formatCurrency(totalSalesRevenue, currency)} · Received: ${formatCurrency(totalSalesReceived, currency)}` },
-          { key: 'payable', label: 'Accounts Payable Balance', value: totalPayables, icon: TrendingDown, color: 'text-rose-600 dark:text-rose-400', hint: `Bills: ${formatCurrency(totalPurchasesCost, currency)} · Paid: ${formatCurrency(totalPurchasesPaid, currency)}` },
-          { key: 'expenses', label: 'Total Expenses', value: totalExpenses, icon: Receipt, color: 'text-rose-600 dark:text-rose-400', hint: `Recorded expenses: ${expenses.length}` },
+          { key: 'receivable', label: 'Accounts Receivable Details', value: totalReceivables, icon: TrendingUp, color: 'text-amber-600 dark:text-amber-400', hint: `Sales: ${formatCurrency(totalSalesRevenue, currency)} · Received: ${formatCurrency(totalSalesReceived, currency)}` },
+          { key: 'payable', label: 'Accounts Payable Details', value: totalPayables, icon: TrendingDown, color: 'text-rose-600 dark:text-rose-400', hint: `Bills: ${formatCurrency(totalPurchasesCost, currency)} · Paid: ${formatCurrency(totalPurchasesPaid, currency)}` },
+          { key: 'cheques', label: 'All Cheque Balance', value: allChequeBalance, icon: Receipt, color: 'text-indigo-600 dark:text-indigo-400', hint: `Pending Cheque Balance: ${formatCurrency(pendingChequeBalance, currency)}` },
         ] as const).map((item) => {
           const Icon = item.icon;
           return (
@@ -358,7 +360,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <header className="flex items-center justify-between gap-4 p-5 border-b border-slate-200 dark:border-slate-800">
               <div>
                 <h2 id="balance-detail-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {selectedBalance === 'cash' ? 'Cash Balance Details' : selectedBalance === 'banks' ? 'Banks Balance Details' : selectedBalance === 'total' ? 'Total Balance Details' : selectedBalance === 'receivable' ? 'Accounts Receivable Details' : selectedBalance === 'payable' ? 'Accounts Payable Details' : 'Total Expenses Details'}
+                  {selectedBalance === 'cash' ? 'Cash Balance Details' : selectedBalance === 'banks' ? 'Banks Balance Details' : selectedBalance === 'total' ? 'Total Balance Details' : selectedBalance === 'receivable' ? 'Accounts Receivable Details' : selectedBalance === 'payable' ? 'Accounts Payable Details' : 'Cheque Balance Details'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Current ledger balances and supporting transactions</p>
               </div>
@@ -382,6 +384,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {selectedBalance === 'total' && <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 dark:border-slate-700 pt-4 font-bold"><span>Total Cash + Banks</span><span className="font-mono">{formatCurrency(currentCash + dashboardBankBalance,currency)}</span></div>}
               {selectedBalance === 'receivable' && <section className="space-y-3"><div className="flex justify-between gap-2"><h3 className="font-semibold text-sm">Outstanding Customer Balances</h3><strong className="font-mono text-amber-600">{formatCurrency(totalReceivables,currency)}</strong></div><div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg"><table className="uppercase w-full min-w-[700px] text-xs text-left"><thead className="bg-slate-50 dark:bg-slate-800 text-slate-500"><tr><th className="p-3">Invoice</th><th className="p-3">Date</th><th className="p-3">Customer</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Received</th><th className="p-3 text-right">Balance Due</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{sales.filter((entry) => Number(entry.balanceDue)>0).map((entry) => <tr key={entry.id}><td className="p-3 font-mono">{entry.invoiceNo}</td><td className="p-3 whitespace-nowrap">{formatDate(entry.date)}</td><td className="p-3">{entry.customerName}</td><td className="p-3 text-right">{formatCurrency(entry.totalAmount,currency)}</td><td className="p-3 text-right">{formatCurrency(entry.amountPaid,currency)}</td><td className="p-3 text-right font-semibold text-amber-600">{formatCurrency(entry.balanceDue,currency)}</td><td className="p-3">{entry.paymentStatus}</td></tr>)}</tbody></table></div></section>}
               {selectedBalance === 'payable' && <section className="space-y-3"><div className="flex justify-between gap-2"><h3 className="font-semibold text-sm">Outstanding Supplier Balances</h3><strong className="font-mono text-rose-600">{formatCurrency(totalPayables,currency)}</strong></div><div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg"><table className="uppercase w-full min-w-[700px] text-xs text-left"><thead className="bg-slate-50 dark:bg-slate-800 text-slate-500"><tr><th className="p-3">Bill</th><th className="p-3">Date</th><th className="p-3">Supplier</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Paid</th><th className="p-3 text-right">Balance Due</th><th className="p-3">Status</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{purchases.filter((entry) => Number(entry.balanceDue)>0).map((entry) => <tr key={entry.id}><td className="p-3 font-mono">{entry.billNo}</td><td className="p-3 whitespace-nowrap">{formatDate(entry.date)}</td><td className="p-3">{entry.supplierName}</td><td className="p-3 text-right">{formatCurrency(entry.totalAmount,currency)}</td><td className="p-3 text-right">{formatCurrency(entry.amountPaid,currency)}</td><td className="p-3 text-right font-semibold text-rose-600">{formatCurrency(entry.balanceDue,currency)}</td><td className="p-3">{entry.paymentStatus}</td></tr>)}</tbody></table></div></section>}
+              {selectedBalance === 'cheques' && (
+                <section className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-950/20 p-4">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">All Cheque Balance</div>
+                      <strong className="mt-1 block font-mono text-lg text-indigo-700 dark:text-indigo-300">{formatCurrency(allChequeBalance, currency)}</strong>
+                    </div>
+                    <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/20 p-4">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">Pending Cheque Balance</div>
+                      <strong className="mt-1 block font-mono text-lg text-amber-700 dark:text-amber-300">{formatCurrency(pendingChequeBalance, currency)}</strong>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+                    <table className="uppercase w-full min-w-[850px] text-xs text-left">
+                      <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500"><tr><th className="p-3">Cheque #</th><th className="p-3">Party</th><th className="p-3">Party / Own</th><th className="p-3">Direction</th><th className="p-3">Due Date</th><th className="p-3 text-right">Amount</th><th className="p-3">Status</th></tr></thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {cheques.length === 0 ? <tr><td colSpan={7} className="p-5 text-center text-slate-400">No cheques recorded.</td></tr> : cheques.map((cheque) => (
+                          <tr key={cheque.id}>
+                            <td className="p-3 font-mono">{cheque.chequeNo}</td>
+                            <td className="p-3">{cheque.partyName || '—'}</td>
+                            <td className="p-3">{cheque.partyType || 'Party'}</td>
+                            <td className="p-3">{cheque.usedForPayment ? 'Issued (Payment)' : cheque.type === 'Received' ? 'Received' : 'Issued'}</td>
+                            <td className="p-3 whitespace-nowrap">{formatDate(cheque.dueDate)}</td>
+                            <td className="p-3 text-right font-mono">{formatCurrency(cheque.amount, currency)}</td>
+                            <td className="p-3">{cheque.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
               {selectedBalance === 'expenses' && (
                 <section className="space-y-3">
                   <div className="flex flex-wrap justify-between gap-2">

@@ -469,6 +469,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Cheque #</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Drawee Bank Name</th>
                 <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Party Name</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Party / Own</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Type</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Issue Date</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Due Date</th>
@@ -501,7 +502,10 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                       </div>
                     </td>
                     <td className="py-2 px-3 whitespace-nowrap">
-                      <span className={`text-[11px] font-medium ${c.type === 'Received' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{c.type === 'Received' ? 'Received (Inflow)' : 'Issued (Outflow)'}{c.partyType ? ` · ${c.partyType}` : ''}</span>
+                      <span className={`text-[10px] font-bold ${c.partyType === 'Own Account' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}>{c.partyType || 'Party'}</span>
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <span className={`text-[11px] font-medium ${c.type === 'Received' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{c.type === 'Received' ? 'Received (Inflow)' : 'Issued (Outflow)'}</span>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {formatDate(c.issueDate)}

@@ -152,6 +152,7 @@ export default function App() {
   const currentUserRef = useRef<UserAccount | null>(currentUser);
   const hydratedTenantRef = useRef<string | null>(null);
   const lastServerUpdatedAtRef = useRef<string | null>(null);
+  const workspacePollInFlightRef = useRef(false);
   const [tenantUsers, setTenantUsers] = useState<UserAccount[]>(() => getStoredUsers());
   const [legacyImportAvailable, setLegacyImportAvailable] = useState(false);
 
@@ -777,43 +778,56 @@ export default function App() {
     if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
     void saveRssCoreWorkspaceKey(currentUser.tenantId, 'currency_v2', currency);
   }, [currentUser, currency]);
-  // Multi-staff shared data live sync polling (every 15 seconds while workspace active)
+  // Multi-user workspace data sync: check for changes every second while this tab is active.
+  // A single in-flight guard prevents overlapping requests when the network is slow.
   useEffect(() => {
     const tid = currentUser?.tenantId;
     if (!tid) return;
     const interval = setInterval(async () => {
-      if (isAddModalOpen || isCompanySettingsOpen) return;
-      const latest = await fetchRssCoreWorkspace(tid);
-      if (latest && latest.tenantId === tid) {
-        // The workspace endpoint currently returns users: [] because staff accounts
-        // are stored separately. Never let that placeholder clear the real staff list.
-        if (Array.isArray(latest.users) && latest.users.length > 0) {
-          setTenantUsers(latest.users);
-        }
-        // Refresh the authoritative staff directory independently of workspace data.
-        // rssCoreFetchStaffUsers keeps the last known list if the request temporarily fails.
-        const latestStaffUsers = await rssCoreFetchStaffUsers();
-        if (latestStaffUsers.length > 0) {
-          setTenantUsers(latestStaffUsers);
-        }
-        if (
-          lastServerUpdatedAtRef.current &&
-          latest.updatedAt &&
-          latest.updatedAt !== lastServerUpdatedAtRef.current
-        ) {
-          lastServerUpdatedAtRef.current = latest.updatedAt;
-          if (latest.data) {
-            hydrateWorkspaceData(
-              latest.data,
-              currentUserRef.current?.businessName || currentUserRef.current?.fullName,
-              currentUserRef.current?.email
-            );
+      if (isAddModalOpen || isCompanySettingsOpen || document.visibilityState !== 'visible' || workspacePollInFlightRef.current) return;
+      workspacePollInFlightRef.current = true;
+      try {
+        const latest = await fetchRssCoreWorkspace(tid);
+        if (latest && latest.tenantId === tid) {
+          // The workspace endpoint may return an empty users placeholder; never clear
+          // the authoritative staff directory with that placeholder.
+          if (Array.isArray(latest.users) && latest.users.length > 0) {
+            setTenantUsers(latest.users);
+          }
+          if (
+            lastServerUpdatedAtRef.current &&
+            latest.updatedAt &&
+            latest.updatedAt !== lastServerUpdatedAtRef.current
+          ) {
+            lastServerUpdatedAtRef.current = latest.updatedAt;
+            if (latest.data) {
+              hydrateWorkspaceData(
+                latest.data,
+                currentUserRef.current?.businessName || currentUserRef.current?.fullName,
+                currentUserRef.current?.email
+              );
+            }
           }
         }
+      } finally {
+        workspacePollInFlightRef.current = false;
       }
-    }, 15000);
+    }, 1000);
     return () => clearInterval(interval);
   }, [currentUser?.tenantId, isAddModalOpen, isCompanySettingsOpen, hydrateWorkspaceData]);
+
+  // Keep the staff directory fresh separately, without adding another request to each 1s data poll.
+  useEffect(() => {
+    if (!currentUser?.tenantId) return;
+    let cancelled = false;
+    const refreshStaffDirectory = async () => {
+      const latestStaffUsers = await rssCoreFetchStaffUsers();
+      if (!cancelled && latestStaffUsers.length > 0) setTenantUsers(latestStaffUsers);
+    };
+    void refreshStaffDirectory();
+    const interval = setInterval(() => { void refreshStaffDirectory(); }, 15000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [currentUser?.tenantId]);
 
   const currentCashBalance = useMemo(() => {
     let c = company.openingCash;
