@@ -146,9 +146,13 @@ export interface DayBookEntry {
   /** Selected bank account; optional for compatibility with older entries. */
   bankAccountId?: string;
   bankAccountName?: string;
+  paymentMode?: PaymentMode;
+  chequeDetails?: ChequePaymentDetails;
   remarks: string;
   transactionDetails?: string;
 }
+
+export interface ChequePaymentDetails { chequeNo: string; bankName: string; branch: string; chequeDate: string; partyName: string; bankAccountId?: string; }
 
 export interface SalesEntry {
   id: string;
@@ -164,6 +168,9 @@ export interface SalesEntry {
   taxAmount: number;
   totalAmount: number; // Subtotal + TaxAmount
   amountPaid: number;
+  paymentMode?: PaymentMode;
+  bankAccountId?: string;
+  chequeDetails?: ChequePaymentDetails;
   balanceDue: number; // TotalAmount - AmountPaid
   paymentStatus: 'Paid' | 'Partial' | 'Unpaid';
   dueDate: string;
@@ -182,6 +189,8 @@ export interface PurchaseEntry {
   paymentStatus: 'Paid' | 'Partial' | 'Unpaid';
   dueDate: string;
   paymentMode: PaymentMode;
+  bankAccountId?: string;
+  chequeDetails?: ChequePaymentDetails;
 }
 
 export interface StaffMember {
@@ -210,6 +219,8 @@ export interface StaffSalaryEntry {
   paymentStatus: 'Paid' | 'Pending' | 'Partial';
   paymentDate: string;
   paymentMode: PaymentMode;
+  bankAccountId?: string;
+  chequeDetails?: ChequePaymentDetails;
 }
 
 export interface StaffLoanEntry {
@@ -249,6 +260,9 @@ export interface ChequeEntry {
   id: string;
   chequeNo: string;
   bankName: string;
+  branch?: string;
+  bankAccountId?: string;
+  sourceReference?: string;
   partyName: string;
   type: 'Received' | 'Issued';
   issueDate: string;
@@ -283,6 +297,8 @@ export interface DailyExpenseEntry {
   paidTo: string;
   amount: number;
   paymentMode: PaymentMode;
+  bankAccountId?: string;
+  chequeDetails?: ChequePaymentDetails;
   approvedBy: string;
 }
 

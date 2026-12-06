@@ -145,6 +145,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [incomeAmount, setIncomeAmount] = useState(0);
   const [incomeBankAccountId, setIncomeBankAccountId] = useState('');
   const [incomeRemarks, setIncomeRemarks] = useState('');
+  const [sharedPaymentMode, setSharedPaymentMode] = useState<PaymentMode>('Cash');
+  const [paymentBankAccountId, setPaymentBankAccountId] = useState('');
+  const [paymentChequeNo, setPaymentChequeNo] = useState('');
+  const [paymentChequeBank, setPaymentChequeBank] = useState<string>(SRI_LANKA_BANKS[0]);
+  const [paymentChequeBranch, setPaymentChequeBranch] = useState('');
+  const [paymentChequeDate, setPaymentChequeDate] = useState(todayStr);
+  const [paymentChequeParty, setPaymentChequeParty] = useState('');
 
   // If bank accounts load after the entry modal opens, select the first available account.
   useEffect(() => {
@@ -524,6 +531,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
+    if (['income','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
+    if (['income','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque' && (!paymentChequeNo.trim() || !paymentChequeBranch.trim() || !paymentChequeParty.trim())) { window.alert('Enter cheque number, bank branch, and party / own account.'); return; }
+    const paymentMetadata = { paymentMode: sharedPaymentMode, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}), ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { chequeNo: paymentChequeNo.trim(), bankName: paymentChequeBank, branch: paymentChequeBranch.trim(), chequeDate: paymentChequeDate, partyName: paymentChequeParty.trim(), ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}) } } : {}) };
 
     if (activeTab === 'income') {
       const amount = Number(incomeAmount) || 0;
@@ -531,11 +542,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         window.alert('Enter an income amount greater than zero.');
         return;
       }
-      if (incomeMode === 'Bank Transfer' && banks.length > 0 && !incomeBankAccountId) {
+      if ((sharedPaymentMode === 'Bank Transfer' || sharedPaymentMode === 'UPI / Online') && banks.length > 0 && !paymentBankAccountId) {
         window.alert('Please select the bank account for this income.');
         return;
       }
-      const selectedBank = banks.find((bank) => bank.id === incomeBankAccountId);
+      const selectedBank = banks.find((bank) => bank.id === paymentBankAccountId);
       const payload: DayBookEntry = {
         id: `db-income-${Date.now()}`,
         date: incomeDate,
@@ -543,13 +554,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         particulars: incomeDescription.trim() || incomeCategory,
         partyName: incomeReceivedFrom.trim() || 'General Income',
         accountType: incomeCategory === 'Loan Received' ? 'Loan' : incomeCategory === 'Customer Receipt' ? 'Customer Receipt' : 'Capital/Misc',
-        cashIn: incomeMode === 'Cash' ? amount : 0,
+        cashIn: sharedPaymentMode === 'Cash' ? amount : 0,
         cashOut: 0,
-        bankIn: incomeMode === 'Bank Transfer' ? amount : 0,
+        bankIn: sharedPaymentMode === 'Bank Transfer' || sharedPaymentMode === 'UPI / Online' ? amount : 0,
         bankOut: 0,
         ...(selectedBank ? { bankAccountId: selectedBank.id, bankAccountName: `${selectedBank.bankName} - ${selectedBank.accountName}` } : {}),
         remarks: incomeRemarks,
         transactionDetails: `Income · ${incomeCategory} · ${incomeDescription.trim()}`,
+        ...paymentMetadata,
       };
       onAddDayBook(payload);
     } else if (activeTab === 'daybook') {
@@ -606,6 +618,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         balanceDue,
         paymentStatus,
         dueDate: slDueDate,
+        ...paymentMetadata,
       };
       if (isEditingCurrentTab && onUpdateSales) {
         onUpdateSales(payload);
@@ -631,7 +644,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         balanceDue,
         paymentStatus,
         dueDate: purDueDate,
-        paymentMode: purMode,
+        ...paymentMetadata,
       };
       if (isEditingCurrentTab && onUpdatePurchase) {
         onUpdatePurchase(payload);
@@ -679,7 +692,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         netPayable: net,
         paymentStatus: empStatus,
         paymentDate: empPaidDate,
-        paymentMode: empMode,
+        ...paymentMetadata,
       };
       if (isEditingCurrentTab && onUpdateSalary) {
         onUpdateSalary(payload);
@@ -737,7 +750,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         description: expDesc || 'Daily Operational Expense',
         paidTo: expPayee || 'Payee',
         amount: Number(expAmount) || 0,
-        paymentMode: expMode,
+        ...paymentMetadata,
         approvedBy: expApproved || 'Manager',
       };
       if (isEditingCurrentTab && onUpdateExpense) {
@@ -851,9 +864,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Received To</label>
-                  <select value={incomeMode} onChange={(e) => setIncomeMode(e.target.value as 'Cash' | 'Bank Transfer')} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <select value={sharedPaymentMode} onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setIncomeMode(v); }} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
                     <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Account</option>
+                    <option value="Bank Transfer">Bank Account</option><option value="UPI / Online">UPI / Online</option><option value="Cheque">Cheque</option>
                   </select>
                 </div>
               </div>
@@ -1659,8 +1672,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     Payment Mode
                   </label>
                   <select
-                    value={purMode}
-                    onChange={(e) => setPurMode(e.target.value as any)}
+                    value={sharedPaymentMode}
+                    onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setPurMode(v); }}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   >
                     <option value="Cash">Cash</option>
@@ -1835,8 +1848,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     Payment Mode
                   </label>
                   <select
-                    value={empMode}
-                    onChange={(e) => setEmpMode(e.target.value as PaymentMode)}
+                    value={sharedPaymentMode}
+                    onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setEmpMode(v); }}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   >
                     <option value="Cash">Cash</option>
@@ -2384,8 +2397,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     Payment Mode
                   </label>
                   <select
-                    value={expMode}
-                    onChange={(e) => setExpMode(e.target.value as any)}
+                    value={sharedPaymentMode}
+                    onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setExpMode(v); }}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   >
                     <option value="Cash">Cash</option>
@@ -2408,6 +2421,23 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           )}
 
+          {['income','sales','purchases','salary','expenses'].includes(activeTab) && (
+            <section className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+              <div className="font-semibold text-sm">Payment Details</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label className="block text-xs font-medium mb-1">Payment Mode</label><select value={sharedPaymentMode} onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setIncomeMode(v); setPurMode(v); setEmpMode(v); setExpMode(v); }} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800"><option value="Cash">Cash</option><option value="Bank Transfer">Bank</option><option value="UPI / Online">UPI / Online</option><option value="Cheque">Cheque</option></select></div>
+                {sharedPaymentMode !== 'Cash' && <div><label className="block text-xs font-medium mb-1">Company Bank Account</label><select required={banks.length>0} value={paymentBankAccountId} onChange={(e)=>setPaymentBankAccountId(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800"><option value="">Select account</option>{banks.map((b)=><option key={b.id} value={b.id}>{b.bankName} — {b.accountName}</option>)}</select></div>}
+              </div>
+              {sharedPaymentMode === 'Cheque' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label className="block text-xs mb-1">Cheque Number</label><input required value={paymentChequeNo} onChange={(e)=>setPaymentChequeNo(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                <div><label className="block text-xs mb-1">Cheque Bank</label><select value={paymentChequeBank} onChange={(e)=>setPaymentChequeBank(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800">{SRI_LANKA_BANKS.map((b)=><option key={b}>{b}</option>)}</select></div>
+                <div><label className="block text-xs mb-1">Branch</label><input required value={paymentChequeBranch} onChange={(e)=>setPaymentChequeBranch(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                <div><label className="block text-xs mb-1">Cheque Date</label><input type="date" required value={paymentChequeDate} onChange={(e)=>setPaymentChequeDate(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                <div className="sm:col-span-2"><label className="block text-xs mb-1">Party / Own Account</label><input required value={paymentChequeParty} onChange={(e)=>setPaymentChequeParty(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                <p className="sm:col-span-2 text-xs text-amber-700">Cheque is registered as Pending; bank balance updates only after clearance.</p>
+              </div>}
+            </section>
+          )}
           {/* Footer Submit */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3 shrink-0">
             <button

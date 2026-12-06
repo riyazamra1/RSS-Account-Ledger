@@ -997,7 +997,19 @@ export default function App() {
   );
 
   // Handlers for Add Operations
+  const registerPaymentCheque = (details: any, type: 'Received' | 'Issued', amount: number, sourceReference: string) => {
+    if (!details || amount <= 0) return;
+    const cheque: ChequeEntry = {
+      id: `chq-auto-${sourceReference}`, chequeNo: String(details.chequeNo), bankName: String(details.bankName),
+      branch: String(details.branch || ''), bankAccountId: details.bankAccountId, sourceReference,
+      partyName: String(details.partyName), type, issueDate: String(details.chequeDate), dueDate: String(details.chequeDate),
+      amount, status: 'Pending', notes: `Auto-registered from ${sourceReference}`,
+    };
+    setCheques((prev) => prev.some((item) => item.chequeNo === cheque.chequeNo) ? prev : [...prev, cheque]);
+  };
+
   const handleAddDayBook = (entry: DayBookEntry) => {
+    if (entry.paymentMode === 'Cheque' && entry.chequeDetails) { registerPaymentCheque(entry.chequeDetails, 'Received', entry.cashIn || entry.bankIn || 0, entry.voucherNo); entry.cashIn = 0; entry.bankIn = 0; }
     setDayBook((prev) => [...prev, entry]);
     const amount = entry.cashIn || entry.cashOut || entry.bankIn || entry.bankOut;
     logActivity('ADD', 'Day Book', entry.particulars, entry.partyName, entry.voucherNo, amount);
@@ -1015,14 +1027,16 @@ export default function App() {
         particulars: `Sales Collection against ${entry.invoiceNo}`,
         partyName: entry.customerName,
         accountType: 'Customer Receipt',
-        cashIn: entry.amountPaid,
+        cashIn: entry.paymentMode === 'Cash' || !entry.paymentMode ? entry.amountPaid : 0,
         cashOut: 0,
-        bankIn: 0,
+        bankIn: entry.paymentMode === 'Bank Transfer' || entry.paymentMode === 'UPI / Online' ? entry.amountPaid : 0,
         bankOut: 0,
+        ...(entry.bankAccountId ? { bankAccountId: entry.bankAccountId } : {}),
         remarks: `Auto-posted from Sales billing`,
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
+    if (entry.paymentMode === 'Cheque') registerPaymentCheque(entry.chequeDetails, 'Received', entry.amountPaid, entry.invoiceNo);
     logActivity('ADD', 'Sales', `Generated invoice for ${entry.itemsDescription}`, entry.customerName, entry.invoiceNo, entry.totalAmount);
     showToast(`Sales invoice ${entry.invoiceNo} saved.`);
   };
@@ -1047,6 +1061,7 @@ export default function App() {
       };
       setDayBook((prev) => [...prev, dbEntry]);
     }
+    if (entry.paymentMode === 'Cheque') registerPaymentCheque(entry.chequeDetails, 'Issued', entry.amountPaid, entry.billNo);
     logActivity('ADD', 'Purchases', `Recorded purchase bill for ${entry.itemsDescription}`, entry.supplierName, entry.billNo, entry.totalAmount);
     showToast(`Purchase bill ${entry.billNo} recorded.`);
   };
@@ -1154,6 +1169,8 @@ export default function App() {
       );
     }
 
+    if (entry.paymentStatus === 'Paid' && entry.paymentMode === 'Cheque') registerPaymentCheque(entry.chequeDetails, 'Issued', entry.netPayable, entry.id);
+
     if (newDayBookEntries.length > 0) {
       setDayBook((prev) => [...prev, ...newDayBookEntries]);
     }
@@ -1238,6 +1255,7 @@ export default function App() {
       remarks: `Approved by ${entry.approvedBy}`,
       transactionDetails: `Expenses · ${entry.category} · ${entry.description}`,
     };
+    if (entry.paymentMode === 'Cheque') { registerPaymentCheque(entry.chequeDetails, 'Issued', entry.amount, entry.voucherNo); dbEntry.cashOut = 0; dbEntry.bankOut = 0; }
     setDayBook((prev) => [...prev, dbEntry]);
     logActivity('ADD', 'Daily Expenses', entry.description, entry.paidTo, entry.voucherNo, entry.amount);
     showToast(`Daily expense ${entry.voucherNo} logged.`);
@@ -1525,9 +1543,9 @@ export default function App() {
     );
 
     // If cheque cleared, post into Day Book
-    if (status === 'Cleared') {
+    if (status === 'Cleared' && item.status !== 'Cleared' && !dayBook.some((entry) => entry.id === `db-chq-${item.id}`)) {
       const dbEntry: DayBookEntry = {
-        id: `db-chq-${Date.now()}`,
+        id: `db-chq-${item.id}`,
         date: todayStr,
         voucherNo: item.chequeNo,
         particulars: `Cheque clearance: ${item.bankName} - ${item.notes || item.partyName}`,
@@ -1537,6 +1555,7 @@ export default function App() {
         cashOut: 0,
         bankIn: item.type === 'Received' ? item.amount : 0,
         bankOut: item.type === 'Issued' ? item.amount : 0,
+        ...(item.bankAccountId ? { bankAccountId: item.bankAccountId } : {}),
         remarks: `Cleared on ${todayStr}`,
       };
       setDayBook((prev) => [...prev, dbEntry]);

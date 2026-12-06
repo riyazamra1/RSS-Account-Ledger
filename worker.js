@@ -452,7 +452,7 @@ export default {
             }
             const value = JSON.stringify(workspaceValue);
             const rows = await sql.query(
-              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = COALESCE(rss_account_ledger_workspaces.data, '{}'::jsonb) || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at, data",
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2::text, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = COALESCE(rss_account_ledger_workspaces.data, '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb), updated_at = NOW() RETURNING updated_at, data",
               [customerId, key, value]
             );
             if (!rows?.[0]?.updated_at || !rows?.[0]?.data || !Object.prototype.hasOwnProperty.call(rows[0].data, key)) {

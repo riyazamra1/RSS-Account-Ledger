@@ -80,6 +80,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
     setQChequeNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
   }, [chequeNumberPrefix]);
   const [qBankName, setQBankName] = useState<string>(SRI_LANKA_BANKS[0]);
+  const [qBranch, setQBranch] = useState('');
   const [qType, setQType] = useState<'Received' | 'Issued'>('Received');
   const [qPartyName, setQPartyName] = useState('');
   const [qCustomPartyMode, setQCustomPartyMode] = useState(false);
@@ -161,6 +162,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
       id: `chq-${Date.now()}`,
       chequeNo: qChequeNo.trim() || `${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`,
       bankName: qBankName || SRI_LANKA_BANKS[0],
+      branch: qBranch.trim(),
       partyName: qPartyName.trim() || (qType === 'Received' ? 'Customer' : 'Supplier'),
       type: qType,
       issueDate: qIssueDate || todayStr,
@@ -324,6 +326,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
               </select>
             </div>
 
+            <div><label className="block text-[10px] font-semibold mb-0.5">Bank Branch *</label><input required value={qBranch} onChange={(e)=>setQBranch(e.target.value)} className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-md" /></div>
             <div>
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                 Cheque Flow Type
