@@ -248,7 +248,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setSuccessMsg(null);
     setIsBusy(true);
     try {
-      await rssCoreVerifyRegistrationOtp(pendingVerification.email, code);
+      const verification = await rssCoreVerifyRegistrationOtp(pendingVerification.email, code);
+      if (verification.approvalStatus === 'pending') {
+        setPendingVerification(null);
+        setVerificationCode('');
+        setTab('login');
+        setSuccessMsg('Email verified successfully. Your RSS Account Ledger registration is now waiting for administrator approval. You can sign in after it is approved.');
+        return;
+      }
       const result = await rssCoreLogin(pendingVerification.email, pendingVerification.password);
       if (!result.user) throw new Error('Email verified, but sign-in could not be completed. Please sign in.');
       const verifiedUser = result.user;
