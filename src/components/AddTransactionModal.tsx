@@ -558,7 +558,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         if (Math.abs(Number(selectedPartyCheque.amount) - paymentAmount) > 0.005) { window.alert('The selected party cheque amount must match the payment amount.'); return; }
       } else {
         if (!paymentChequeNo.trim() || !paymentChequeBranch.trim()) { window.alert('Enter cheque number and bank branch.'); return; }
-        if (banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account for this own cheque.'); return; }
+        if ((paymentChequePartyType === 'Own Account' || banks.length > 0) && !selectedPaymentBank) { window.alert('Select the company bank account for this own cheque.'); return; }
       }
     }
     const partyChequeDetails = isOutgoingChequeTab && paymentChequePartyType === 'Party' && selectedPartyCheque ? {

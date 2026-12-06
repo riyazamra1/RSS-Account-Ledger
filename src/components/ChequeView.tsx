@@ -171,7 +171,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
     }
     const amt = Number(qAmount) || 0;
     if (amt <= 0) return;
-    if (banks.length > 0 && !qBankAccountId) { window.alert('Select the company bank account that will receive or pay this cheque when cleared.'); return; }
+    if ((banks.length > 0 || (qType === 'Issued' && qPartyType === 'Own Account')) && !qBankAccountId) { window.alert('Select a saved company bank account for this own cheque.'); return; }
     onQuickAddCheque({
       id: `chq-${Date.now()}`,
       chequeNo: qChequeNo.trim() || getNextChequeNumber(cheques),
@@ -352,9 +352,11 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
               <select
                 value={qType}
                 onChange={(e) => {
-                  setQType(e.target.value as 'Received' | 'Issued');
+                  const nextType = e.target.value as 'Received' | 'Issued';
+                  setQType(nextType);
                   setQPartyName('');
                   setQCustomPartyMode(false);
+                  if (nextType === 'Issued' && qPartyType === 'Own Account' && banks[0]) { setQBankAccountId(banks[0].id); setQBankName(banks[0].bankName); }
                 }}
                 className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
               >
