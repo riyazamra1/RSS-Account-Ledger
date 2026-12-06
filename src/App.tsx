@@ -153,6 +153,7 @@ export default function App() {
   const hydratedTenantRef = useRef<string | null>(null);
   const lastServerUpdatedAtRef = useRef<string | null>(null);
   const workspacePollInFlightRef = useRef(false);
+  const lastWorkspaceDataSnapshotRef = useRef<string | null>(null);
   const [tenantUsers, setTenantUsers] = useState<UserAccount[]>(() => getStoredUsers());
   const [legacyImportAvailable, setLegacyImportAvailable] = useState(false);
 
@@ -794,13 +795,15 @@ export default function App() {
           if (Array.isArray(latest.users) && latest.users.length > 0) {
             setTenantUsers(latest.users);
           }
-          if (
-            lastServerUpdatedAtRef.current &&
-            latest.updatedAt &&
-            latest.updatedAt !== lastServerUpdatedAtRef.current
-          ) {
-            lastServerUpdatedAtRef.current = latest.updatedAt;
-            if (latest.data) {
+          if (latest.data) {
+            const snapshot = JSON.stringify(latest.data);
+            const dataChanged = lastWorkspaceDataSnapshotRef.current !== null && snapshot !== lastWorkspaceDataSnapshotRef.current;
+            const timestampChanged = Boolean(latest.updatedAt && latest.updatedAt !== lastServerUpdatedAtRef.current);
+            lastWorkspaceDataSnapshotRef.current = snapshot;
+            if (latest.updatedAt) lastServerUpdatedAtRef.current = latest.updatedAt;
+            // Individual category writes can change workspace data without advancing
+            // the workspace-level updatedAt value, so compare the returned data too.
+            if (dataChanged || timestampChanged) {
               hydrateWorkspaceData(
                 latest.data,
                 currentUserRef.current?.businessName || currentUserRef.current?.fullName,
