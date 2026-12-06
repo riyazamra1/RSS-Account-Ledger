@@ -260,7 +260,11 @@ export async function saveRssCoreWorkspaceSnapshot(
   if (!res.ok) throw new Error(`Cloud save failed (HTTP ${res.status}). Your local recovery copy remains available.`);
   const result = await res.json() as { ok?: boolean; verified?: boolean };
   if (!result.ok || !result.verified) throw new Error('Neon did not verify the workspace save. Your local recovery copy remains available.');
-  try { localStorage.removeItem(getTenantStorageKey(tenantId, '__pending_sync')); } catch { /* retain recovery data */ }
+  // Clear only keys that still match this snapshot; newer edits remain queued.
+  for (const [key, value] of Object.entries(data)) {
+    const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
+    if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
+  }
 }
 
 // Serialize writes per tenant/category so rapid changes to one category cannot
