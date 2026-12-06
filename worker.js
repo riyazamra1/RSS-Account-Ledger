@@ -84,6 +84,30 @@ export default {
     // RSS Account Ledger authentication proxy. Credentials and reset codes are
     // sent directly to the existing RSS Core service; no secrets are exposed here.
     if (assetPath.startsWith("/api/rss-core/")) {
+      const serviceToken = String(env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN || "");
+      if (assetPath === "/api/rss-core/approval-notification" && request.method === "POST") {
+        const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+        if (!serviceToken || supplied !== serviceToken) return Response.json({ error: "Unauthorized service request." }, { status: 401 });
+        const body = await request.json().catch(() => ({}));
+        const email = String(body.email || "").trim().toLowerCase();
+        const fullName = String(body.fullName || "Customer").trim().slice(0, 120);
+        if (!email.includes("@")) return Response.json({ error: "A valid customer email is required." }, { status: 400 });
+        if (!env.RESEND_API_KEY) return Response.json({ error: "Email service is not configured." }, { status: 503 });
+        const logoUrl = "https://rssapps.net/accounts/ledger/assets/rss_account_ledger_logo.png";
+        const safeName = fullName.replace(/[&<>"]/g, "");
+        const html = '<!doctype html><html><body style="margin:0;padding:32px;background:#f5f7f4;font-family:Arial,sans-serif;color:#17211b"><div style="max-width:600px;margin:auto;background:#fff;border:1px solid #e4e9e4;border-radius:16px;padding:32px"><div style="text-align:center"><img src="' + logoUrl + '" alt="RSS Account Ledger" style="max-width:220px;max-height:90px;object-fit:contain"></div><h2 style="color:#167a45">Your account is approved</h2><p>Hello ' + safeName + ',</p><p>Your RSS Account Ledger registration has been approved. You can now sign in and access your ledger workspace.</p><p style="margin-top:28px">Regards,<br><strong>Razeen Smart Solution</strong><br>RSS Account Ledger Support</p></div></body></html>';
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json", "User-Agent": "RSS-Account-Ledger/2.0.7" },
+          body: JSON.stringify({ from: "RSS Account Ledger Support <support@rssledger.shop>", to: [email], subject: "Your RSS Account Ledger account has been approved", html }),
+        });
+        if (!response.ok) {
+          const detail = (await response.text()).slice(0, 240);
+          console.error("Ledger approval email failed:", response.status, detail);
+          return Response.json({ error: "Approval was saved, but the confirmation email could not be delivered." }, { status: 502 });
+        }
+        return Response.json({ ok: true, sent: true }, { headers: { "Cache-Control": "no-store" } });
+      }
       const coreBase = "https://rsscore.cv";
       const projectKey = "rss-account-ledger";
       const jsonHeaders = { "content-type": "application/json", "accept": "application/json" };
