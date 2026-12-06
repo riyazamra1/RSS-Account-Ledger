@@ -334,15 +334,15 @@ export default {
 
           const encodedChatId = encodeURIComponent(internationalPhone + "@c.us");
           const encodedMessageId = encodeURIComponent(messageId);
-          for (let attempt = 0; attempt < 7; attempt += 1) {
-            if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+          for (let attempt = 0; attempt < 5; attempt += 1) {
+            if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1000));
             try {
               const ackResponse = await fetch(
                 baseUrl + "/api/" + encodeURIComponent(session) + "/chats/" + encodedChatId + "/messages/" + encodedMessageId,
                 {
                   method: "GET",
                   headers: { "X-Api-Key": apiKey, "Accept": "application/json" },
-                  signal: AbortSignal.timeout(4000),
+                  signal: AbortSignal.timeout(2000),
                 }
               );
               if (!ackResponse.ok) continue;
