@@ -2913,6 +2913,7 @@ export default function App() {
         linkedProfiles={linkedProfiles}
         currentUserName={currentUser?.fullName}
         chequeNumberPrefix={'CHQ-'}
+        companyCategory={company.category || 'General Trading'}
         preselectedStaffId={preselectedStaffId}
         preselectedExpenseCategory={preselectedExpenseCategory}
         editingRecord={editingRecord}

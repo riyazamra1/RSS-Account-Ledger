@@ -20,6 +20,7 @@ import {
 import type { LinkedEntityProfile } from '../utils/entityLinkUtils';
 import { X, Link2 } from 'lucide-react';
 import { formatCurrency } from '../utils/formatters';
+import { SUPPLIER_CATEGORIES_BY_COMPANY } from './SuppliersView';
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -57,6 +58,7 @@ interface AddTransactionModalProps {
   linkedProfiles?: LinkedEntityProfile[];
   currentUserName?: string;
   chequeNumberPrefix?: string;
+  companyCategory?: string;
 }
 
 const VALID_FORM_TABS: Array<SheetTab | 'income'> = [
@@ -103,7 +105,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   linkedProfiles = [],
   currentUserName,
   chequeNumberPrefix = 'CHQ-',
+  companyCategory = 'General Trading',
 }) => {
+  const categoryOptions = SUPPLIER_CATEGORIES_BY_COMPANY[companyCategory] || SUPPLIER_CATEGORIES_BY_COMPANY['General Trading'];
   const resolveFormTab = (tab: SheetTab): SheetTab => {
     if (tab === 'budgeting') return 'expenses';
     return VALID_FORM_TABS.includes(tab) ? tab : 'daybook';
@@ -196,7 +200,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [purDate, setPurDate] = useState(todayStr);
   const [purSupplier, setPurSupplier] = useState('');
   const [purCustomSupplierMode, setPurCustomSupplierMode] = useState(false);
-  const [purCategory, setPurCategory] = useState('Home & Personal Care');
+  const [purCategory, setPurCategory] = useState(categoryOptions[0] || 'General Supplies');
   const [purItems, setPurItems] = useState('');
   const [purTotal, setPurTotal] = useState(0);
   const [purPaid, setPurPaid] = useState(0);
@@ -430,7 +434,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setPurDate(d.date || todayStr);
           setPurSupplier(d.supplierName || '');
           setPurCustomSupplierMode(false);
-          setPurCategory(d.category || 'Home & Personal Care');
+          setPurCategory(d.category || categoryOptions[0] || 'General Supplies');
           setPurItems(d.itemsDescription || '');
           setPurTotal(d.totalAmount || 0);
           setPurPaid(d.amountPaid || 0);
@@ -494,6 +498,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setSlCustomCustomerMode(false);
       setPurCustomSupplierMode(false);
       setChqCustomPartyMode(false);
+      setPurCategory(categoryOptions[0] || 'General Supplies');
       setPurMode('Cash');
       setEmpMode('Cash');
       setExpMode('Cash');
@@ -528,7 +533,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, defaultTab, preselectedStaffId, preselectedExpenseCategory, currentUserName, editingRecord]);
+  }, [isOpen, defaultTab, preselectedStaffId, preselectedExpenseCategory, currentUserName, editingRecord, companyCategory]);
 
   if (!isOpen) return null;
 
@@ -1631,10 +1636,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    list="rss-purchase-category-suggestions"
+                    placeholder="Select a suggested category or type manually"
                     value={purCategory}
                     onChange={(e) => setPurCategory(e.target.value)}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
+                  <datalist id="rss-purchase-category-suggestions">
+                    {categoryOptions.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                  <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    Suggestions are based on your company category ({companyCategory}); you can enter any custom category.
+                  </p>
                 </div>
               </div>
 

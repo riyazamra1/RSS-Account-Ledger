@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { SupplierMaster } from '../types';
 import { Truck, Plus, Search, Trash2, Edit2, Phone, MapPin, Tag, Check } from 'lucide-react';
 
-const SUPPLIER_CATEGORIES_BY_COMPANY: Record<string, string[]> = {
+export const SUPPLIER_CATEGORIES_BY_COMPANY: Record<string, string[]> = {
   'Food Products': [
     'Food Raw Materials & Ingredients', 'Grains / Rice / Flour', 'Spices & Seasonings',
     'Fresh Fruits & Vegetables', 'Meat / Poultry / Seafood', 'Dairy & Eggs',
