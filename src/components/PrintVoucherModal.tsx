@@ -57,6 +57,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
     }
     setPdfError(null);
     setCopiedLink(false);
+    setShowEmptyColumns(false);
     setPdfResult((prev) => {
       if (prev?.blobUrl) {
         URL.revokeObjectURL(prev.blobUrl);
@@ -106,6 +107,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
   const hasDayBookBalance = (key: 'calculatedCashBal' | 'calculatedBankBal', opening: number, closing: number) =>
     opening !== 0 || closing !== 0 || dayBookRows.some((row) => Number(row[key] || 0) !== 0);
   const showDayBookParty = showEmptyColumns || dayBookRows.some((row) => Boolean(row.partyName?.trim()));
+  const showDayBookType = showEmptyColumns || dayBookRows.some((row) => Boolean(row.accountType));
   const showCashIn = showEmptyColumns || hasDayBookValue('cashIn');
   const showCashOut = showEmptyColumns || hasDayBookValue('cashOut');
   const showCashBal = showEmptyColumns || Boolean(dayBookData && hasDayBookBalance('calculatedCashBal', dayBookData.openingCash, dayBookData.closingCash));
@@ -1007,6 +1009,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                       <th className="py-2 px-2">Voucher #</th>
                       <th className="py-2 px-2">Particulars</th>
                       {showDayBookParty && <th className="py-2 px-2">Party</th>}
+                      {showDayBookType && <th className="py-2 px-2">Type</th>}
                       {showCashIn && <th className="py-2 px-2 text-right">Cash In</th>}
                       {showCashOut && <th className="py-2 px-2 text-right">Cash Out</th>}
                       {showCashBal && <th className="py-2 px-2 text-right">Cash Bal</th>}
@@ -1022,6 +1025,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                       <td className="py-1.5 px-2" colSpan={showDayBookParty ? 2 : 1}>
                         Opening Cash &amp; Bank Reserves
                       </td>
+                      {showDayBookType && <td className="py-1.5 px-2">Capital</td>}
                       {showCashIn && <td className="py-1.5 px-2 text-right">—</td>}
                       {showCashOut && <td className="py-1.5 px-2 text-right">—</td>}
                       {showCashBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
@@ -1043,6 +1047,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                         </td>
                         <td className="py-1.5 px-2 max-w-[200px] truncate">{row.particulars}</td>
                         {showDayBookParty && <td className="py-1.5 px-2 whitespace-nowrap">{row.partyName}</td>}
+                        {showDayBookType && <td className="py-1.5 px-2 whitespace-nowrap">{row.accountType}</td>}
                         {showCashIn && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                           {row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '—'}
                         </td>}
@@ -1066,7 +1071,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                   </tbody>
                   <tfoot className="bg-slate-100 font-bold border-t-2 border-slate-300">
                     <tr>
-                      <td className="py-2 px-2" colSpan={showDayBookParty ? 4 : 3}>
+                      <td className="py-2 px-2" colSpan={showDayBookParty ? 5 : 4}>
                         Totals ({documentData.data.rows.length} entries ·{' '}
                         {documentData.data.filterSummary})
                       </td>
