@@ -939,7 +939,7 @@ export default function App() {
     const onCloudSaveError = (event: Event) => {
       const detail = (event as CustomEvent<{ key?: string; message?: string }>).detail;
       console.error('Ledger cloud save failed:', detail);
-      showToast('Neon cloud save failed' + (detail?.key ? ' for ' + detail.key : '') + '. Your local recovery copy is queued for retry.');
+      showToast('Neon save failed' + (detail?.key ? ' for ' + detail.key : '') + ': ' + String(detail?.message || 'Database write was not confirmed.').slice(0, 140) + '. Local recovery is queued.');
     };
     window.addEventListener('rss-ledger-cloud-save-error', onCloudSaveError);
     return () => window.removeEventListener('rss-ledger-cloud-save-error', onCloudSaveError);
