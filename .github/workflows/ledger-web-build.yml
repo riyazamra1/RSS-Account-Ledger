@@ -55,14 +55,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "817caa8bec89c91a3ce9e551405948b2"
-          RSS_ACCOUNT_LEDGER_DATABASE_URL: ${{ secrets.RSS_ACCOUNT_LEDGER_DATABASE_URL }}
+          RSS_ACCOUNT_LEDGER_DATABASE_URL: ${{ secrets.RSS_ACCOUNT_LEDGER_DATABASE_URL || secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not configured."
             exit 1
           fi
           if [ -z "$RSS_ACCOUNT_LEDGER_DATABASE_URL" ]; then
-            echo "::error::Create a dedicated Ledger database in Neon and add its connection string as the RSS_ACCOUNT_LEDGER_DATABASE_URL repository secret. The shared NEON_DATABASE_URL secret is intentionally not used."
+            echo "::error::Configure RSS_ACCOUNT_LEDGER_DATABASE_URL or NEON_DATABASE_URL in GitHub Actions secrets. The existing Neon connection can be reused; no second database is required."
             exit 1
           fi
           printf "%s" "$RSS_ACCOUNT_LEDGER_DATABASE_URL" | npx --yes wrangler@4 secret put RSS_ACCOUNT_LEDGER_DATABASE_URL --config wrangler.jsonc
@@ -79,7 +79,7 @@ jobs:
             sleep 5
           done
           if ! printf "%s" "$health" | grep -q '"status":"ok"'; then
-            echo "::error::Ledger health check did not return status=ok; see database diagnostic above."
+            echo "::error::Ledger Neon health check did not complete a verified write/read round-trip; see database diagnostic above."
             exit 1
           fi
           if ! curl -fsS --max-time 20 https://rssapps.net/accounts/ledger/ -o /tmp/rssledger-legacy.html; then
