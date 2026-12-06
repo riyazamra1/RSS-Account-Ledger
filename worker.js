@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-const APP_VERSION = "2.0.6";
+const APP_VERSION = "2.0.7";
 const BASE_PATH = "/accounts/ledger";
 
 export default {
@@ -43,7 +43,7 @@ export default {
     }
 
     if (assetPath === "/api/health" && request.method === "GET") {
-      const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+      const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
       if (!connectionString) {
         return Response.json({
           status: "degraded",
@@ -55,7 +55,16 @@ export default {
       try {
         const sql = neon(connectionString);
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-        await sql.query("SELECT 1 AS health_check FROM rss_account_ledger_workspaces LIMIT 1");
+        await sql.query("ALTER TABLE rss_account_ledger_workspaces ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
+        // Verify write/read/delete against the exact workspace table used for ledger data.
+        const healthCustomerId = "__rss_ledger_health_check__" + crypto.randomUUID();
+        const healthPayload = JSON.stringify({ healthCheck: true, checkedAt: new Date().toISOString() });
+        const writeCheck = await sql.query("INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) RETURNING customer_id, data", [healthCustomerId, healthPayload]);
+        const readCheck = await sql.query("SELECT customer_id, data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [healthCustomerId]);
+        if (writeCheck?.[0]?.customer_id !== healthCustomerId || readCheck?.[0]?.customer_id !== healthCustomerId || readCheck?.[0]?.data?.healthCheck !== true) {
+          throw new Error("Neon workspace write/read verification failed");
+        }
+        await sql.query("DELETE FROM rss_account_ledger_workspaces WHERE customer_id = $1", [healthCustomerId]);
         return Response.json({
           status: "ok",
           app: "RSS Account Ledger",
@@ -79,6 +88,30 @@ export default {
     // RSS Account Ledger authentication proxy. Credentials and reset codes are
     // sent directly to the existing RSS Core service; no secrets are exposed here.
     if (assetPath.startsWith("/api/rss-core/")) {
+      const serviceToken = String(env.RSS_ACCOUNT_LEDGER_SERVICE_TOKEN || "");
+      if (assetPath === "/api/rss-core/approval-notification" && request.method === "POST") {
+        const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+        if (!serviceToken || supplied !== serviceToken) return Response.json({ error: "Unauthorized service request." }, { status: 401 });
+        const body = await request.json().catch(() => ({}));
+        const email = String(body.email || "").trim().toLowerCase();
+        const fullName = String(body.fullName || "Customer").trim().slice(0, 120);
+        if (!email.includes("@")) return Response.json({ error: "A valid customer email is required." }, { status: 400 });
+        if (!env.RESEND_API_KEY) return Response.json({ error: "Email service is not configured." }, { status: 503 });
+        const logoUrl = "https://rssapps.net/accounts/ledger/assets/rss_account_ledger_logo.png";
+        const safeName = fullName.replace(/[&<>"]/g, "");
+        const html = '<!doctype html><html><body style="margin:0;padding:32px;background:#f5f7f4;font-family:Arial,sans-serif;color:#17211b"><div style="max-width:600px;margin:auto;background:#fff;border:1px solid #e4e9e4;border-radius:16px;padding:32px"><div style="text-align:center"><img src="' + logoUrl + '" alt="RSS Account Ledger" style="max-width:220px;max-height:90px;object-fit:contain"></div><h2 style="color:#167a45">Your account is approved</h2><p>Hello ' + safeName + ',</p><p>Your RSS Account Ledger registration has been approved. You can now sign in and access your ledger workspace.</p><p style="margin-top:28px">Regards,<br><strong>RSS Account Ledger Support</strong></p><div style="border-top:1px solid #e7ece7;margin-top:28px;padding-top:20px;text-align:center"><img src="https://rssapps.net/accounts/ledger/assets/razeen_smart_solution_logo.png" alt="Razeen Smart Solution" style="max-width:190px;max-height:72px;object-fit:contain"><div style="font-size:12px;color:#66736a;margin-top:8px">Razeen Smart Solution</div></div></div></body></html>';
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json", "User-Agent": "RSS-Account-Ledger/2.0.7" },
+          body: JSON.stringify({ from: "RSS Account Ledger Support <support@rssledger.shop>", to: [email], subject: "Your RSS Account Ledger account has been approved", html }),
+        });
+        if (!response.ok) {
+          const detail = (await response.text()).slice(0, 240);
+          console.error("Ledger approval email failed:", response.status, detail);
+          return Response.json({ error: "Approval was saved, but the confirmation email could not be delivered." }, { status: 502 });
+        }
+        return Response.json({ ok: true, sent: true }, { headers: { "Cache-Control": "no-store" } });
+      }
       const coreBase = "https://rsscore.cv";
       const projectKey = "rss-account-ledger";
       const jsonHeaders = { "content-type": "application/json", "accept": "application/json" };
@@ -206,7 +239,7 @@ export default {
         });
       };
 
-      const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+      const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
       const ensureStaffTables = async (sql) => {
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
         await sql.query(`
@@ -326,7 +359,7 @@ export default {
       const handleWorkspace = async () => {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
-        const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+        const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
         if (!connectionString) return sendJson({ error: "Cloud database is not configured. Please contact support." }, 503);
         try {
           const sql = neon(connectionString);
@@ -363,7 +396,7 @@ export default {
             const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
             const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
             const incomingData = { ...body.data };
-            const canEditOpeningBalances = Boolean(principal.owner) || principal.role === "Admin";
+            const canEditOpeningBalances = Boolean(principal.owner) || principal.role === "Admin" || principal.role === "Accountant";
             if (!canEditOpeningBalances && Array.isArray(incomingData.banks)) {
               const existingBanks = Array.isArray(currentData.banks) ? currentData.banks : [];
               const existingBalances = new Map(existingBanks.map((bank) => [String(bank.id), Number(bank.openingBalance) || 0]));
@@ -390,10 +423,11 @@ export default {
             const payload = JSON.stringify(body.data);
             if (payload.length > 12_000_000) return sendJson({ error: "Workspace data is too large." }, 413);
             const rows = await sql.query(
-              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW() RETURNING updated_at",
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW() RETURNING updated_at, data",
               [customerId, payload]
             );
-            return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
+            if (!rows?.[0]?.updated_at || !rows?.[0]?.data) throw new Error("Neon did not return the saved workspace row");
+            return sendJson({ ok: true, verified: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
           if (request.method === "PUT" && assetPath.startsWith("/api/rss-core/workspace/key/")) {
             const key = decodeURIComponent(assetPath.slice("/api/rss-core/workspace/key/".length));
@@ -403,7 +437,7 @@ export default {
             if (principal.role === "Accountant" && !principal.owner && !["daybook", "sales", "purchases", "customers", "suppliers", "banks", "cheques", "expenses", "history", "currency_v2", "sheet_order"].includes(key)) return sendJson({ error: "Your role does not have permission to update this feature." }, 403);
             const body = await readBody();
             let workspaceValue = body.value === undefined ? null : body.value;
-            if (key === "banks" && !principal.owner && principal.role !== "Admin") {
+            if (key === "banks" && !principal.owner && principal.role !== "Admin" && principal.role !== "Accountant") {
               const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
               const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
               const existingBanks = Array.isArray(currentData.banks) ? currentData.banks : [];
@@ -418,10 +452,13 @@ export default {
             }
             const value = JSON.stringify(workspaceValue);
             const rows = await sql.query(
-              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = rss_account_ledger_workspaces.data || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at",
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = COALESCE(rss_account_ledger_workspaces.data, '{}'::jsonb) || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at, data",
               [customerId, key, value]
             );
-            return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
+            if (!rows?.[0]?.updated_at || !rows?.[0]?.data || !Object.prototype.hasOwnProperty.call(rows[0].data, key)) {
+              throw new Error("Neon did not confirm the saved workspace key: " + key);
+            }
+            return sendJson({ ok: true, verified: true, key, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
           if (assetPath === "/api/rss-core/user-preferences/sheet-order") {
             await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_user_preferences (customer_id TEXT NOT NULL, user_id TEXT NOT NULL, preference_key TEXT NOT NULL, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (customer_id, user_id, preference_key))");
@@ -455,8 +492,14 @@ export default {
           }
           return sendJson({ error: "Workspace endpoint not found." }, 404);
         } catch (error) {
-          console.error("Neon workspace request failed:", String(error));
-          return sendJson({ error: "Unable to access the cloud database. Please retry." }, 500);
+          const message = String(error?.message || error || "Unknown Neon workspace error").slice(0, 220);
+          const code = String(error?.code || error?.cause?.code || "NEON_WORKSPACE_WRITE_FAILED").slice(0, 50);
+          console.error("Neon workspace request failed:", code, message, error?.stack || "");
+          return sendJson({
+            error: "Unable to access the cloud database. Your local recovery copy is retained.",
+            diagnosticCode: code,
+            diagnostic: message,
+          }, 500);
         }
       };
       if (assetPath === "/api/rss-core/workspace" ||
@@ -579,6 +622,7 @@ export default {
         return sendJson({
           ok: true,
           emailVerificationRequired: otpRequired,
+          approvalStatus: data.pending_approval ? "pending" : undefined,
           verificationExpiresAt: data.verification_expires_at || undefined,
           user: mapUser({ id: "pending-" + email, email, name: displayName, email_verified: !data.email_verification_required }),
           token: "",
@@ -586,7 +630,9 @@ export default {
             ? "Account created. Check your email for the six-digit verification code."
             : data.email_verification_required
               ? "Account created. Open the verification link sent to your email, then sign in."
-              : "Account is ready. Please sign in.",
+              : data.pending_approval
+                ? "Your email is verified. Your Ledger account is waiting for administrator approval."
+                : "Account is ready. Please sign in.",
         }, 201);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/select-company") {
@@ -792,7 +838,7 @@ export default {
           email_verified: true,
         });
         await sendWelcomeNotification(verifiedUser);
-        return sendJson({ ok: true, user: verifiedUser }, 200);
+        return sendJson({ ok: true, user: verifiedUser, approvalStatus: data.approval_status || "pending" }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/verify-email") {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();

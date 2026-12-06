@@ -58,8 +58,9 @@ interface AddTransactionModalProps {
   chequeNumberPrefix?: string;
 }
 
-const VALID_FORM_TABS: SheetTab[] = [
+const VALID_FORM_TABS: Array<SheetTab | 'income'> = [
   'daybook',
+  'income',
   'sales',
   'purchases',
   'salary',
@@ -106,7 +107,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     return VALID_FORM_TABS.includes(tab) ? tab : 'daybook';
   };
 
-  const [activeTab, setActiveTab] = useState<SheetTab>(() => resolveFormTab(defaultTab));
+  const [activeTab, setActiveTab] = useState<SheetTab | 'income'>(() => resolveFormTab(defaultTab));
 
   // Common date default
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -134,6 +135,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [dbBankAccountId, setDbBankAccountId] = useState('');
   const [dbRemarks, setDbRemarks] = useState('');
 
+  // Dedicated Income tab: income is posted to the Day Book as cash/bank inflow.
+  const [incomeDate, setIncomeDate] = useState(todayStr);
+  const [incomeVoucher, setIncomeVoucher] = useState(`INC-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [incomeCategory, setIncomeCategory] = useState('Other Income');
+  const [incomeDescription, setIncomeDescription] = useState('');
+  const [incomeReceivedFrom, setIncomeReceivedFrom] = useState('');
+  const [incomeMode, setIncomeMode] = useState<'Cash' | 'Bank Transfer'>('Cash');
+  const [incomeAmount, setIncomeAmount] = useState(0);
+  const [incomeBankAccountId, setIncomeBankAccountId] = useState('');
+  const [incomeRemarks, setIncomeRemarks] = useState('');
+
   // If bank accounts load after the entry modal opens, select the first available account.
   useEffect(() => {
     if (!isOpen || activeTab !== 'daybook') return;
@@ -147,6 +159,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       }
     }
   }, [banks, isOpen, activeTab, editingRecord, dbBankAccountId]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'income' || incomeMode !== 'Bank Transfer' || banks.length === 0) return;
+    if (!banks.some((bank) => bank.id === incomeBankAccountId)) setIncomeBankAccountId(banks[0].id);
+  }, [banks, isOpen, activeTab, incomeMode, incomeBankAccountId]);
 
   // 2. Sales State
   const [slInvoice, setSlInvoice] = useState(`INV-${Math.floor(4100 + Math.random() * 400)}`);
@@ -508,7 +525,34 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (activeTab === 'daybook') {
+    if (activeTab === 'income') {
+      const amount = Number(incomeAmount) || 0;
+      if (amount <= 0) {
+        window.alert('Enter an income amount greater than zero.');
+        return;
+      }
+      if (incomeMode === 'Bank Transfer' && banks.length > 0 && !incomeBankAccountId) {
+        window.alert('Please select the bank account for this income.');
+        return;
+      }
+      const selectedBank = banks.find((bank) => bank.id === incomeBankAccountId);
+      const payload: DayBookEntry = {
+        id: `db-income-${Date.now()}`,
+        date: incomeDate,
+        voucherNo: incomeVoucher,
+        particulars: incomeDescription.trim() || incomeCategory,
+        partyName: incomeReceivedFrom.trim() || 'General Income',
+        accountType: incomeCategory === 'Loan Received' ? 'Loan' : incomeCategory === 'Customer Receipt' ? 'Customer Receipt' : 'Capital/Misc',
+        cashIn: incomeMode === 'Cash' ? amount : 0,
+        cashOut: 0,
+        bankIn: incomeMode === 'Bank Transfer' ? amount : 0,
+        bankOut: 0,
+        ...(selectedBank ? { bankAccountId: selectedBank.id, bankAccountName: `${selectedBank.bankName} - ${selectedBank.accountName}` } : {}),
+        remarks: incomeRemarks,
+        transactionDetails: `Income · ${incomeCategory} · ${incomeDescription.trim()}`,
+      };
+      onAddDayBook(payload);
+    } else if (activeTab === 'daybook') {
       if ((Number(dbBankIn) > 0 || Number(dbBankOut) > 0) && banks.length > 0 && !dbBankAccountId) {
         window.alert('Please select the bank account for this transaction.');
         return;
@@ -708,6 +752,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   const tabTitleMap: Record<string, string> = {
     daybook: 'Day Book',
+    income: 'Income',
     sales: 'Sales Invoice',
     purchases: 'Purchase Bill',
     salary: 'Daily Staff Salary',
@@ -741,6 +786,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         <div className="py-3 border-b border-slate-200 dark:border-slate-800 overflow-x-auto flex items-center gap-1 shrink-0">
           {[
             { id: 'daybook', label: 'Day Book' },
+            { id: 'income', label: 'Income' },
             { id: 'sales', label: 'Sales Invoice' },
             { id: 'purchases', label: 'Purchase Bill' },
             { id: 'salary', label: 'Staff Salary' },
@@ -751,7 +797,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id as SheetTab)}
+              onClick={() => setActiveTab(tab.id as SheetTab | 'income')}
               className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
                 activeTab === tab.id
                   ? 'bg-emerald-600 text-white font-semibold'
@@ -765,6 +811,68 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="py-4 overflow-y-auto space-y-4 flex-1 text-xs">
+          {/* INCOME FORM */}
+          {activeTab === 'income' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Income Date</label>
+                  <input type="date" required value={incomeDate} onChange={(e) => setIncomeDate(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Voucher Reference</label>
+                  <input type="text" required value={incomeVoucher} onChange={(e) => setIncomeVoucher(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Income Category</label>
+                  <select value={incomeCategory} onChange={(e) => setIncomeCategory(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
+                    <option>Other Income</option>
+                    <option>Customer Receipt</option>
+                    <option>Service Income</option>
+                    <option>Capital Introduced</option>
+                    <option>Loan Received</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Amount ({currency})</label>
+                  <input type="number" min="0.01" step="0.01" required value={incomeAmount || ''} onChange={(e) => setIncomeAmount(e.target.value === '' ? 0 : Number(e.target.value))} onFocus={(e) => e.target.select()} className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Description / Particulars</label>
+                <input type="text" required value={incomeDescription} onChange={(e) => setIncomeDescription(e.target.value)} placeholder="Describe the income received" className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Received From</label>
+                  <input type="text" value={incomeReceivedFrom} onChange={(e) => setIncomeReceivedFrom(e.target.value)} placeholder="Customer / person / source" className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Received To</label>
+                  <select value={incomeMode} onChange={(e) => setIncomeMode(e.target.value as 'Cash' | 'Bank Transfer')} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
+                    <option value="Cash">Cash</option>
+                    <option value="Bank Transfer">Bank Account</option>
+                  </select>
+                </div>
+              </div>
+              {incomeMode === 'Bank Transfer' && banks.length > 0 && (
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Bank Account</label>
+                  <select required value={incomeBankAccountId} onChange={(e) => setIncomeBankAccountId(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
+                    <option value="">Select bank account</option>
+                    {banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} - {bank.accountName}</option>)}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Remarks</label>
+                <input type="text" value={incomeRemarks} onChange={(e) => setIncomeRemarks(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" />
+              </div>
+            </div>
+          )}
+
           {/* DAY BOOK FORM */}
           {activeTab === 'daybook' && (
             <div className="space-y-4">

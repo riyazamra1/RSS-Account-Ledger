@@ -112,6 +112,7 @@ import {
   saveRssCoreWorkspaceKey,
   getTenantPendingWorkspaceKeys,
   syncTenantPendingWorkspaceKeys,
+  flushTenantPendingWorkspaceKeys,
   fetchRssCoreUserSheetOrder,
   saveRssCoreUserSheetOrder,
   resetRssCoreWorkspaceData,
@@ -932,6 +933,17 @@ export default function App() {
       setNotification((curr) => (curr === msg ? null : curr));
     }, 3500);
   };
+
+  // Surface failed Neon writes instead of silently leaving data only in browser storage.
+  useEffect(() => {
+    const onCloudSaveError = (event: Event) => {
+      const detail = (event as CustomEvent<{ key?: string; message?: string }>).detail;
+      console.error('Ledger cloud save failed:', detail);
+      showToast('Neon save failed' + (detail?.key ? ' for ' + detail.key : '') + ': ' + String(detail?.message || 'Database write was not confirmed.').slice(0, 140) + '. Local recovery is queued.');
+    };
+    window.addEventListener('rss-ledger-cloud-save-error', onCloudSaveError);
+    return () => window.removeEventListener('rss-ledger-cloud-save-error', onCloudSaveError);
+  }, []);
 
   // Activity Logger Helper — Always records WHO did it & exact WHEN, persisted immediately
   const logActivity = useCallback(
@@ -2040,8 +2052,17 @@ export default function App() {
     showToast('Previous browser ledger imported into your isolated workspace.');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     const active = currentUserRef.current;
+    if (active?.tenantId) {
+      try {
+        await flushTenantPendingWorkspaceKeys(active.tenantId);
+      } catch (error) {
+        console.error('Ledger logout blocked because cloud changes are not confirmed:', error);
+        showToast('Your latest changes are not confirmed in Neon yet. Please wait for synchronization before logging out.');
+        return;
+      }
+    }
     if (active) {
       logActivity(
         'LOGOUT',
@@ -2543,7 +2564,7 @@ export default function App() {
             onUpdateBank={handleUpdateBank}
             onDeleteBank={handleDeleteBank}
             currency={currency}
-            canEditOpeningBalance={isAdminUser}
+            canEditOpeningBalance={isAdminUser || currentUser?.role === 'Accountant'}
           />
         )}
 

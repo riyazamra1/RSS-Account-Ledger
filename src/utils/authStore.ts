@@ -351,17 +351,17 @@ export async function rssCoreResendRegistrationOtp(email: string): Promise<{ ok:
   return data;
 }
 
-export async function rssCoreVerifyRegistrationOtp(email: string, code: string): Promise<UserAccount> {
+export async function rssCoreVerifyRegistrationOtp(email: string, code: string): Promise<{ user: UserAccount; approvalStatus?: string }> {
   const res = await fetch('/accounts/ledger/api/rss-core/verify-registration', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim().toLowerCase(), code: code.trim() }),
   });
-  const data = await parseJsonSafe<{ user: UserAccount }>(res);
+  const data = await parseJsonSafe<{ user: UserAccount; approvalStatus?: string }>(res);
   if (!res.ok || !data.user) {
     throw new Error(data.error || 'Email verification failed.');
   }
-  return data.user;
+  return { user: data.user, approvalStatus: data.approvalStatus };
 }
 
 export async function rssCoreVerifyEmail(code: string): Promise<UserAccount> {
