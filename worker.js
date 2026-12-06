@@ -396,7 +396,7 @@ export default {
             const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
             const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
             const incomingData = { ...body.data };
-            const canEditOpeningBalances = Boolean(principal.owner) || principal.role === "Admin";
+            const canEditOpeningBalances = Boolean(principal.owner) || principal.role === "Admin" || principal.role === "Accountant";
             if (!canEditOpeningBalances && Array.isArray(incomingData.banks)) {
               const existingBanks = Array.isArray(currentData.banks) ? currentData.banks : [];
               const existingBalances = new Map(existingBanks.map((bank) => [String(bank.id), Number(bank.openingBalance) || 0]));
@@ -437,7 +437,7 @@ export default {
             if (principal.role === "Accountant" && !principal.owner && !["daybook", "sales", "purchases", "customers", "suppliers", "banks", "cheques", "expenses", "history", "currency_v2", "sheet_order"].includes(key)) return sendJson({ error: "Your role does not have permission to update this feature." }, 403);
             const body = await readBody();
             let workspaceValue = body.value === undefined ? null : body.value;
-            if (key === "banks" && !principal.owner && principal.role !== "Admin") {
+            if (key === "banks" && !principal.owner && principal.role !== "Admin" && principal.role !== "Accountant") {
               const existing = await sql.query("SELECT data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
               const currentData = existing[0]?.data && typeof existing[0].data === "object" ? existing[0].data : {};
               const existingBanks = Array.isArray(currentData.banks) ? currentData.banks : [];
