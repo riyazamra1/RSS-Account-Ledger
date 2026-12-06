@@ -11,7 +11,9 @@ import {
   rssCoreResetPassword,
   rssCoreResendRegistrationOtp,
   rssCoreVerifyRegistrationOtp,
-} from '../utils/authStore';
+
+  getOrCreateLoginDeviceId,
+  rssCoreVerifyLoginDeviceOtp,} from '../utils/authStore';
 import { DEFAULT_APP_LOGO_URL } from './RSSLogo';
 import { ThemeMode, ThemeToggle } from './ThemeToggle';
 import {
@@ -59,6 +61,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [loginPassword, setLoginPassword] = useState('');
   const [companyChoices, setCompanyChoices] = useState<CompanyLoginChoice[]>([]);
   const [companySelectionToken, setCompanySelectionToken] = useState('');
+  const [deviceChallenge, setDeviceChallenge] = useState<{ challengeId: string; maskedEmail: string; message: string } | null>(null);
+  const [deviceOtpCode, setDeviceOtpCode] = useState('');
 
   // Register Customer Workspace state
   const [regFullName, setRegFullName] = useState('');
@@ -133,7 +137,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     setIsBusy(true);
     try {
-      const result = await rssCoreLogin(loginIdentifier.trim(), loginPassword);
+      const result = await rssCoreLogin(loginIdentifier.trim(), loginPassword, getOrCreateLoginDeviceId());
+      if (result.requiresDeviceVerification && result.challengeId) {
+        setDeviceChallenge({ challengeId: result.challengeId, maskedEmail: result.maskedEmail || '', message: result.message || 'Enter the verification code sent to your registered email.' });
+        setDeviceOtpCode(''); setIsBusy(false); return;
+      }
       if (result.requiresCompanySelection && result.selectionToken && result.companies) {
         setCompanySelectionToken(result.selectionToken);
         setCompanyChoices(result.companies);
@@ -177,7 +185,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setIsBusy(true);
     try {
-      const { user } = await rssCoreSelectCompany(companySelectionToken, choice.staffId);
+      const result = await rssCoreSelectCompany(companySelectionToken, choice.staffId, getOrCreateLoginDeviceId());
+      if (result.requiresDeviceVerification && result.challengeId) {
+        setCompanyChoices([]); setCompanySelectionToken('');
+        setDeviceChallenge({ challengeId: result.challengeId, maskedEmail: result.maskedEmail || '', message: result.message || 'Enter the verification code sent to your registered email.' });
+        setDeviceOtpCode(''); setIsBusy(false); return;
+      }
+      if (!result.user) throw new Error('Unable to open the selected company.');
+      const user = result.user;
       setCompanyChoices([]);
       setCompanySelectionToken('');
       setSuccessMsg(`Opening ${choice.businessName}...`);
@@ -185,6 +200,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     } catch (err: any) {
       setError(err?.message || 'Unable to open this company.');
       setIsBusy(false);
+    }
+  };
+
+  const handleVerifyLoginDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deviceChallenge || !/^\\d{6}$/.test(deviceOtpCode.trim())) { setError('Enter the six-digit verification code.'); return; }
+    setError(null); setIsBusy(true);
+    try {
+      const { user } = await rssCoreVerifyLoginDeviceOtp(deviceChallenge.challengeId, deviceOtpCode.trim(), getOrCreateLoginDeviceId());
+      setDeviceChallenge(null); setDeviceOtpCode('');
+      setSuccessMsg(`Welcome back, ${user.fullName}! Opening isolated workspace...`);
+      setTimeout(() => onLoginSuccess(user), 250);
+    } catch (err: any) {
+      setError(err?.message || 'Device verification failed.'); setIsBusy(false);
     }
   };
 
@@ -622,7 +651,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               {/* SIGN IN */}
               {tab === 'login' && (
-                companyChoices.length > 0 ? (
+                deviceChallenge ? (
+                  <form onSubmit={handleVerifyLoginDevice} className="space-y-4 text-xs">
+                    <div className="text-center space-y-2">
+                      <div className="mx-auto w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center"><Lock className="w-6 h-6 text-emerald-700 dark:text-emerald-300" /></div>
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">Verify This Device</h2>
+                      <p className="text-slate-500 dark:text-slate-400">{deviceChallenge.message}</p>
+                      <p className="font-semibold text-slate-700 dark:text-slate-200">{deviceChallenge.maskedEmail}</p>
+                      <p className="text-slate-500 dark:text-slate-400">The code expires in 10 minutes. This device will be trusted after successful verification.</p>
+                    </div>
+                    <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={deviceOtpCode}
+                      onChange={(e) => setDeviceOtpCode(e.target.value.replace(/\\D/g, '').slice(0, 6))}
+                      placeholder="Enter 6-digit code"
+                      className="w-full px-3.5 py-3 text-center tracking-[0.4em] text-lg font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    <button type="submit" disabled={isBusy || deviceOtpCode.length !== 6} className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl shadow-md">{isBusy ? 'Verifying...' : 'Verify & Sign In'}</button>
+                    <button type="button" disabled={isBusy} onClick={() => { setDeviceChallenge(null); setDeviceOtpCode(''); setLoginPassword(''); setError(null); }} className="w-full py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">Back to Sign In</button>
+                  </form>
+                ) : companyChoices.length > 0 ? (
                   <div className="space-y-3 text-xs">
                     <div className="text-center space-y-1">
                       <Building2 className="w-8 h-8 mx-auto text-emerald-600" />

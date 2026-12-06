@@ -441,6 +441,28 @@ export default {
             PRIMARY KEY (selection_hash, staff_id)
           )
         `);
+        await sql.query(`
+          CREATE TABLE IF NOT EXISTS rss_account_ledger_trusted_devices (
+            staff_id TEXT NOT NULL REFERENCES rss_account_ledger_staff_users(id) ON DELETE CASCADE,
+            device_hash TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (staff_id, device_hash)
+          )
+        `);
+        await sql.query(`
+          CREATE TABLE IF NOT EXISTS rss_account_ledger_device_otp_challenges (
+            challenge_hash TEXT PRIMARY KEY,
+            staff_id TEXT NOT NULL REFERENCES rss_account_ledger_staff_users(id) ON DELETE CASCADE,
+            owner_customer_id TEXT NOT NULL,
+            device_hash TEXT NOT NULL,
+            otp_hash TEXT NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            consumed_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
       };
       const bytesToHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
       const digestToken = async (value) => bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -453,6 +475,63 @@ export default {
       const newRandomHex = (length = 16) => {
         const bytes = crypto.getRandomValues(new Uint8Array(length));
         return bytesToHex(bytes);
+      };
+      const createStaffSession = async (sql, selected) => {
+        const token = newRandomHex(32);
+        await sql.query("DELETE FROM rss_account_ledger_staff_sessions WHERE staff_id IN (SELECT id FROM rss_account_ledger_staff_users WHERE lower(email) = lower($1) OR lower(username) = lower($2))", [selected.email, selected.username]);
+        await sql.query(
+          "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
+          [await digestToken(token), selected.id, selected.owner_customer_id]
+        );
+        await sql.query(
+          "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
+          ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
+        );
+        return { user: publicStaffUser(selected), token };
+      };
+      const issueAdminDeviceOtp = async (sql, selected, deviceHash) => {
+        const challengeId = newRandomHex(32);
+        const challengeHash = await digestToken(challengeId);
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+        const otpHash = await digestToken(challengeId + ":" + code + ":" + deviceHash);
+        await sql.query(
+          "DELETE FROM rss_account_ledger_device_otp_challenges WHERE staff_id=$1 AND device_hash=$2 AND consumed_at IS NULL",
+          [selected.id, deviceHash]
+        );
+        await sql.query(
+          "INSERT INTO rss_account_ledger_device_otp_challenges (challenge_hash,staff_id,owner_customer_id,device_hash,otp_hash,expires_at,attempts) VALUES ($1,$2,$3,$4,$5,NOW()+INTERVAL '10 minutes',0)",
+          [challengeHash, selected.id, selected.owner_customer_id, deviceHash, otpHash]
+        );
+        const sent = await sendVerificationOtp(selected.email, selected.full_name, code, "rss-ledger-device-" + challengeHash);
+        if (!sent) {
+          await sql.query("DELETE FROM rss_account_ledger_device_otp_challenges WHERE challenge_hash=$1", [challengeHash]);
+          throw new Error("We could not send the verification code to your registered email. Please try again.");
+        }
+        return {
+          requiresDeviceVerification: true,
+          challengeId,
+          maskedEmail: maskEmail(selected.email),
+          expiresInSeconds: 600,
+          message: "A sign-in verification code was sent to your registered email address."
+        };
+      };
+      const completeStaffLogin = async (sql, selected, deviceId) => {
+        const deviceHash = await digestToken(deviceId);
+        if (selected.role === "Admin") {
+          const trusted = await sql.query(
+            "SELECT staff_id FROM rss_account_ledger_trusted_devices WHERE staff_id=$1 AND device_hash=$2 LIMIT 1",
+            [selected.id, deviceHash]
+          );
+          if (!trusted[0]) return await issueAdminDeviceOtp(sql, selected, deviceHash);
+          await sql.query(
+            "UPDATE rss_account_ledger_trusted_devices SET last_used_at=NOW() WHERE staff_id=$1 AND device_hash=$2",
+            [selected.id, deviceHash]
+          );
+        }
+        const session = await createStaffSession(sql, selected);
+        await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
+        await sendAdminLoginNotification(sql, { id: selected.id, email: selected.email, fullName: selected.full_name, role: selected.role }, selected.owner_customer_id);
+        return session;
       };
       const publicStaffUser = (row) => ({
         id: row.id, tenantId: row.tenant_id, email: row.email, username: row.username,
@@ -776,7 +855,9 @@ export default {
         const body = await readBody();
         const selectionToken = String(body.selectionToken || "");
         const staffId = String(body.staffId || "");
+        const deviceId = String(body.deviceId || "");
         if (!selectionToken || !staffId) return sendJson({ error: "Choose a company to continue." }, 400);
+        if (!/^[A-Za-z0-9_-]{20,128}$/.test(deviceId)) return sendJson({ error: "This browser could not identify the device. Refresh and try again." }, 400);
         const connectionString = dbConnection();
         if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
         try {
@@ -789,30 +870,20 @@ export default {
           );
           if (!choices[0]) return sendJson({ error: "Company selection expired. Please sign in again." }, 401);
           const selected = choices[0];
-          const token = newRandomHex(32);
-          await sql.query("DELETE FROM rss_account_ledger_staff_sessions WHERE staff_id IN (SELECT id FROM rss_account_ledger_staff_users WHERE lower(email) = lower($1) OR lower(username) = lower($2))", [selected.email, selected.username]);
-          await sql.query(
-            "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
-            [await digestToken(token), selected.id, selected.owner_customer_id]
-          );
-          await sql.query(
-            "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
-            ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
-          );
           await sql.query("DELETE FROM rss_account_ledger_staff_login_choices WHERE selection_hash = $1", [selectionHash]);
-          await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
-          await sendAdminLoginNotification(sql, { id: selected.id, email: selected.email, fullName: selected.full_name, role: selected.role }, selected.owner_customer_id);
-          return sendJson({ user: publicStaffUser(selected), token }, 200);
+          return sendJson(await completeStaffLogin(sql, selected, deviceId), 200);
         } catch (error) {
           console.error("Ledger company selection failed:", String(error));
-          return sendJson({ error: "Unable to select this company. Please sign in again." }, 503);
+          return sendJson({ error: String(error?.message || "Unable to select this company. Please sign in again.").slice(0, 220) }, 503);
         }
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/login") {
         const body = await readBody();
         const identifier = String(body.identifier || "").trim().toLowerCase();
         const password = String(body.password || "");
+        const deviceId = String(body.deviceId || "");
         if (!identifier || !password) return sendJson({ error: "Enter your email/username and password." }, 400);
+        if (!/^[A-Za-z0-9_-]{20,128}$/.test(deviceId)) return sendJson({ error: "This browser could not identify the device. Refresh and try again." }, 400);
         const connectionString = dbConnection();
         if (connectionString) {
           try {
@@ -851,24 +922,11 @@ export default {
               return sendJson({ requiresCompanySelection: true, selectionToken, companies: choices }, 200);
             }
             if (validMatches.length === 1) {
-              const selected = validMatches[0];
-              const token = newRandomHex(32);
-              await sql.query("DELETE FROM rss_account_ledger_staff_sessions WHERE staff_id IN (SELECT id FROM rss_account_ledger_staff_users WHERE lower(email) = lower($1) OR lower(username) = lower($2))", [selected.email, selected.username]);
-              await sql.query(
-                "INSERT INTO rss_account_ledger_staff_sessions (token_hash, staff_id, owner_customer_id, expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days')",
-                [await digestToken(token), selected.id, selected.owner_customer_id]
-              );
-              await sql.query(
-                "INSERT INTO rss_account_ledger_active_sessions (user_id, owner_customer_id, token_hash, expires_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days',NOW()) ON CONFLICT (user_id) DO UPDATE SET owner_customer_id=EXCLUDED.owner_customer_id, token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, updated_at=NOW()",
-                ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
-              );
-              await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
-              await sendAdminLoginNotification(sql, { id: selected.id, email: selected.email, fullName: selected.full_name, role: selected.role }, selected.owner_customer_id);
-              return sendJson({ user: publicStaffUser(selected), token }, 200);
+              return sendJson(await completeStaffLogin(sql, validMatches[0], deviceId), 200);
             }
           } catch (error) {
             console.error("Ledger staff login failed:", String(error));
-            return sendJson({ error: "Unable to access the Ledger account database. Please retry." }, 503);
+            return sendJson({ error: String(error?.message || "Unable to access the Ledger account database. Please retry.").slice(0, 220) }, 503);
           }
         }
         if (!identifier.includes("@")) return sendJson({ error: "Please sign in with your registered email address." }, 400);
@@ -885,6 +943,47 @@ export default {
         }
         await sendLoginNotification({ id: ownerUser.id, email: ownerUser.email, fullName: ownerUser.fullName });
         return sendJson({ user: ownerUser, token: data.token }, 200);
+      }
+      if (request.method === "POST" && assetPath === "/api/rss-core/verify-login-device") {
+        const body = await readBody();
+        const challengeId = String(body.challengeId || "");
+        const code = String(body.code || "").trim();
+        const deviceId = String(body.deviceId || "");
+        if (!challengeId || !/^\d{6}$/.test(code) || !/^[A-Za-z0-9_-]{20,128}$/.test(deviceId)) {
+          return sendJson({ error: "Enter the six-digit verification code." }, 400);
+        }
+        const connectionString = dbConnection();
+        if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
+        try {
+          const sql = neon(connectionString);
+          await ensureStaffTables(sql);
+          const deviceHash = await digestToken(deviceId);
+          const challengeHash = await digestToken(challengeId);
+          const rows = await sql.query(
+            "SELECT c.*,u.email,u.full_name,u.role,u.username,u.tenant_id,u.created_at FROM rss_account_ledger_device_otp_challenges c JOIN rss_account_ledger_staff_users u ON u.id=c.staff_id WHERE c.challenge_hash=$1 AND c.device_hash=$2 AND c.expires_at>NOW() AND c.consumed_at IS NULL LIMIT 1",
+            [challengeHash, deviceHash]
+          );
+          const challenge = rows[0];
+          if (!challenge) return sendJson({ error: "This verification code expired or is no longer valid. Sign in again to request a new code." }, 401);
+          if (Number(challenge.attempts) >= 5) return sendJson({ error: "Too many incorrect codes. Sign in again to request a new code." }, 429);
+          const expectedHash = await digestToken(challengeId + ":" + code + ":" + deviceHash);
+          if (expectedHash !== challenge.otp_hash) {
+            await sql.query("UPDATE rss_account_ledger_device_otp_challenges SET attempts=attempts+1 WHERE challenge_hash=$1 AND attempts<5", [challengeHash]);
+            return sendJson({ error: "The verification code is incorrect. Please check it and try again." }, 401);
+          }
+          await sql.query("UPDATE rss_account_ledger_device_otp_challenges SET consumed_at=NOW() WHERE challenge_hash=$1 AND consumed_at IS NULL", [challengeHash]);
+          await sql.query(
+            "INSERT INTO rss_account_ledger_trusted_devices (staff_id,device_hash,created_at,last_used_at) VALUES ($1,$2,NOW(),NOW()) ON CONFLICT (staff_id,device_hash) DO UPDATE SET last_used_at=NOW()",
+            [challenge.staff_id, deviceHash]
+          );
+          const session = await createStaffSession(sql, challenge);
+          await sendLoginNotification({ id: challenge.staff_id, email: challenge.email, fullName: challenge.full_name });
+          await sendAdminLoginNotification(sql, { id: challenge.staff_id, email: challenge.email, fullName: challenge.full_name, role: challenge.role }, challenge.owner_customer_id);
+          return sendJson(session, 200);
+        } catch (error) {
+          console.error("Ledger device verification failed:", String(error));
+          return sendJson({ error: "Unable to verify this device right now. Please try again." }, 503);
+        }
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/forgot-password/lookup") {
         const body = await readBody();
