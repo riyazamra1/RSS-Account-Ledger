@@ -296,9 +296,9 @@ export async function saveRssCoreWorkspaceKey(
           },
           body: JSON.stringify({ value }),
         });
-        const result = await res.json().catch(() => ({})) as { ok?: boolean; verified?: boolean; error?: string };
+        const result = await res.json().catch(() => ({})) as { ok?: boolean; verified?: boolean; error?: string; diagnosticCode?: string; diagnostic?: string };
         if (!res.ok || !result.ok || !result.verified) {
-          throw new Error(result.error || `Neon save for ${key} was not verified (HTTP ${res.status}).`);
+          throw new Error([result.error || `Neon save for ${key} was not verified (HTTP ${res.status}).`, result.diagnosticCode, result.diagnostic].filter(Boolean).join(' — '));
         }
         const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
         if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
