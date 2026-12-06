@@ -569,13 +569,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       sourceChequeId: selectedPartyCheque.id,
       usedForParty: activeTab === 'purchases' ? purSupplier : activeTab === 'salary' ? empName : expPayee,
     } : undefined;
+    const paymentBankForTransaction = sharedPaymentMode === 'Cheque' && isOutgoingChequeTab && paymentChequePartyType === 'Party' ? undefined : selectedPaymentBank;
     const paymentMetadata = {
       paymentMode: sharedPaymentMode,
-      ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}),
+      ...(paymentBankForTransaction ? { bankAccountId: paymentBankForTransaction.id } : {}),
       ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: partyChequeDetails || {
         chequeNo: paymentChequeNo.trim(), bankName: paymentChequeBank, branch: paymentChequeBranch.trim(),
         chequeDate: paymentChequeDate, partyName: paymentChequePartyType, partyType: paymentChequePartyType,
-        amount: paymentAmount, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}),
+        amount: paymentAmount, ...(paymentBankForTransaction ? { bankAccountId: paymentBankForTransaction.id } : {}),
       } } : {}),
     };
 
