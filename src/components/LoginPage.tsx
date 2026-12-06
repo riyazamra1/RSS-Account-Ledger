@@ -539,7 +539,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/60'
                 }`}
               >
-                Forgot Pass
+                Restore Password
               </button>
             </div>
             )}
@@ -861,7 +861,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               {tab === 'forgot' && (
                 <div className="space-y-4 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-slate-900 dark:text-white">Reset your password</div>
+                    <div className="font-bold text-slate-900 dark:text-white">Restore or change your password</div>
                     <div className="text-[10px] font-semibold text-slate-500">Step {forgotStep === 'email' ? '1' : forgotStep === 'otp' ? '2' : '3'} of 3</div>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5" aria-label="Password reset progress">
