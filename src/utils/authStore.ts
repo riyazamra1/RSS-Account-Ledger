@@ -175,7 +175,7 @@ export async function rssCoreRegister(payload: {
   return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, verificationExpiresAt: data.verificationExpiresAt, message: data.message };
 }
 
-export async function rssCoreLogin(identifier: string, password: string, deviceId: string): Promise<{
+export async function rssCoreLogin(identifier: string, password: string, deviceId: string = getOrCreateLoginDeviceId()): Promise<{
   user?: UserAccount; token?: string; requiresCompanySelection?: boolean; selectionToken?: string;
   companies?: CompanyLoginChoice[]; requiresDeviceVerification?: true; challengeId?: string;
   maskedEmail?: string; expiresInSeconds?: number; message?: string;
