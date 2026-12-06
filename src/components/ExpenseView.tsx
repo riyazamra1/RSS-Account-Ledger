@@ -206,13 +206,10 @@ export const ExpenseView: React.FC<ExpenseViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={5} className="py-2.5 px-3">
-                  TOTAL OPERATIONAL OVERHEAD (=SUM(F3:F{filteredExpenses.length + 2}))
+                  TOTAL OPERATIONAL OVERHEAD
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600 dark:text-rose-400 bg-rose-50/40 dark:bg-rose-950/20">
                   {formatCurrency(totalExpenses, currency)}
-                </td>
-                <td colSpan={3} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Formula Verified
                 </td>
               </tr>
             </tfoot>

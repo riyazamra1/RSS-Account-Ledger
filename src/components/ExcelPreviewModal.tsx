@@ -6,7 +6,6 @@ import {
   Download,
   Upload,
   FileSpreadsheet,
-  Calculator,
   RotateCcw,
   Printer,
 } from 'lucide-react';
@@ -69,7 +68,6 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
     workbook: XLSX.WorkBook;
   } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [showFormulas, setShowFormulas] = useState(false);
   const [selectedCell, setSelectedCell] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -141,12 +139,8 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
     e.target.value = '';
   };
 
-  const selectedRawValue = sheetMatrix.rows[selectedCell.r]?.[selectedCell.c] ?? '';
-  const selectedCellAddress = `${getColLetter(selectedCell.c)}${selectedCell.r + 1}`;
-
   const formatCellDisplay = (val: string | number, isHeaderRow: boolean) => {
     if (typeof val === 'string' && val.startsWith('=')) {
-      if (showFormulas) return val;
       const evaluated = evaluateSimpleFormula(val, sheetMatrix.rows);
       if (typeof evaluated === 'number') {
         return evaluated.toLocaleString('en-US', {
@@ -154,7 +148,7 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
           maximumFractionDigits: 2,
         });
       }
-      return evaluated;
+      return '';
     }
     if (typeof val === 'number' && !isHeaderRow) {
       return Number.isInteger(val) && Math.abs(val) < 1000
@@ -189,19 +183,6 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowFormulas((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                showFormulas
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>{showFormulas ? 'Showing Formulas' : 'Show Formulas'}</span>
-            </button>
-
             <input
               ref={fileInputRef}
               type="file"
@@ -261,16 +242,6 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
           </div>
         </div>
 
-        {/* Excel Formula Bar */}
-        <div className="px-4 py-1.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 text-xs shrink-0">
-          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5 min-w-[54px] text-center">
-            {selectedCellAddress}
-          </span>
-          <span className="font-serif italic font-bold text-slate-400 px-1 select-none">ƒx</span>
-          <div className="flex-1 font-mono text-xs bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded px-2.5 py-1 text-slate-800 dark:text-slate-200 truncate">
-            {String(selectedRawValue) || <span className="text-slate-400 italic">Empty cell</span>}
-          </div>
-        </div>
 
         {uploadError && (
           <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 shrink-0">
@@ -335,7 +306,7 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
                       const isFormula = typeof cell === 'string' && cell.startsWith('=');
                       const isNumeric =
                         typeof cell === 'number' ||
-                        (isFormula && !showFormulas && typeof evaluateSimpleFormula(cell, sheetMatrix.rows) === 'number');
+                        (isFormula && typeof evaluateSimpleFormula(cell, sheetMatrix.rows) === 'number');
 
                       return (
                         <td
@@ -343,16 +314,12 @@ export const ExcelPreviewModal: React.FC<ExcelPreviewModalProps> = ({
                           onClick={() => setSelectedCell({ r: rIdx, c: cIdx })}
                           className={`py-1.5 px-3 border border-slate-200 dark:border-slate-800 whitespace-nowrap cursor-cell max-w-[320px] truncate ${
                             isNumeric ? 'text-right font-mono tabular-nums' : 'text-left'
-                          } ${
-                            isFormula && showFormulas
-                              ? 'font-mono text-emerald-700 dark:text-emerald-400 font-semibold'
-                              : ''
-                          } ${
+                          }
+                          ${
                             isSelected
                               ? 'outline-2 outline-emerald-600 -outline-offset-2 bg-emerald-50/40 dark:bg-emerald-950/30'
                               : ''
                           }`}
-                          title={String(cell)}
                         >
                           {formatCellDisplay(cell, isHeaderRow || isTitleRow)}
                         </td>

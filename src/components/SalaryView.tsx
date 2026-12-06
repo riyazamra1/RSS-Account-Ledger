@@ -549,7 +549,7 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={4} className="py-2.5 px-3">
-                  TOTALS (=SUM FORMULAS)
+                  TOTALS
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono">-</td>
                 <td className="py-2.5 px-2 text-right font-mono tabular-nums">
@@ -572,9 +572,6 @@ export const SalaryView: React.FC<SalaryViewProps> = ({
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 dark:text-slate-100 bg-emerald-50/50 dark:bg-emerald-950/30">
                   {formatCurrency(totalNetPayable, currency)}
-                </td>
-                <td colSpan={4} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Loan-Linked &amp; Audited
                 </td>
               </tr>
             </tfoot>

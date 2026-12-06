@@ -248,7 +248,7 @@ export const PurchaseView: React.FC<PurchaseViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={5} className="py-2.5 px-3">
-                  TOTALS (=SUM FORMULAS)
+                  TOTALS
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {formatCurrency(totalPurchases, currency)}
@@ -258,9 +258,6 @@ export const PurchaseView: React.FC<PurchaseViewProps> = ({
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-600 bg-rose-50/50 dark:bg-rose-950/30">
                   {formatCurrency(totalPayables, currency)}
-                </td>
-                <td colSpan={4} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Formula Audited
                 </td>
               </tr>
             </tfoot>

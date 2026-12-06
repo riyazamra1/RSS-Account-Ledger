@@ -175,8 +175,6 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
         rowNumber: index + 3, // row 1 title, row 2 headers, row 3 opening
         calculatedCashBal: runningCash,
         calculatedBankBal: runningBank,
-        cashBalFormula: index === 0 ? `=H2+F3-G3` : `=H${index + 2}+F${index + 3}-G${index + 3}`,
-        bankBalFormula: index === 0 ? `=K2+I3-J3` : `=K${index + 2}+I${index + 3}-J${index + 3}`,
       };
     });
   }, [dayBook, company.openingCash, openingBankBalance]);
@@ -886,7 +884,6 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                   {/* Running Cash Balance */}
                   <td
                     className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 whitespace-nowrap"
-                    title={`Excel formula: ${row.cashBalFormula}`}
                   >
                     {formatCurrency(row.calculatedCashBal, currency)}
                   </td>
@@ -901,7 +898,6 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
                   {/* Running Bank Balance */}
                   <td
                     className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-slate-50/70 dark:bg-slate-800/40 whitespace-nowrap"
-                    title={`Excel formula: ${row.bankBalFormula}`}
                   >
                     {formatCurrency(row.calculatedBankBal, currency)}
                   </td>
@@ -949,7 +945,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               )}
             </tbody>
 
-            {/* Total Summary Row with Real Excel Formula References */}
+            {/* Total Summary Row */}
             <tfoot>
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="border-r border-b border-slate-200 dark:border-slate-700 align-middle py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>

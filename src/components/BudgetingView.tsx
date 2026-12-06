@@ -854,7 +854,7 @@ export const BudgetingView: React.FC<BudgetingViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-3 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td className="py-3 px-3">
-                  TOTAL MONTHLY BUDGET (=SUM(B3:B{EXPENSE_CATEGORIES.length + 2}))
+                  TOTAL MONTHLY BUDGET
                 </td>
                 <td className="py-3 px-3 text-right font-mono tabular-nums">
                   {formatCurrency(summary.totalBudget, currency)}
