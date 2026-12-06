@@ -22,6 +22,8 @@ import {
   CustomerMaster,
   SupplierMaster,
   BankMaster,
+  PaymentMode,
+  ChequePaymentDetails,
 } from './types';
 import {
   initialCompanyProfile,
@@ -1009,7 +1011,11 @@ export default function App() {
   };
 
   const handleAddDayBook = (entry: DayBookEntry) => {
-    if (entry.paymentMode === 'Cheque' && entry.chequeDetails) { registerPaymentCheque(entry.chequeDetails, 'Received', entry.chequeDetails.amount || 0, entry.voucherNo); entry.cashIn = 0; entry.bankIn = 0; }
+    if (entry.paymentMode === 'Cheque' && entry.chequeDetails) {
+      const received = entry.accountType === 'Sales' || entry.accountType === 'Customer Receipt' || entry.accountType === 'Capital/Misc';
+      registerPaymentCheque(entry.chequeDetails, received ? 'Received' : 'Issued', entry.chequeDetails.amount || 0, entry.voucherNo);
+      entry.cashIn = 0; entry.cashOut = 0; entry.bankIn = 0; entry.bankOut = 0;
+    }
     setDayBook((prev) => [...prev, entry]);
     const amount = entry.cashIn || entry.cashOut || entry.bankIn || entry.bankOut;
     logActivity('ADD', 'Day Book', entry.particulars, entry.partyName, entry.voucherNo, amount);
@@ -1228,6 +1234,7 @@ export default function App() {
         particulars: `Cheque cleared (${entry.type}): ${entry.bankName} - ${entry.notes || entry.partyName}`,
         partyName: entry.partyName,
         accountType: entry.type === 'Received' ? 'Customer Receipt' : 'Vendor Payment',
+        ...(entry.bankAccountId ? { bankAccountId: entry.bankAccountId } : {}),
         cashIn: 0,
         cashOut: 0,
         bankIn: entry.type === 'Received' ? entry.amount : 0,
@@ -1496,43 +1503,26 @@ export default function App() {
     showToast(`Salary disbursed to ${item.employeeName}.`);
   };
 
-  const handleRecordEMIPayment = (loanId: string, emiAmount: number) => {
-    const item = loans.find((l) => l.id === loanId);
-    if (!item) return;
-
-    setLoans((prev) =>
-      prev.map((l) => {
-        if (l.id === loanId) {
-          const newTotalPaid = l.totalPaid + emiAmount;
-          const newRemaining = Math.max(0, l.remainingPrincipal - emiAmount * 0.7); // approximate principal reduction
-          return {
-            ...l,
-            totalPaid: newTotalPaid,
-            remainingPrincipal: newRemaining,
-          };
-        }
-        return l;
-      })
-    );
-
-    // Post to Day book
+  const handleRecordEMIPayment = (loanId: string, emiAmount: number, details: { paymentMode: PaymentMode; bankAccountId?: string; chequeDetails?: ChequePaymentDetails; paymentDate: string }) => {
+    const item = loans.find((loan) => loan.id === loanId);
+    if (!item || emiAmount <= 0) return;
+    if ((details.paymentMode === 'Bank Transfer' || details.paymentMode === 'UPI / Online') && !details.bankAccountId) { showToast('Select a saved company bank account before recording this EMI.'); return; }
+    setLoans((prev) => prev.map((loan) => loan.id === loanId ? { ...loan, totalPaid: loan.totalPaid + emiAmount, remainingPrincipal: Math.max(0, loan.remainingPrincipal - emiAmount * 0.7) } : loan));
+    const bankPayment = details.paymentMode === 'Bank Transfer' || details.paymentMode === 'UPI / Online';
+    const voucherNo = `EMI-${item.loanNo}-${Date.now().toString().slice(-5)}`;
     const dbEntry: DayBookEntry = {
-      id: `db-emi-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
-      voucherNo: `EMI-${item.loanNo}`,
-      particulars: `Monthly EMI Installment for ${item.lenderName}`,
-      partyName: item.lenderName,
-      accountType: 'Loan',
-      cashIn: 0,
-      cashOut: 0,
-      bankIn: 0,
-      bankOut: emiAmount,
-      remarks: `Auto-debit for ${item.loanType}`,
+      id: `db-emi-${loanId}-${Date.now()}`, date: details.paymentDate, voucherNo,
+      particulars: `Monthly EMI Installment for ${item.lenderName}`, partyName: item.lenderName,
+      accountType: 'Loan', cashIn: 0, cashOut: details.paymentMode === 'Cash' ? emiAmount : 0,
+      bankIn: 0, bankOut: bankPayment ? emiAmount : 0,
+      ...(details.bankAccountId ? { bankAccountId: details.bankAccountId } : {}),
+      paymentMode: details.paymentMode, ...(details.chequeDetails ? { chequeDetails: details.chequeDetails } : {}),
+      remarks: `EMI payment via ${details.paymentMode}`,
     };
+    if (details.paymentMode === 'Cheque') registerPaymentCheque(details.chequeDetails, 'Issued', emiAmount, voucherNo);
     setDayBook((prev) => [...prev, dbEntry]);
-
-    logActivity('ADD', 'Loans', `Paid monthly EMI installment`, item.lenderName, item.loanNo, emiAmount);
-    showToast(`EMI payment of ${emiAmount} recorded for ${item.lenderName}.`);
+    logActivity('ADD', 'Loans', `Paid monthly EMI installment via ${details.paymentMode}`, item.lenderName, item.loanNo, emiAmount);
+    showToast(`EMI payment of ${emiAmount} recorded for ${item.lenderName} via ${details.paymentMode}.`);
   };
 
   const handleUpdateChequeStatus = (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => {
@@ -2732,6 +2722,7 @@ export default function App() {
             onEditLoan={(entry) => openEditModal('loans', entry)}
             onDeleteLoan={handleDeleteLoan}
             onRecordEMIPayment={handleRecordEMIPayment}
+            banks={banks}
             currency={currency}
             globalSearch={globalSearch}
           />

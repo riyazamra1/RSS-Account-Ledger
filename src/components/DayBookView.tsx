@@ -7,6 +7,7 @@ import {
   SupplierMaster,
   BankMaster,
   SRI_LANKA_BANKS,
+  PaymentMode,
 } from '../types';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { matchesDayBook } from '../utils/searchUtils';
@@ -99,11 +100,15 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [qTransactionDetails, setQTransactionDetails] = useState('');
   const [qParty, setQParty] = useState('');
   const [qType, setQType] = useState<DayBookEntry['accountType']>('Sales');
-  const [qCashIn, setQCashIn] = useState('');
-  const [qCashOut, setQCashOut] = useState('');
-  const [qBankIn, setQBankIn] = useState('');
-  const [qBankOut, setQBankOut] = useState('');
+  const [qPaymentMode, setQPaymentMode] = useState<PaymentMode>('Cash');
+  const [qDirection, setQDirection] = useState<'In' | 'Out'>('In');
+  const [qAmount, setQAmount] = useState('');
   const [qBankAccountId, setQBankAccountId] = useState(banks[0]?.id || '');
+  const [qChequeNo, setQChequeNo] = useState('');
+  const [qChequeBank, setQChequeBank] = useState<string>(SRI_LANKA_BANKS[0]);
+  const [qChequeBranch, setQChequeBranch] = useState('');
+  const [qChequeDate, setQChequeDate] = useState(todayIso);
+  const [qChequeParty, setQChequeParty] = useState('');
   const [qRemarks, setQRemarks] = useState('');
 
   // Keep the quick-entry bank selector in sync when bank accounts load or change.
@@ -119,54 +124,36 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cashIn = Number(qCashIn) || 0;
-    const cashOut = Number(qCashOut) || 0;
-    const bankIn = Number(qBankIn) || 0;
-    const bankOut = Number(qBankOut) || 0;
-    if ((bankIn > 0 || bankOut > 0) && banks.length > 0 && !qBankAccountId) {
-      window.alert('Please select the bank account for this transaction.');
-      return;
-    }
+    const amount = Number(qAmount) || 0;
+    if (amount <= 0) { window.alert('Enter an amount greater than zero.'); return; }
+    if (!qParticulars.trim()) { window.alert('Enter particulars / description.'); return; }
     const selectedQuickBank = banks.find((bank) => bank.id === qBankAccountId);
-    if (!qParticulars.trim() && cashIn === 0 && cashOut === 0 && bankIn === 0 && bankOut === 0) {
-      return;
-    }
-
+    const isBank = qPaymentMode === 'Bank Transfer' || qPaymentMode === 'UPI / Online';
+    if ((isBank || qPaymentMode === 'Cheque') && !selectedQuickBank) { window.alert('Add and select a company bank account before recording this payment.'); return; }
+    if (qPaymentMode === 'Cheque' && (!qChequeNo.trim() || !qChequeBranch.trim() || !(qChequeParty.trim() || qParty.trim()))) { window.alert('Enter cheque number, bank branch, and party / own account.'); return; }
+    const incoming = qDirection === 'In';
+    const chequeDetails = qPaymentMode === 'Cheque' ? {
+      chequeNo: qChequeNo.trim(), bankName: qChequeBank, branch: qChequeBranch.trim(),
+      chequeDate: qChequeDate || qDate || todayIso, partyName: qChequeParty.trim() || qParty.trim(),
+      amount, ...(selectedQuickBank ? { bankAccountId: selectedQuickBank.id } : {}),
+    } : undefined;
     onQuickAddEntry({
-      id: `db-${Date.now()}`,
-      date: qDate || todayIso,
+      id: `db-${Date.now()}`, date: qDate || todayIso,
       voucherNo: qVoucher.trim() || `VR-${2610 + dayBook.length + 1}`,
-      particulars: qParticulars.trim() || `${qType} Entry`,
+      particulars: qParticulars.trim(),
       transactionDetails: qTransactionDetails.trim() || ({ Salary: 'Staff Salary', Expense: 'Expenses', 'Customer Receipt': 'Customer Payment', 'Vendor Payment': 'Supplier Payment', Sales: 'Sales Entry', Purchase: 'Purchase Entry', Loan: 'Loan / EMI', 'Contra (Cash/Bank)': 'Cash / Bank Transfer', 'Capital/Misc': 'Capital / Miscellaneous' } as Record<DayBookEntry['accountType'], string>)[qType],
-      partyName: qParty.trim() || 'Cash Party',
-      accountType: qType,
-      cashIn,
-      cashOut,
-      bankIn,
-      bankOut,
-      ...(selectedQuickBank ? {
-        bankAccountId: selectedQuickBank.id,
-        bankAccountName: `${selectedQuickBank.bankName} - ${selectedQuickBank.accountName}`,
-      } : {}),
+      partyName: qParty.trim() || qChequeParty.trim() || 'Cash Party', accountType: qType,
+      cashIn: qPaymentMode === 'Cash' && incoming ? amount : 0,
+      cashOut: qPaymentMode === 'Cash' && !incoming ? amount : 0,
+      bankIn: isBank && incoming ? amount : 0, bankOut: isBank && !incoming ? amount : 0,
+      ...(selectedQuickBank && (isBank || qPaymentMode === 'Cheque') ? { bankAccountId: selectedQuickBank.id, bankAccountName: `${selectedQuickBank.bankName} - ${selectedQuickBank.accountName}` } : {}),
+      paymentMode: qPaymentMode, ...(chequeDetails ? { chequeDetails } : {}),
       remarks: qRemarks.trim() || 'Daily Day Book entry',
     });
-
-    // Auto-increment voucher number and reset fields for rapid daily entry
-    const matchNum = qVoucher.match(/^(.*?)(\d+)$/);
-    if (matchNum) {
-      setQVoucher(`${matchNum[1]}${Number(matchNum[2]) + 1}`);
-    } else {
-      setQVoucher(`VR-${2610 + dayBook.length + 2}`);
-    }
-    setQParticulars('');
-    setQTransactionDetails('');
-    setQParty('');
-    setQCashIn('');
-    setQCashOut('');
-    setQBankIn('');
-    setQBankOut('');
-    setQBankAccountId(banks[0]?.id || '');
-    setQRemarks('');
+    const matchNum = qVoucher.match(/^(.*?)(\\d+)$/);
+    setQVoucher(matchNum ? `${matchNum[1]}${Number(matchNum[2]) + 1}` : `VR-${2610 + dayBook.length + 2}`);
+    setQParticulars(''); setQTransactionDetails(''); setQParty(''); setQAmount('');
+    setQBankAccountId(banks[0]?.id || ''); setQChequeNo(''); setQChequeBranch(''); setQChequeParty(''); setQRemarks('');
   };
 
   // Use the registered bank accounts' opening balances when accounts exist.
@@ -674,6 +661,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
             onChange={(e) => {
               const nextType = e.target.value as DayBookEntry['accountType'];
               setQType(nextType);
+              setQDirection(['Sales', 'Customer Receipt', 'Capital/Misc'].includes(nextType) ? 'In' : 'Out');
               setQParty('');
             }}
             aria-label="Account Type"
@@ -792,67 +780,12 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
             />
           )}
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={qCashIn}
-            onChange={(e) => setQCashIn(e.target.value)}
-            placeholder={`Cash In (${currency})`}
-            aria-label="Cash In"
-            className="px-2 py-1.5 font-mono tabular-nums text-right bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-md text-slate-900 dark:text-slate-100 placeholder-emerald-700/60 dark:placeholder-emerald-400/60"
-          />
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={qCashOut}
-            onChange={(e) => setQCashOut(e.target.value)}
-            placeholder={`Cash Out (${currency})`}
-            aria-label="Cash Out"
-            className="px-2 py-1.5 font-mono tabular-nums text-right bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-md text-slate-900 dark:text-slate-100 placeholder-rose-700/60 dark:placeholder-rose-400/60"
-          />
-          {banks.length > 0 && (
-            <select
-              value={qBankAccountId}
-              onChange={(e) => setQBankAccountId(e.target.value)}
-              aria-label="Select bank account"
-              className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 font-medium"
-            >
-              <option value="">-- Select Bank Account --</option>
-              {banks.map((bank) => (
-                <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>
-              ))}
-            </select>
-          )}
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={qBankIn}
-            onChange={(e) => setQBankIn(e.target.value)}
-            placeholder={`Bank In (${currency})`}
-            aria-label="Bank In"
-            className="px-2 py-1.5 font-mono tabular-nums text-right bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
-          />
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={qBankOut}
-              onChange={(e) => setQBankOut(e.target.value)}
-              placeholder={`Bank Out`}
-              aria-label="Bank Out"
-              className="w-full min-w-0 px-2 py-1.5 font-mono tabular-nums text-right bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder-slate-400"
-            />
-            <button
-              type="submit"
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              Add
-            </button>
-          </div>
+          <select value={qDirection} onChange={(e) => setQDirection(e.target.value as 'In' | 'Out')} aria-label="Payment direction" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"><option value="In">Money In / Received</option><option value="Out">Money Out / Paid</option></select>
+          <select value={qPaymentMode} onChange={(e) => setQPaymentMode(e.target.value as PaymentMode)} aria-label="Payment mode" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"><option value="Cash">Cash</option><option value="Bank Transfer">Bank Transfer</option><option value="UPI / Online">UPI / Online</option><option value="Cheque">Cheque</option></select>
+          <input type="number" min="0.01" step="any" required value={qAmount} onChange={(e) => setQAmount(e.target.value)} placeholder={`Amount (${currency})`} aria-label="Payment amount" className="px-2 py-1.5 font-mono tabular-nums text-right bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100" />
+          {(qPaymentMode === 'Bank Transfer' || qPaymentMode === 'UPI / Online' || qPaymentMode === 'Cheque') && <select required value={qBankAccountId} onChange={(e) => setQBankAccountId(e.target.value)} aria-label="Company bank account" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"><option value="">-- Select Company Bank Account --</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>)}</select>}
+          {qPaymentMode === 'Cheque' && <><input required value={qChequeNo} onChange={(e) => setQChequeNo(e.target.value)} placeholder="Cheque Number" aria-label="Cheque number" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" /><select value={qChequeBank} onChange={(e) => setQChequeBank(e.target.value)} aria-label="Cheque bank" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">{SRI_LANKA_BANKS.map((bank) => <option key={bank} value={bank}>{bank}</option>)}</select><input required value={qChequeBranch} onChange={(e) => setQChequeBranch(e.target.value)} placeholder="Cheque Branch" aria-label="Cheque branch" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" /><input type="date" required value={qChequeDate} onChange={(e) => setQChequeDate(e.target.value)} aria-label="Cheque date" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" /><input required value={qChequeParty} onChange={(e) => setQChequeParty(e.target.value)} placeholder="Cheque Party / Own Account" aria-label="Cheque party or own account" className="px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md" /></>}
+          <button type="submit" className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-md transition-colors whitespace-nowrap">Add Entry</button>
         </div>
       </form>
 
