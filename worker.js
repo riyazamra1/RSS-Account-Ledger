@@ -490,6 +490,11 @@ export default {
         return { user: publicStaffUser(selected), token };
       };
       const issueAdminDeviceOtp = async (sql, selected, deviceHash) => {
+        const recent = await sql.query(
+          "SELECT challenge_hash FROM rss_account_ledger_device_otp_challenges WHERE staff_id=$1 AND device_hash=$2 AND created_at>NOW()-INTERVAL '45 seconds' ORDER BY created_at DESC LIMIT 1",
+          [selected.id, deviceHash]
+        );
+        if (recent[0]) throw new Error("A verification code was sent recently. Wait 45 seconds before requesting another code.");
         const challengeId = newRandomHex(32);
         const challengeHash = await digestToken(challengeId);
         const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
@@ -971,7 +976,11 @@ export default {
             await sql.query("UPDATE rss_account_ledger_device_otp_challenges SET attempts=attempts+1 WHERE challenge_hash=$1 AND attempts<5", [challengeHash]);
             return sendJson({ error: "The verification code is incorrect. Please check it and try again." }, 401);
           }
-          await sql.query("UPDATE rss_account_ledger_device_otp_challenges SET consumed_at=NOW() WHERE challenge_hash=$1 AND consumed_at IS NULL", [challengeHash]);
+          const consumed = await sql.query(
+            "UPDATE rss_account_ledger_device_otp_challenges SET consumed_at=NOW() WHERE challenge_hash=$1 AND consumed_at IS NULL AND expires_at>NOW() RETURNING challenge_hash",
+            [challengeHash]
+          );
+          if (!consumed[0]) return sendJson({ error: "This verification code has already been used. Sign in again to continue." }, 401);
           await sql.query(
             "INSERT INTO rss_account_ledger_trusted_devices (staff_id,device_hash,created_at,last_used_at) VALUES ($1,$2,NOW(),NOW()) ON CONFLICT (staff_id,device_hash) DO UPDATE SET last_used_at=NOW()",
             [challenge.staff_id, deviceHash]
