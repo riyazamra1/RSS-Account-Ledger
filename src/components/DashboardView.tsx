@@ -188,15 +188,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Pending cheques
   const pendingReceivedCheques = cheques.filter(
-    (c) => c.type === 'Received' && c.status === 'Pending'
+    (c) => c.type === 'Received' && c.status === 'Pending' && !c.usedForPayment
   );
   const pendingIssuedCheques = cheques.filter(
-    (c) => c.type === 'Issued' && c.status === 'Pending'
+    (c) => (c.type === 'Issued' || c.usedForPayment) && c.status === 'Pending'
   );
   const totalPendingReceived = pendingReceivedCheques.reduce((acc, c) => acc + c.amount, 0);
   const totalPendingIssued = pendingIssuedCheques.reduce((acc, c) => acc + c.amount, 0);
-  const totalReceivedChequeBalance = cheques.filter((c) => c.type === 'Received' && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
-  const totalIssuedChequeBalance = cheques.filter((c) => c.type === 'Issued' && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
+  const totalReceivedChequeBalance = cheques.filter((c) => c.type === 'Received' && !c.usedForPayment && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
+  const totalIssuedChequeBalance = cheques.filter((c) => (c.type === 'Issued' || c.usedForPayment) && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
 
   // Chart Datasets
   const monthlyData = useMemo(() => {

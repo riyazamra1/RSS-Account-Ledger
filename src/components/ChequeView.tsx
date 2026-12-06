@@ -162,6 +162,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   }, [suppliers, purchases, cheques]);
 
   const partyOptionsForQuick = qType === 'Received' ? customerOptions : supplierOptions;
+  const quickBankOptions = qType === 'Issued' && qPartyType === 'Own Account' ? banks.map((bank) => bank.bankName) : bankOptions;
 
   const handleQuickAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -335,7 +336,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                 aria-label="Drawee Bank Name"
                 className="w-full px-2.5 py-1.5 font-medium bg-slate-50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-800 rounded-md text-slate-900 dark:text-slate-100"
               >
-                {bankOptions.map((bank) => (
+                {quickBankOptions.map((bank) => (
                   <option key={bank} value={bank}>
                     {bank}
                   </option>
@@ -367,7 +368,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Cheque For</label>
               <div className="grid grid-cols-2 gap-1 p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
                 {(['Party', 'Own Account'] as const).map((option) => (
-                  <button key={option} type="button" onClick={() => { setQPartyType(option); if (option === 'Own Account') { setQPartyName('Own Account'); setQCustomPartyMode(false); } else { setQPartyName(''); } }}
+                  <button key={option} type="button" onClick={() => { setQPartyType(option); if (option === 'Own Account') { setQPartyName('Own Account'); setQCustomPartyMode(false); if (qType === 'Issued' && banks[0]) { setQBankAccountId(banks[0].id); setQBankName(banks[0].bankName); } } else { setQPartyName(''); } }}
                     aria-pressed={qPartyType === option}
                     className={`py-1.5 px-2 rounded text-[10px] font-bold transition-colors ${qPartyType === option ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>
                     {option}

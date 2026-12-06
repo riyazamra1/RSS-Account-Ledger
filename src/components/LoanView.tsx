@@ -47,7 +47,6 @@ export const LoanView: React.FC<LoanViewProps> = ({
   const [emiChequeBank, setEmiChequeBank] = useState<string>(SRI_LANKA_BANKS[0]);
   const [emiChequeBranch, setEmiChequeBranch] = useState('');
   const [emiChequeDate, setEmiChequeDate] = useState(new Date().toISOString().slice(0, 10));
-  const [emiChequeParty, setEmiChequeParty] = useState('');
   const [emiChequePartyType, setEmiChequePartyType] = useState<'Party' | 'Own Account'>('Party');
   const [emiPartyChequeId, setEmiPartyChequeId] = useState('');
   const availablePartyCheques = useMemo(() => cheques.filter((cheque) => cheque.type === 'Received' && cheque.status === 'Pending' && cheque.partyType !== 'Own Account' && !cheque.usedForPayment), [cheques]);
