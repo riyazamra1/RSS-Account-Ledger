@@ -264,6 +264,7 @@ export interface ChequeEntry {
   bankAccountId?: string;
   sourceReference?: string;
   partyName: string;
+  partyType?: 'Party' | 'Own Account';
   type: 'Received' | 'Issued';
   issueDate: string;
   dueDate: string;

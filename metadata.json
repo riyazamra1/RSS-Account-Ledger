@@ -1,8 +1,0 @@
-{
-  "name": "I & J Distributors - Excel Accounting & Day Book Manager",
-  "description": "Comprehensive accounting and spreadsheet dashboard for I & J Distributors. Track Day Book, Sales, Purchases, Staff Salary, Loans, Cheques, and Daily Expenses with automated Excel formulas, running balances, and XLSX export.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}
