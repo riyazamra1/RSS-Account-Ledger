@@ -612,6 +612,7 @@ export default {
         return sendJson({
           ok: true,
           emailVerificationRequired: otpRequired,
+          approvalStatus: data.pending_approval ? "pending" : undefined,
           verificationExpiresAt: data.verification_expires_at || undefined,
           user: mapUser({ id: "pending-" + email, email, name: displayName, email_verified: !data.email_verification_required }),
           token: "",
@@ -619,7 +620,9 @@ export default {
             ? "Account created. Check your email for the six-digit verification code."
             : data.email_verification_required
               ? "Account created. Open the verification link sent to your email, then sign in."
-              : "Account is ready. Please sign in.",
+              : data.pending_approval
+                ? "Your email is verified. Your Ledger account is waiting for administrator approval."
+                : "Account is ready. Please sign in.",
         }, 201);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/select-company") {
@@ -825,7 +828,7 @@ export default {
           email_verified: true,
         });
         await sendWelcomeNotification(verifiedUser);
-        return sendJson({ ok: true, user: verifiedUser }, 200);
+        return sendJson({ ok: true, user: verifiedUser, approvalStatus: data.approval_status || "pending" }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/verify-email") {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
