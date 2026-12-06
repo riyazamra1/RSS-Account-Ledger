@@ -2056,9 +2056,9 @@ export default function App() {
     showToast('Previous browser ledger imported into your isolated workspace.');
   };
 
-  const handleLogout = async () => {
+  const handleLogout = async (alreadySaved = false) => {
     const active = currentUserRef.current;
-    if (active?.tenantId) {
+    if (!alreadySaved && active?.tenantId) {
       try {
         await flushTenantPendingWorkspaceKeys(active.tenantId);
       } catch (error) {
@@ -2126,7 +2126,7 @@ export default function App() {
       }
       setIsExitConfirmOpen(false);
       if (exitIntent === 'logout') {
-        await handleLogout();
+        await handleLogout(true);
       } else {
         const desktop = (window as Window & { rssDesktop?: { confirmClose?: () => void } }).rssDesktop;
         if (desktop?.confirmClose) desktop.confirmClose();
