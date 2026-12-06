@@ -767,7 +767,7 @@ export default {
         const email = String(body.identifier || "").trim().toLowerCase();
         const code = String(body.code || "").trim();
         if (!email || !email.includes("@")) return sendJson({ error: "Enter your registered email address." }, 400);
-        if (!/^\\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit reset code sent to your email." }, 400);
+        if (!/^\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit reset code sent to your email." }, 400);
         const verified = await callCore("/api/v1/customer-auth/verify-password-reset", { email, code });
         if (!verified.response.ok) return sendJson(verified.data, verified.response.status);
         if (!verified.data.reset_token) return sendJson({ error: "Password reset verification could not be completed. Request a new code." }, 502);
