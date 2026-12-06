@@ -128,6 +128,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
       const result = await generateAndSavePdf(documentData, company, currency, {
         orientation,
         paperSize,
+        showEmptyColumns,
       });
       setPdfResult((prev) => {
         if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);

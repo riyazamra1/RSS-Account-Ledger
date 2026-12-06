@@ -138,6 +138,7 @@ export type PrintableDocument =
 export interface PdfGenerationOptions {
   orientation?: PdfOrientation;
   paperSize?: PdfPaperSize;
+  showEmptyColumns?: boolean;
 }
 
 export interface GeneratedPdfResult {
@@ -1143,6 +1144,24 @@ export function buildPdfInstance(
   // =========================================================================
   else if (doc.type === 'dayBookReport') {
     const d = doc.data;
+    const showEmptyColumns = options?.showEmptyColumns ?? false;
+    const allDayBookColumnIndices = Array.from({ length: 11 }, (_, index) => index);
+    const dayBookColumnHasData = [
+      true,
+      true,
+      true,
+      d.rows.some((row) => Boolean(row.partyName?.trim())),
+      d.rows.some((row) => Boolean(row.accountType)),
+      d.rows.some((row) => Number(row.cashIn || 0) !== 0),
+      d.rows.some((row) => Number(row.cashOut || 0) !== 0),
+      d.openingCash !== 0 || d.closingCash !== 0 || d.rows.some((row) => row.calculatedCashBal !== 0),
+      d.rows.some((row) => Number(row.bankIn || 0) !== 0),
+      d.rows.some((row) => Number(row.bankOut || 0) !== 0),
+      d.openingBank !== 0 || d.closingBank !== 0 || d.rows.some((row) => row.calculatedBankBal !== 0),
+    ];
+    const visibleDayBookColumnIndices = allDayBookColumnIndices.filter(
+      (index) => showEmptyColumns || dayBookColumnHasData[index]
+    );
 
     y = drawKpiStrip(pdf, y, [
       {
@@ -1173,21 +1192,19 @@ export function buildPdfInstance(
     autoTable(pdf, {
       startY: y,
       margin: { left: margin, right: margin },
-      head: [
-        [
-          'Date',
-          'Voucher #',
-          'Particulars',
-          'Party',
-          'Type',
-          'Cash In',
-          'Cash Out',
-          'Cash Bal',
-          'Bank In',
-          'Bank Out',
-          'Bank Bal',
-        ],
-      ],
+      head: [[
+        'Date',
+        'Voucher #',
+        'Particulars',
+        'Party',
+        'Type',
+        'Cash In',
+        'Cash Out',
+        'Cash Bal',
+        'Bank In',
+        'Bank Out',
+        'Bank Bal',
+      ].filter((_, index) => visibleDayBookColumnIndices.includes(index))],
       body: [
         [
           '—',
@@ -1215,39 +1232,42 @@ export function buildPdfInstance(
           row.bankOut > 0 ? pdfCurrency(row.bankOut, currency) : '—',
           pdfCurrency(row.calculatedBankBal, currency),
         ]),
-      ],
-      foot: [
-        [
-          '',
-          'TOTALS',
-          `${d.rows.length} Transactions (${d.filterSummary})`,
-          '',
-          '',
-          pdfCurrency(d.totalCashIn, currency),
-          pdfCurrency(d.totalCashOut, currency),
-          pdfCurrency(d.closingCash, currency),
-          pdfCurrency(d.totalBankIn, currency),
-          pdfCurrency(d.totalBankOut, currency),
-          pdfCurrency(d.closingBank, currency),
-        ],
-      ],
+      ].map((row) => row.filter((_, index) => visibleDayBookColumnIndices.includes(index))),
+      foot: [[
+        '',
+        'TOTALS',
+        `${d.rows.length} Transactions (${d.filterSummary})`,
+        '',
+        '',
+        pdfCurrency(d.totalCashIn, currency),
+        pdfCurrency(d.totalCashOut, currency),
+        pdfCurrency(d.closingCash, currency),
+        pdfCurrency(d.totalBankIn, currency),
+        pdfCurrency(d.totalBankOut, currency),
+        pdfCurrency(d.closingBank, currency),
+      ].filter((_, index) => visibleDayBookColumnIndices.includes(index))],
       theme: 'striped',
       headStyles: { fillColor: RGB.slate900, textColor: RGB.white, fontSize: 6.8, fontStyle: 'bold' },
       bodyStyles: { fontSize: 6.8, textColor: RGB.slate900, cellPadding: 2.1 },
       footStyles: { fillColor: RGB.slate100, textColor: RGB.slate900, fontSize: 7, fontStyle: 'bold' },
-      columnStyles: {
-        0: { cellWidth: 20 },
-        1: { cellWidth: 20, fontStyle: 'bold' },
-        2: { cellWidth: 'auto' },
-        3: { cellWidth: 28 },
-        4: { cellWidth: 21 },
-        5: { halign: 'right', cellWidth: 21 },
-        6: { halign: 'right', cellWidth: 21 },
-        7: { halign: 'right', cellWidth: 23, fontStyle: 'bold' },
-        8: { halign: 'right', cellWidth: 21 },
-        9: { halign: 'right', cellWidth: 21 },
-        10: { halign: 'right', cellWidth: 23, fontStyle: 'bold' },
-      },
+      columnStyles: Object.fromEntries(
+        visibleDayBookColumnIndices.map((originalIndex, visibleIndex) => [
+          visibleIndex,
+          ({
+            0: { cellWidth: 20 },
+            1: { cellWidth: 20, fontStyle: 'bold' },
+            2: { cellWidth: 'auto' },
+            3: { cellWidth: 28 },
+            4: { cellWidth: 21 },
+            5: { halign: 'right', cellWidth: 21 },
+            6: { halign: 'right', cellWidth: 21 },
+            7: { halign: 'right', cellWidth: 23, fontStyle: 'bold' },
+            8: { halign: 'right', cellWidth: 21 },
+            9: { halign: 'right', cellWidth: 21 },
+            10: { halign: 'right', cellWidth: 23, fontStyle: 'bold' },
+          } as Record<number, object>)[originalIndex],
+        ])
+      ),
     });
   }
 
