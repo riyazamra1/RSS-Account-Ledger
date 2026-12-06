@@ -11,6 +11,14 @@ import {
 import { EntityType } from '../utils/entityLinkUtils';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { matchesCheque } from '../utils/searchUtils';
+
+const getNextChequeNumber = (entries: ChequeEntry[]) => {
+  const highest = entries.reduce((max, entry) => {
+    const match = String(entry.chequeNo || '').trim().match(/^CHQ-?(\d+)$/i);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 999);
+  return `CHQ-${highest + 1}`;
+};
 import {
   Plus,
   Search,
@@ -75,15 +83,16 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   }, [banks]);
 
   // Quick Entry State inside Cheque Register Sheet
-  const [qChequeNo, setQChequeNo] = useState(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
+  const [qChequeNo, setQChequeNo] = useState(() => getNextChequeNumber(cheques));
   useEffect(() => {
-    setQChequeNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
-  }, [chequeNumberPrefix]);
+    setQChequeNo(getNextChequeNumber(cheques));
+  }, [cheques]);
   const [qBankName, setQBankName] = useState<string>(SRI_LANKA_BANKS[0]);
   const [qBankAccountId, setQBankAccountId] = useState(banks[0]?.id || '');
   const [qBranch, setQBranch] = useState('');
   const [qType, setQType] = useState<'Received' | 'Issued'>('Received');
   const [qPartyName, setQPartyName] = useState('');
+  const [qPartyType, setQPartyType] = useState<'Party' | 'Own Account'>('Party');
   const [qCustomPartyMode, setQCustomPartyMode] = useState(false);
   const [qIssueDate, setQIssueDate] = useState(todayStr);
   const [qDueDate, setQDueDate] = useState(todayStr);
@@ -167,11 +176,12 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
     if (banks.length > 0 && !qBankAccountId) { window.alert('Select the company bank account that will receive or pay this cheque when cleared.'); return; }
     onQuickAddCheque({
       id: `chq-${Date.now()}`,
-      chequeNo: qChequeNo.trim() || `${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`,
+      chequeNo: qChequeNo.trim() || getNextChequeNumber(cheques),
       bankName: qBankName || SRI_LANKA_BANKS[0],
       branch: qBranch.trim(),
       ...(qBankAccountId ? { bankAccountId: qBankAccountId } : {}),
-      partyName: qPartyName.trim() || (qType === 'Received' ? 'Customer' : 'Supplier'),
+      partyName: qPartyType === 'Own Account' ? 'Own Account' : qPartyName.trim() || (qType === 'Received' ? 'Customer' : 'Supplier'),
+      partyType: qPartyType,
       type: qType,
       issueDate: qIssueDate || todayStr,
       dueDate: qDueDate || todayStr,
@@ -179,9 +189,10 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
       status: 'Pending',
       notes: qNotes.trim(),
     });
-    setQChequeNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
+    setQChequeNo(getNextChequeNumber([...cheques, { chequeNo: qChequeNo.trim() || getNextChequeNumber(cheques) } as ChequeEntry]));
     setQAmount(0);
     setQPartyName('');
+    setQPartyType('Party');
     setQNotes('');
   };
 
@@ -308,9 +319,9 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                 required
                 value={qChequeNo}
                 onChange={(e) => {
-                  const raw = e.target.value;
-                  const numberPart = raw.startsWith(chequeNumberPrefix) ? raw.slice(chequeNumberPrefix.length) : raw;
-                  setQChequeNo(`${chequeNumberPrefix}${numberPart.replace(/\D/g, '')}`);
+                  const raw = e.target.value.toUpperCase();
+                  const numberPart = raw.replace(/^CHQ-?/, '').replace(/\D/g, '');
+                  setQChequeNo(`CHQ-${numberPart}`);
                 }}
                 className="w-full px-2.5 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
               />
@@ -354,51 +365,36 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
               </select>
             </div>
 
-            <div>
+            <div className="lg:col-span-2">
+              <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Cheque For</label>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+                {(['Party', 'Own Account'] as const).map((option) => (
+                  <button key={option} type="button" onClick={() => { setQPartyType(option); if (option === 'Own Account') { setQPartyName('Own Account'); setQCustomPartyMode(false); } else { setQPartyName(''); } }}
+                    aria-pressed={qPartyType === option}
+                    className={`py-1.5 px-2 rounded text-[10px] font-bold transition-colors ${qPartyType === option ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {qPartyType === 'Party' && <div className="lg:col-span-2">
               <div className="flex items-center justify-between mb-0.5">
                 <label className="block text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 truncate">
-                  {qType === 'Received'
-                    ? `Party Name · Customer List (${partyOptionsForQuick.length})`
-                    : `Party Name · Supplier List (${partyOptionsForQuick.length})`}
+                  {qType === 'Received' ? `Party Name · Customer List (${partyOptionsForQuick.length})` : `Party Name · Supplier List (${partyOptionsForQuick.length})`}
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setQCustomPartyMode((prev) => !prev)}
-                  className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap"
-                >
+                <button type="button" onClick={() => setQCustomPartyMode((prev) => !prev)} className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap">
                   {qCustomPartyMode ? 'Use List' : '+ Custom'}
                 </button>
               </div>
               {!qCustomPartyMode ? (
-                <select
-                  required
-                  value={qPartyName}
-                  onChange={(e) => setQPartyName(e.target.value)}
-                  aria-label={qType === 'Received' ? 'Party Name (Customer List)' : 'Party Name (Supplier List)'}
-                  className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-800 rounded-md text-slate-900 dark:text-slate-100 font-medium"
-                >
-                  <option value="">
-                    {partyOptionsForQuick.length > 0
-                      ? `-- Select ${qType === 'Received' ? 'Customer' : 'Supplier'} --`
-                      : `-- No ${qType === 'Received' ? 'Customers' : 'Suppliers'} Yet (+ Custom) --`}
-                  </option>
-                  {partyOptionsForQuick.map((item) => (
-                    <option key={item.name} value={item.name}>
-                      {item.code ? `${item.name} (${item.code})` : item.name}
-                    </option>
-                  ))}
+                <select required value={qPartyName} onChange={(e) => setQPartyName(e.target.value)} aria-label={qType === 'Received' ? 'Party Name (Customer List)' : 'Party Name (Supplier List)'} className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800 border border-emerald-300 dark:border-emerald-800 rounded-md text-slate-900 dark:text-slate-100 font-medium">
+                  <option value="">{partyOptionsForQuick.length > 0 ? `-- Select ${qType === 'Received' ? 'Customer' : 'Supplier'} --` : `-- No ${qType === 'Received' ? 'Customers' : 'Suppliers'} Yet (+ Custom) --`}</option>
+                  {partyOptionsForQuick.map((item) => <option key={item.name} value={item.name}>{item.code ? `${item.name} (${item.code})` : item.name}</option>)}
                 </select>
               ) : (
-                <input
-                  type="text"
-                  required
-                  placeholder={qType === 'Received' ? 'Type Customer Name...' : 'Type Supplier Name...'}
-                  value={qPartyName}
-                  onChange={(e) => setQPartyName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
-                />
+                <input type="text" required placeholder={qType === 'Received' ? 'Type Customer Name...' : 'Type Supplier Name...'} value={qPartyName} onChange={(e) => setQPartyName(e.target.value)} className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100" />
               )}
-            </div>
+            </div>}
 
             <div>
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">

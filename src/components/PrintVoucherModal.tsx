@@ -6,6 +6,7 @@ import {
   PdfOrientation,
   PdfPaperSize,
   GeneratedPdfResult,
+  PdfCompanyDetailsOptions,
   generateAndSavePdf,
   getDefaultOrientation,
   getDocumentMeta,
@@ -48,6 +49,25 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
   const [pdfResult, setPdfResult] = useState<GeneratedPdfResult | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showEmptyColumns, setShowEmptyColumns] = useState(false);
+  const [companyDetailsToShow, setCompanyDetailsToShow] = useState<PdfCompanyDetailsOptions>({
+    logo: true,
+    name: true,
+    tagline: true,
+    address: true,
+    phone: true,
+    email: true,
+    taxId: true,
+  });
+  const companyDetailOptions: Array<{ key: keyof PdfCompanyDetailsOptions; label: string }> = [
+    { key: 'logo', label: 'Logo' },
+    { key: 'name', label: 'Company name' },
+    { key: 'tagline', label: 'Tagline' },
+    { key: 'address', label: 'Address' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'email', label: 'Email' },
+    { key: 'taxId', label: 'Tax / Registration ID' },
+  ];
 
   // Sync default orientation and clear stale download state when document changes
   useEffect(() => {
@@ -56,6 +76,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
     }
     setPdfError(null);
     setCopiedLink(false);
+    setShowEmptyColumns(false);
     setPdfResult((prev) => {
       if (prev?.blobUrl) {
         URL.revokeObjectURL(prev.blobUrl);
@@ -98,6 +119,21 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
     documentData.type === 'historyReport' ||
     documentData.type === 'entityStatement';
 
+  const dayBookData = documentData.type === 'dayBookReport' ? documentData.data : null;
+  const dayBookRows = dayBookData?.rows || [];
+  const hasDayBookValue = (key: 'cashIn' | 'cashOut' | 'bankIn' | 'bankOut') =>
+    dayBookRows.some((row) => Number(row[key] || 0) !== 0);
+  const hasDayBookBalance = (key: 'calculatedCashBal' | 'calculatedBankBal', opening: number, closing: number) =>
+    opening !== 0 || closing !== 0 || dayBookRows.some((row) => Number(row[key] || 0) !== 0);
+  const showDayBookParty = showEmptyColumns || dayBookRows.some((row) => Boolean(row.partyName?.trim()));
+  const showDayBookType = showEmptyColumns || dayBookRows.some((row) => Boolean(row.accountType));
+  const showCashIn = showEmptyColumns || hasDayBookValue('cashIn');
+  const showCashOut = showEmptyColumns || hasDayBookValue('cashOut');
+  const showCashBal = showEmptyColumns || Boolean(dayBookData && hasDayBookBalance('calculatedCashBal', dayBookData.openingCash, dayBookData.closingCash));
+  const showBankIn = showEmptyColumns || hasDayBookValue('bankIn');
+  const showBankOut = showEmptyColumns || hasDayBookValue('bankOut');
+  const showBankBal = showEmptyColumns || Boolean(dayBookData && hasDayBookBalance('calculatedBankBal', dayBookData.openingBank, dayBookData.closingBank));
+
   const handlePrint = () => {
     onPrinted?.(meta.title);
     window.print();
@@ -111,6 +147,8 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
       const result = await generateAndSavePdf(documentData, company, currency, {
         orientation,
         paperSize,
+        showEmptyColumns,
+        companyDetails: companyDetailsToShow,
       });
       setPdfResult((prev) => {
         if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
@@ -214,6 +252,18 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
               <option value="letter">Letter</option>
             </select>
 
+            {documentData.type === 'dayBookReport' && (
+              <label className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={showEmptyColumns}
+                  onChange={(e) => setShowEmptyColumns(e.target.checked)}
+                  className="accent-emerald-600"
+                />
+                Show empty columns
+              </label>
+            )}
+
             {/* Orientation Segmented Switch */}
             <div
               className="inline-flex items-center p-0.5 bg-slate-200/80 rounded-md text-xs"
@@ -277,6 +327,24 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
           </div>
         </div>
 
+        <div className="no-print px-5 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
+          <span className="font-semibold text-slate-700 whitespace-nowrap">Company details in PDF:</span>
+          {companyDetailOptions.map((option) => (
+            <label key={option.key} className="inline-flex items-center gap-1.5 text-slate-600 cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={companyDetailsToShow[option.key] ?? true}
+                onChange={(e) => setCompanyDetailsToShow((current) => ({
+                  ...current,
+                  [option.key]: e.target.checked,
+                }))}
+                className="accent-emerald-600"
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+
         {/* Post-Export Ready Bar with Direct Download & Shareable Link (Hidden when printing) */}
         {pdfResult && (
           <div className="no-print px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
@@ -334,20 +402,34 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
         >
           {/* Official Company Letterhead */}
           <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row justify-between items-start gap-4">
-            <div className="flex items-start gap-3">
-              <RSSLogo size={42} className="shrink-0 mt-0.5" customLogoUrl={company.logoDataUrl} />
-              <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
-                  {company.name}
-                </h1>
-                <p className="text-slate-600 text-xs mt-0.5">{company.tagline}</p>
-                <p className="text-slate-500 text-[11px] mt-1">{company.address}</p>
-                <p className="text-slate-500 text-[11px]">
-                  Phone: {company.phone} · Email: {company.email}
-                </p>
-                <p className="text-slate-700 font-mono text-[11px] font-semibold mt-0.5">
-                  {company.taxId}
-                </p>
+            <div className="flex items-start gap-3 min-w-0">
+              {companyDetailsToShow.logo && (
+                <RSSLogo size={42} className="shrink-0 mt-0.5" customLogoUrl={company.logoDataUrl} />
+              )}
+              <div className="min-w-0">
+                {companyDetailsToShow.name && (
+                  <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
+                    {company.name}
+                  </h1>
+                )}
+                {companyDetailsToShow.tagline && company.tagline && (
+                  <p className="text-slate-600 text-xs mt-0.5">{company.tagline}</p>
+                )}
+                {companyDetailsToShow.address && company.address && (
+                  <p className="text-slate-500 text-[11px] mt-1">{company.address}</p>
+                )}
+                {(companyDetailsToShow.phone && company.phone || companyDetailsToShow.email && company.email) && (
+                  <p className="text-slate-500 text-[11px]">
+                    {companyDetailsToShow.phone && company.phone ? `Phone: ${company.phone}` : ''}
+                    {companyDetailsToShow.phone && company.phone && companyDetailsToShow.email && company.email ? ' · ' : ''}
+                    {companyDetailsToShow.email && company.email ? `Email: ${company.email}` : ''}
+                  </p>
+                )}
+                {companyDetailsToShow.taxId && company.taxId && (
+                  <p className="text-slate-700 font-mono text-[11px] font-semibold mt-0.5">
+                    {company.taxId}
+                  </p>
+                )}
               </div>
             </div>
             <div className="sm:text-right shrink-0">
@@ -979,32 +1061,34 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                       <th className="py-2 px-2">Date</th>
                       <th className="py-2 px-2">Voucher #</th>
                       <th className="py-2 px-2">Particulars</th>
-                      <th className="py-2 px-2">Party</th>
-                      <th className="py-2 px-2 text-right">Cash In</th>
-                      <th className="py-2 px-2 text-right">Cash Out</th>
-                      <th className="py-2 px-2 text-right">Cash Bal</th>
-                      <th className="py-2 px-2 text-right">Bank In</th>
-                      <th className="py-2 px-2 text-right">Bank Out</th>
-                      <th className="py-2 px-2 text-right">Bank Bal</th>
+                      {showDayBookParty && <th className="py-2 px-2">Party</th>}
+                      {showDayBookType && <th className="py-2 px-2">Type</th>}
+                      {showCashIn && <th className="py-2 px-2 text-right">Cash In</th>}
+                      {showCashOut && <th className="py-2 px-2 text-right">Cash Out</th>}
+                      {showCashBal && <th className="py-2 px-2 text-right">Cash Bal</th>}
+                      {showBankIn && <th className="py-2 px-2 text-right">Bank In</th>}
+                      {showBankOut && <th className="py-2 px-2 text-right">Bank Out</th>}
+                      {showBankBal && <th className="py-2 px-2 text-right">Bank Bal</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     <tr className="bg-slate-50 italic text-slate-600">
                       <td className="py-1.5 px-2">—</td>
                       <td className="py-1.5 px-2 font-mono font-semibold">OPENING</td>
-                      <td className="py-1.5 px-2" colSpan={2}>
+                      <td className="py-1.5 px-2" colSpan={showDayBookParty ? 2 : 1}>
                         Opening Cash &amp; Bank Reserves
                       </td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
+                      {showDayBookType && <td className="py-1.5 px-2">Capital</td>}
+                      {showCashIn && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showCashOut && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showCashBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
                         {formatCurrency(documentData.data.openingCash, currency)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
+                      </td>}
+                      {showBankIn && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showBankOut && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showBankBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
                         {formatCurrency(documentData.data.openingBank, currency)}
-                      </td>
+                      </td>}
                     </tr>
                     {documentData.data.rows.map((row) => (
                       <tr key={row.id} className="even:bg-slate-50/70">
@@ -1015,52 +1099,53 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                           {row.voucherNo}
                         </td>
                         <td className="py-1.5 px-2 max-w-[200px] truncate">{row.particulars}</td>
-                        <td className="py-1.5 px-2 whitespace-nowrap">{row.partyName}</td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                        {showDayBookParty && <td className="py-1.5 px-2 whitespace-nowrap">{row.partyName}</td>}
+                        {showDayBookType && <td className="py-1.5 px-2 whitespace-nowrap">{row.accountType}</td>}
+                        {showCashIn && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                           {row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
+                        </td>}
+                        {showCashOut && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
                           {row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                        </td>}
+                        {showCashBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                           {formatCurrency(row.calculatedCashBal, currency)}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                        </td>}
+                        {showBankIn && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                           {row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
+                        </td>}
+                        {showBankOut && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
                           {row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                        </td>}
+                        {showBankBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                           {formatCurrency(row.calculatedBankBal, currency)}
-                        </td>
+                        </td>}
                       </tr>
                     ))}
                   </tbody>
                   <tfoot className="bg-slate-100 font-bold border-t-2 border-slate-300">
                     <tr>
-                      <td className="py-2 px-2" colSpan={4}>
+                      <td className="py-2 px-2" colSpan={showDayBookParty ? 5 : 4}>
                         Totals ({documentData.data.rows.length} entries ·{' '}
                         {documentData.data.filterSummary})
                       </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
+                      {showCashIn && <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
                         {formatCurrency(documentData.data.totalCashIn, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
+                      </td>}
+                      {showCashOut && <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
                         {formatCurrency(documentData.data.totalCashOut, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-800">
+                      </td>}
+                      {showCashBal && <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-800">
                         {formatCurrency(documentData.data.closingCash, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
+                      </td>}
+                      {showBankIn && <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
                         {formatCurrency(documentData.data.totalBankIn, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
+                      </td>}
+                      {showBankOut && <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
                         {formatCurrency(documentData.data.totalBankOut, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-blue-800">
+                      </td>}
+                      {showBankBal && <td className="py-2 px-2 text-right font-mono tabular-nums text-blue-800">
                         {formatCurrency(documentData.data.closingBank, currency)}
-                      </td>
+                      </td>}
                     </tr>
                   </tfoot>
                 </table>
@@ -1725,11 +1810,16 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
           )}
 
           {/* Razeen Smart Solution Document Branding Footer */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
-            <span>
-              <strong className="text-emerald-700 font-bold">Razeen Smart Solution</strong> · RSS Account Ledger ({company.name})
-            </span>
-            <span className="font-mono">Official Accounting Record</span>
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-[10px] text-slate-500 print-break-inside-avoid">
+            <div className="flex items-center gap-2">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/razeen_smart_solution_logo.png`}
+                alt="Razeen Smart Solution"
+                className="h-8 w-auto max-w-[112px] object-contain"
+              />
+              <strong className="text-emerald-700 font-bold">Razeen Smart Solution</strong>
+            </div>
+            <span className="font-mono text-slate-600">www.rssledger.shop | www.rssapps.net</span>
           </div>
         </div>
       </div>

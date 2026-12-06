@@ -118,6 +118,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const chequesByCustomerName = useMemo(() => {
     const map = new Map<string, ChequeEntry[]>();
     cheques.forEach((c) => {
+      if (c.partyType === 'Own Account' || c.partyName?.trim().toLowerCase() === 'own account') return;
       if (!c.partyName?.trim()) return;
       const key = c.partyName.trim().toLowerCase();
       const existing = map.get(key) || [];
@@ -138,7 +139,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     );
     const groups = new Map<string, { partyName: string; cheques: ChequeEntry[] }>();
     cheques
-      .filter((c) => c.type === 'Received' && c.partyName?.trim())
+      .filter((c) => c.type === 'Received' && c.partyType !== 'Own Account' && c.partyName?.trim().toLowerCase() !== 'own account' && c.partyName?.trim())
       .forEach((c) => {
         const key = c.partyName.trim().toLowerCase();
         if (!knownCustomerNames.has(key)) {
