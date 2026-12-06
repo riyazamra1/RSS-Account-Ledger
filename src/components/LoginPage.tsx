@@ -205,7 +205,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const handleVerifyLoginDevice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!deviceChallenge || !/^\\d{6}$/.test(deviceOtpCode.trim())) { setError('Enter the six-digit verification code.'); return; }
+    if (!deviceChallenge || !/^\d{6}$/.test(deviceOtpCode.trim())) { setError('Enter the six-digit verification code.'); return; }
     setError(null); setIsBusy(true);
     try {
       const { user } = await rssCoreVerifyLoginDeviceOtp(deviceChallenge.challengeId, deviceOtpCode.trim(), getOrCreateLoginDeviceId());
@@ -661,7 +661,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       <p className="text-slate-500 dark:text-slate-400">The code expires in 10 minutes. This device will be trusted after successful verification.</p>
                     </div>
                     <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={deviceOtpCode}
-                      onChange={(e) => setDeviceOtpCode(e.target.value.replace(/\\D/g, '').slice(0, 6))}
+                      onChange={(e) => setDeviceOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="Enter 6-digit code"
                       className="w-full px-3.5 py-3 text-center tracking-[0.4em] text-lg font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                     <button type="submit" disabled={isBusy || deviceOtpCode.length !== 6} className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl shadow-md">{isBusy ? 'Verifying...' : 'Verify & Sign In'}</button>
