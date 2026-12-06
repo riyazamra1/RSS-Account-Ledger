@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-const APP_VERSION = "2.0.6";
+const APP_VERSION = "2.0.7";
 const BASE_PATH = "/accounts/ledger";
 
 export default {
@@ -43,7 +43,7 @@ export default {
     }
 
     if (assetPath === "/api/health" && request.method === "GET") {
-      const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+      const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
       if (!connectionString) {
         return Response.json({
           status: "degraded",
@@ -55,7 +55,12 @@ export default {
       try {
         const sql = neon(connectionString);
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-        await sql.query("SELECT 1 AS health_check FROM rss_account_ledger_workspaces LIMIT 1");
+        await sql.query("ALTER TABLE rss_account_ledger_workspaces ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
+        // SELECT-only checks can report healthy even when the database role cannot write.
+        await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_health_checks (check_id TEXT PRIMARY KEY, checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+        const writeCheck = await sql.query("INSERT INTO rss_account_ledger_health_checks (check_id, checked_at) VALUES ('rss-account-ledger', NOW()) ON CONFLICT (check_id) DO UPDATE SET checked_at = NOW() RETURNING check_id");
+        const readCheck = await sql.query("SELECT check_id FROM rss_account_ledger_health_checks WHERE check_id = 'rss-account-ledger' LIMIT 1");
+        if (!writeCheck?.[0]?.check_id || !readCheck?.[0]?.check_id) throw new Error("Neon write/read verification failed");
         return Response.json({
           status: "ok",
           app: "RSS Account Ledger",
@@ -206,7 +211,7 @@ export default {
         });
       };
 
-      const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+      const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
       const ensureStaffTables = async (sql) => {
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
         await sql.query(`
@@ -390,10 +395,11 @@ export default {
             const payload = JSON.stringify(body.data);
             if (payload.length > 12_000_000) return sendJson({ error: "Workspace data is too large." }, 413);
             const rows = await sql.query(
-              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW() RETURNING updated_at",
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW() RETURNING updated_at, data",
               [customerId, payload]
             );
-            return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
+            if (!rows?.[0]?.updated_at || !rows?.[0]?.data) throw new Error("Neon did not return the saved workspace row");
+            return sendJson({ ok: true, verified: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
           if (request.method === "PUT" && assetPath.startsWith("/api/rss-core/workspace/key/")) {
             const key = decodeURIComponent(assetPath.slice("/api/rss-core/workspace/key/".length));
@@ -418,10 +424,13 @@ export default {
             }
             const value = JSON.stringify(workspaceValue);
             const rows = await sql.query(
-              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = rss_account_ledger_workspaces.data || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at",
+              "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, jsonb_build_object($2, $3::jsonb), NOW()) ON CONFLICT (customer_id) DO UPDATE SET data = COALESCE(rss_account_ledger_workspaces.data, '{}'::jsonb) || jsonb_build_object($2, $3::jsonb), updated_at = NOW() RETURNING updated_at, data",
               [customerId, key, value]
             );
-            return sendJson({ ok: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
+            if (!rows?.[0]?.updated_at || !rows?.[0]?.data || !Object.prototype.hasOwnProperty.call(rows[0].data, key)) {
+              throw new Error("Neon did not confirm the saved workspace key: " + key);
+            }
+            return sendJson({ ok: true, verified: true, key, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
           if (assetPath === "/api/rss-core/user-preferences/sheet-order") {
             await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_user_preferences (customer_id TEXT NOT NULL, user_id TEXT NOT NULL, preference_key TEXT NOT NULL, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (customer_id, user_id, preference_key))");
