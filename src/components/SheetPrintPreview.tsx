@@ -73,7 +73,7 @@ const LABELS: Record<string, string> = {
   type: 'TYPE', issueDate: 'ISSUE DATE', dueDate: 'DUE DATE', amount: 'AMOUNT',
   status: 'STATUS', clearingDate: 'CLEARING DATE', category: 'CATEGORY',
   description: 'DESCRIPTION', paidTo: 'PAID TO', approvedBy: 'APPROVED BY',
-  customerId: 'CUSTOMER ID', supplierId: 'SUPPLIER ID', employeeId: 'EMPLOYEE ID',
+  customerId: 'CUSTOMER ID', supplierId: 'SUPPLIER ID',
   action: 'ACTION', module: 'MODULE', referenceNo: 'REFERENCE', partyOrSubject: 'PARTY / SUBJECT',
   details: 'DETAILS', user: 'USER', timestamp: 'DATE & TIME', limit: 'BUDGET',
   actual: 'ACTUAL', remaining: 'REMAINING', percent: 'USED (%)', voucherCount: 'VOUCHERS',
@@ -100,7 +100,7 @@ const SUM_KEYS = new Set([
   'openingBalance','baseSalary','overtimeBonus','advanceDeductions','loanDeductions',
   'netPayable','loanAmount','totalRepaid','balanceRemaining','principalAmount',
   'monthlyEMI','totalPaid','remainingPrincipal','amount','limit','actual','remaining',
-  'subtotal','taxAmount','totalCashIn','totalCashOut'
+  'subtotal','taxAmount','totalCashIn','totalCashOut','amount','paid','balance'
 ]);
 
 export const SheetPrintPreview: React.FC<SheetPrintPreviewProps> = ({
@@ -194,8 +194,13 @@ export const SheetPrintPreview: React.FC<SheetPrintPreviewProps> = ({
     visibleColumns.forEach((key) => {
       if (SUM_KEYS.has(key)) result[key] = filteredRows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
     });
+    if (activeTab === 'daybook' && rawRows.length > 0) {
+      const lastEntry = rawRows[rawRows.length - 1];
+      if (visibleColumns.includes('cashBalance')) result.cashBalance = Number(lastEntry.cashBalance || 0);
+      if (visibleColumns.includes('bankBalance')) result.bankBalance = Number(lastEntry.bankBalance || 0);
+    }
     return result;
-  }, [visibleColumns, filteredRows]);
+  }, [activeTab, visibleColumns, filteredRows, rawRows]);
 
   const companyOptions = [
     ['logo', 'Logo'], ['name', 'Company name'], ['tagline', 'Tagline'],
@@ -275,7 +280,7 @@ export const SheetPrintPreview: React.FC<SheetPrintPreviewProps> = ({
               {filteredRows.map((row, index) => <tr key={String(row.id || row.referenceNo || row.voucherNo || index)}>{visibleColumns.map((key) => <td key={key} className="border border-slate-300 px-2 py-1.5 align-top">{textValue(row[key], currency, key) || '—'}</td>)}</tr>)}
               {filteredRows.length === 0 && <tr><td colSpan={Math.max(visibleColumns.length, 1)} className="border border-slate-300 p-5 text-center text-slate-500">No records available for this sheet.</td></tr>}
             </tbody>
-            {Object.keys(totals).length > 0 && <tfoot><tr>{visibleColumns.map((key, index) => <td key={key} className="border border-slate-300 bg-slate-100 px-2 py-2 font-bold">{index === 0 ? 'TOTAL' : totals[key] !== undefined ? formatCurrency(totals[key], currency) : ''}</td>)}</tr></tfoot>}
+            {Object.keys(totals).length > 0 && <tfoot><tr>{visibleColumns.map((key, index) => <td key={key} className="border border-slate-300 bg-slate-100 px-2 py-2 font-bold">{index === 0 ? (activeTab === 'daybook' ? 'TOTAL / CLOSING' : 'TOTAL') : totals[key] !== undefined ? formatCurrency(totals[key], currency) : ''}</td>)}</tr></tfoot>}
           </table>
         </div>
 
