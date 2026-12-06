@@ -297,6 +297,13 @@ export default {
           return false;
         }
         try {
+          const sessionResponse = await fetch(baseUrl + "/api/sessions/" + encodeURIComponent(session), {
+            method: "GET",
+            headers: { "X-Api-Key": apiKey, "Accept": "application/json" },
+          });
+          if (!sessionResponse.ok) return false;
+          const sessionInfo = await sessionResponse.json().catch(() => null);
+          if (String(sessionInfo?.status || "").toUpperCase() !== "WORKING") return false;
           const response = await fetch(baseUrl + "/api/sendText", {
             method: "POST",
             headers: {
