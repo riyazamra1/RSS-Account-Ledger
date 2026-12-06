@@ -80,6 +80,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
     setQChequeNo(`${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`);
   }, [chequeNumberPrefix]);
   const [qBankName, setQBankName] = useState<string>(SRI_LANKA_BANKS[0]);
+  const [qBankAccountId, setQBankAccountId] = useState(banks[0]?.id || '');
   const [qBranch, setQBranch] = useState('');
   const [qType, setQType] = useState<'Received' | 'Issued'>('Received');
   const [qPartyName, setQPartyName] = useState('');
@@ -88,6 +89,11 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   const [qDueDate, setQDueDate] = useState(todayStr);
   const [qAmount, setQAmount] = useState<number>(0);
   const [qNotes, setQNotes] = useState('');
+
+  useEffect(() => {
+    if (banks.length > 0 && !banks.some((bank) => bank.id === qBankAccountId)) setQBankAccountId(banks[0].id);
+    if (banks.length === 0) setQBankAccountId('');
+  }, [banks, qBankAccountId]);
 
   // Separate Customer List & Supplier List so Flow Type strictly switches between them
   const customerOptions = useMemo(() => {
@@ -158,11 +164,13 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
     }
     const amt = Number(qAmount) || 0;
     if (amt <= 0) return;
+    if (banks.length > 0 && !qBankAccountId) { window.alert('Select the company bank account that will receive or pay this cheque when cleared.'); return; }
     onQuickAddCheque({
       id: `chq-${Date.now()}`,
       chequeNo: qChequeNo.trim() || `${chequeNumberPrefix}${Math.floor(100000 + Math.random() * 900000)}`,
       bankName: qBankName || SRI_LANKA_BANKS[0],
       branch: qBranch.trim(),
+      ...(qBankAccountId ? { bankAccountId: qBankAccountId } : {}),
       partyName: qPartyName.trim() || (qType === 'Received' ? 'Customer' : 'Supplier'),
       type: qType,
       issueDate: qIssueDate || todayStr,
@@ -289,7 +297,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2 text-xs items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-10 gap-2 text-xs items-end">
             <div>
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                 Cheque #
@@ -325,6 +333,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                 ))}
               </select>
             </div>
+            {banks.length > 0 && <div className="lg:col-span-2"><label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Company Account (for clearing)</label><select value={qBankAccountId} onChange={(e) => setQBankAccountId(e.target.value)} className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-md"><option value="">-- Select Company Account --</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>)}</select></div>}
 
             <div><label className="block text-[10px] font-semibold mb-0.5">Bank Branch *</label><input required value={qBranch} onChange={(e)=>setQBranch(e.target.value)} className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border rounded-md" /></div>
             <div>
