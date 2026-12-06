@@ -25,7 +25,6 @@ import {
   Trash2,
   Edit2,
   Landmark,
-  ExternalLink,
 } from 'lucide-react';
 
 interface ChequeViewProps {
