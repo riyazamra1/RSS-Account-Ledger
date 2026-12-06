@@ -7,6 +7,7 @@ const http = require('http');
 let mainWindow = null;
 let serverProcess = null;
 let autoUpdater = null;
+let allowWindowClose = false;
 
 try {
   ({ autoUpdater } = require('electron-updater'));
@@ -147,6 +148,12 @@ function startServer() {
   });
 }
 
+ipcMain.on('rss-window:confirm-close', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  allowWindowClose = true;
+  mainWindow.close();
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -164,6 +171,17 @@ function createWindow() {
   checkServerReady(() => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.loadURL('http://127.0.0.1:3000');
+    }
+  });
+
+  mainWindow.on('close', (event) => {
+    if (allowWindowClose) {
+      allowWindowClose = false;
+      return;
+    }
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('rss-window:close-requested');
     }
   });
 
