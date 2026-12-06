@@ -334,7 +334,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    if (!/^\\d{6}$/.test(forgotProof.trim())) {
+    if (!/^\d{6}$/.test(forgotProof.trim())) {
       setError('Enter the six-digit reset code sent to your email.');
       return;
     }
