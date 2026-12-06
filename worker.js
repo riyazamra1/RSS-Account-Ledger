@@ -492,8 +492,14 @@ export default {
           }
           return sendJson({ error: "Workspace endpoint not found." }, 404);
         } catch (error) {
-          console.error("Neon workspace request failed:", String(error));
-          return sendJson({ error: "Unable to access the cloud database. Please retry." }, 500);
+          const message = String(error?.message || error || "Unknown Neon workspace error").slice(0, 220);
+          const code = String(error?.code || error?.cause?.code || "NEON_WORKSPACE_WRITE_FAILED").slice(0, 50);
+          console.error("Neon workspace request failed:", code, message, error?.stack || "");
+          return sendJson({
+            error: "Unable to access the cloud database. Your local recovery copy is retained.",
+            diagnosticCode: code,
+            diagnostic: message,
+          }, 500);
         }
       };
       if (assetPath === "/api/rss-core/workspace" ||
