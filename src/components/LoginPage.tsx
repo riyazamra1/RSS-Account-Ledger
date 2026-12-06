@@ -7,6 +7,7 @@ import {
   rssCoreLogin,
   rssCoreSelectCompany,
   rssCoreLookupForgotPassword,
+  rssCoreVerifyPasswordReset,
   rssCoreResetPassword,
   rssCoreResendRegistrationOtp,
   rssCoreVerifyRegistrationOtp,
@@ -28,7 +29,6 @@ import {
   KeyRound,
   Copy,
   Check,
-  HelpCircle,
 } from 'lucide-react';
 
 interface LoginPageProps {
@@ -82,7 +82,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   // Forgot Password state
   const [forgotIdentifier, setForgotIdentifier] = useState('');
   const [forgotLookup, setForgotLookup] = useState<ForgotPasswordLookupResult | null>(null);
-  const [forgotMethod, setForgotMethod] = useState<'security_answer' | 'recovery_key'>('security_answer');
+  const [forgotStep, setForgotStep] = useState<'email' | 'otp' | 'password'>('email');
+  const [forgotResetToken, setForgotResetToken] = useState('');
   const [forgotProof, setForgotProof] = useState('');
   const [forgotNewPassword, setForgotNewPassword] = useState('');
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
@@ -103,6 +104,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setShowPassword(false);
     if (next !== 'forgot') {
       setForgotLookup(null);
+      setForgotStep('email');
+      setForgotResetToken('');
+      setForgotProof('');
+      setForgotNewPassword('');
+      setForgotConfirmPassword('');
+    } else {
+      setForgotStep('email');
+      setForgotLookup(null);
+      setForgotResetToken('');
       setForgotProof('');
       setForgotNewPassword('');
       setForgotConfirmPassword('');
@@ -302,17 +312,41 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     setIsBusy(true);
     try {
-      const lookup = await rssCoreLookupForgotPassword(forgotIdentifier.trim());
+      const lookup = await rssCoreLookupForgotPassword(forgotIdentifier.trim().toLowerCase());
       if (!lookup.found) {
-        setError('No matching account was found. If your account exists, check your email for a reset code.');
+        setError('If an account is registered for this email, a reset code will be sent.');
         setForgotLookup(null);
       } else {
         setForgotLookup(lookup);
-        setForgotMethod(lookup.hasSecurityQuestion ? 'security_answer' : 'recovery_key');
+        setForgotStep('otp');
+        setForgotResetToken('');
         setForgotProof('');
+        setSuccessMsg('If an account is registered for this email, a six-digit reset code has been sent. Check your inbox.');
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to look up account.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleVerifyForgotOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+    if (!/^\d{6}$/.test(forgotProof.trim())) {
+      setError('Enter the six-digit reset code sent to your email.');
+      return;
+    }
+    setIsBusy(true);
+    try {
+      const verified = await rssCoreVerifyPasswordReset(forgotIdentifier.trim(), forgotProof.trim());
+      setForgotResetToken(verified.resetToken);
+      setForgotStep('password');
+      setForgotProof('');
+      setSuccessMsg('Email verified. You can now choose a new password.');
+    } catch (err: any) {
+      setError(err?.message || 'The reset code could not be verified.');
     } finally {
       setIsBusy(false);
     }
@@ -323,8 +357,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setSuccessMsg(null);
 
-    if (!/^\d{6}$/.test(forgotProof.trim())) {
-      setError('Please enter the six-digit code sent to your email.');
+    if (!forgotResetToken) {
+      setError('Verify the email reset code before choosing a new password.');
+      setForgotStep('otp');
       return;
     }
     if (forgotNewPassword.length < 8) {
@@ -339,18 +374,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setIsBusy(true);
     try {
       const res = await rssCoreResetPassword({
-        identifier: forgotIdentifier.trim(),
-        method: forgotMethod,
-        proof: forgotProof.trim(),
+        identifier: forgotIdentifier.trim().toLowerCase(),
+        resetToken: forgotResetToken,
         newPassword: forgotNewPassword,
       });
       setTab('login');
-      setLoginIdentifier(forgotIdentifier.trim());
+      setLoginIdentifier(forgotIdentifier.trim().toLowerCase());
       setLoginPassword('');
       setForgotLookup(null);
+      setForgotStep('email');
+      setForgotResetToken('');
+      setForgotProof('');
+      setForgotNewPassword('');
+      setForgotConfirmPassword('');
       setSuccessMsg(res.message || 'Password updated! Sign in with your new password.');
     } catch (err: any) {
-      setError(err?.message || 'Unable to verify recovery proof.');
+      setError(err?.message || 'Unable to reset your password.');
     } finally {
       setIsBusy(false);
     }
@@ -821,161 +860,86 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               {/* FORGOT PASSWORD */}
               {tab === 'forgot' && (
                 <div className="space-y-4 text-xs">
-                  {!forgotLookup ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-bold text-slate-900 dark:text-white">Reset your password</div>
+                    <div className="text-[10px] font-semibold text-slate-500">Step {forgotStep === 'email' ? '1' : forgotStep === 'otp' ? '2' : '3'} of 3</div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5" aria-label="Password reset progress">
+                    {(['email', 'otp', 'password'] as const).map((step, index) => (
+                      <div key={step} className={`h-1.5 rounded-full ${index <= (forgotStep === 'email' ? 0 : forgotStep === 'otp' ? 1 : 2) ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} />
+                    ))}
+                  </div>
+
+                  {forgotStep === 'email' && (
                     <form onSubmit={handleLookupAccount} className="space-y-4">
                       <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                        Enter your registered email address. RSS Core will send a six-digit password reset code.
+                        First enter the email address registered with RSS Account Ledger. We will send a six-digit reset code if the account is eligible.
                       </p>
                       <div>
-                        <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">
-                          Registered Email Address
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            required
-                            value={forgotIdentifier}
-                            onChange={(e) => setForgotIdentifier(e.target.value)}
-                            placeholder="you@company.com"
-                            className="w-full px-3.5 py-2.5 pl-9 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          />
-                          <HelpCircle className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        </div>
+                        <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">Registered Email Address</label>
+                        <input
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={forgotIdentifier}
+                          onChange={(e) => setForgotIdentifier(e.target.value)}
+                          placeholder="you@company.com"
+                          className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
                       </div>
-                      <button
-                        type="submit"
-                        disabled={isBusy}
-                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
-                      >
-                        <span>{isBusy ? 'Finding Account...' : 'Find My Account'}</span>
+                      <button type="submit" disabled={isBusy} className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
+                        <span>{isBusy ? 'Checking email...' : 'Continue'}</span>
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </form>
-                  ) : (
-                    <form onSubmit={handleResetPassword} className="space-y-3.5">
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-bold text-slate-900 dark:text-slate-100">
-                            {forgotLookup.fullName}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            Email: {forgotLookup.maskedEmail}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForgotLookup(null);
-                            setError(null);
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                        >
-                          <ArrowLeft className="w-3.5 h-3.5" />
-                          <span>Change</span>
-                        </button>
+                  )}
+
+                  {forgotStep === 'otp' && (
+                    <form onSubmit={handleVerifyForgotOtp} className="space-y-4">
+                      <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
+                        Enter the six-digit code sent to <strong className="text-slate-800 dark:text-slate-200">{forgotLookup?.maskedEmail || forgotIdentifier}</strong>. The code expires after 10 minutes.
+                      </p>
+                      <div>
+                        <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">Email Verification Code</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="[0-9]{6}"
+                          maxLength={6}
+                          required
+                          autoFocus
+                          value={forgotProof}
+                          onChange={(e) => setForgotProof(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="000000"
+                          className="w-full text-center tracking-[0.45em] text-2xl font-mono font-bold px-3 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
                       </div>
+                      <button type="submit" disabled={isBusy || forgotProof.trim().length !== 6} className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors">
+                        {isBusy ? 'Verifying code...' : 'Verify OTP'}
+                      </button>
+                      <button type="button" disabled={isBusy} onClick={() => { setForgotStep('email'); setForgotProof(''); setForgotLookup(null); setForgotResetToken(''); setError(null); setSuccessMsg(null); }} className="w-full py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+                        <ArrowLeft className="w-3.5 h-3.5 inline mr-1" /> Change email address
+                      </button>
+                    </form>
+                  )}
 
-                      {forgotLookup.hasSecurityQuestion && forgotLookup.hasRecoveryKey && (
-                        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setForgotMethod('security_answer');
-                              setForgotProof('');
-                            }}
-                            className={`py-1.5 text-[11px] font-semibold rounded-lg transition-colors ${
-                              forgotMethod === 'security_answer'
-                                ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-xs'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            Security Question
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setForgotMethod('recovery_key');
-                              setForgotProof('');
-                            }}
-                            className={`py-1.5 text-[11px] font-semibold rounded-lg transition-colors ${
-                              forgotMethod === 'recovery_key'
-                                ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-xs'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            RSS Recovery Key
-                          </button>
-                        </div>
-                      )}
-
-                      {forgotMethod === 'security_answer' && forgotLookup.securityQuestion ? (
-                        <div>
-                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                            {forgotLookup.securityQuestion || 'Six-digit code sent to your email'}
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={forgotProof}
-                            onChange={(e) => setForgotProof(e.target.value)}
-                            placeholder="Enter six-digit code"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          />
-                        </div>
-                      ) : (
-                        <div>
-                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                            Email Reset Code
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={forgotProof}
-                            onChange={(e) => setForgotProof(e.target.value)}
-                            placeholder="123456"
-                            className="w-full px-3.5 py-2.5 font-mono uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          />
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                            New Password
-                          </label>
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            required
-                            minLength={8}
-                            value={forgotNewPassword}
-                            onChange={(e) => setForgotNewPassword(e.target.value)}
-                            placeholder="Min 8 characters"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
-                            Confirm Password
-                          </label>
-                          <input
-                            type={showPassword ? 'text' : 'password'}
-                            required
-                            minLength={8}
-                            value={forgotConfirmPassword}
-                            onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                            placeholder="Re-enter password"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
+                  {forgotStep === 'password' && (
+                    <form onSubmit={handleResetPassword} className="space-y-4">
+                      <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
+                        Email verified for <strong className="text-slate-800 dark:text-slate-200">{forgotLookup?.maskedEmail || forgotIdentifier}</strong>. Create your new password below.
+                      </p>
+                      <div>
+                        <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">New Password</label>
+                        <input type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" value={forgotNewPassword} onChange={(e) => setForgotNewPassword(e.target.value)} placeholder="At least 8 characters" className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
                       </div>
-
-                      <button
-                        type="submit"
-                        disabled={isBusy}
-                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
-                      >
+                      <div>
+                        <label className="block text-slate-600 dark:text-slate-300 mb-1.5 font-semibold">Confirm New Password</label>
+                        <input type={showPassword ? 'text' : 'password'} required minLength={8} autoComplete="new-password" value={forgotConfirmPassword} onChange={(e) => setForgotConfirmPassword(e.target.value)} placeholder="Re-enter new password" className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+                      </div>
+                      <button type="submit" disabled={isBusy || !forgotResetToken} className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
                         <KeyRound className="w-4 h-4" />
-                        <span>{isBusy ? 'Resetting...' : 'Reset Password'}</span>
+                        <span>{isBusy ? 'Updating password...' : 'Save New Password'}</span>
                       </button>
                     </form>
                   )}

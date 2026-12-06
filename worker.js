@@ -762,14 +762,24 @@ export default {
           hasRecoveryKey: false,
         }, 200);
       }
+      if (request.method === "POST" && assetPath === "/api/rss-core/forgot-password/verify") {
+        const body = await readBody();
+        const email = String(body.identifier || "").trim().toLowerCase();
+        const code = String(body.code || "").trim();
+        if (!email || !email.includes("@")) return sendJson({ error: "Enter your registered email address." }, 400);
+        if (!/^\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit reset code sent to your email." }, 400);
+        const verified = await callCore("/api/v1/customer-auth/verify-password-reset", { email, code });
+        if (!verified.response.ok) return sendJson(verified.data, verified.response.status);
+        if (!verified.data.reset_token) return sendJson({ error: "Password reset verification could not be completed. Request a new code." }, 502);
+        return sendJson({ ok: true, resetToken: verified.data.reset_token }, 200);
+      }
       if (request.method === "POST" && assetPath === "/api/rss-core/forgot-password/reset") {
         const body = await readBody();
         const email = String(body.identifier || "").trim().toLowerCase();
-        const code = String(body.proof || "").trim();
-        const verified = await callCore("/api/v1/customer-auth/verify-password-reset", { email, code });
-        if (!verified.response.ok) return sendJson(verified.data, verified.response.status);
+        const resetToken = String(body.resetToken || "").trim();
+        if (!email || !email.includes("@") || resetToken.length < 20) return sendJson({ error: "Verify your email reset code before choosing a new password." }, 400);
         const reset = await callCore("/api/v1/customer-auth/reset-password", {
-          email, reset_token: verified.data.reset_token, new_password: body.newPassword,
+          email, reset_token: resetToken, new_password: body.newPassword,
         });
         if (!reset.response.ok) return sendJson(reset.data, reset.response.status);
         return sendJson({ ok: true, message: reset.data.message || "Password changed. Sign in with your new password." }, 200);

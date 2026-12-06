@@ -227,19 +227,31 @@ export async function rssCoreLookupForgotPassword(
   return data;
 }
 
+export async function rssCoreVerifyPasswordReset(identifier: string, code: string): Promise<{ resetToken: string }> {
+  const res = await fetch('/accounts/ledger/api/rss-core/forgot-password/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: identifier.trim().toLowerCase(), code: code.trim() }),
+  });
+  const data = await parseJsonSafe<{ ok: boolean; resetToken?: string }>(res);
+  if (!res.ok || !data.resetToken) {
+    throw new Error(data.error || 'The reset code could not be verified.');
+  }
+  return { resetToken: data.resetToken };
+}
+
 export async function rssCoreResetPassword(payload: {
   identifier: string;
-  method: 'security_answer' | 'recovery_key';
-  proof: string;
+  resetToken: string;
   newPassword: string;
-}): Promise<{ ok: boolean; message: string; legacyVerificationLink?: boolean }> {
+}): Promise<{ ok: boolean; message: string }> {
   const res = await fetch('/accounts/ledger/api/rss-core/forgot-password/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await parseJsonSafe<{ ok: boolean; message: string; legacyVerificationLink?: boolean }>(res);
-  if (!res.ok) {
+  const data = await parseJsonSafe<{ ok: boolean; message: string }>(res);
+  if (!res.ok || !data.ok) {
     throw new Error(data.error || 'Password reset failed.');
   }
   return data;
