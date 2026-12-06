@@ -82,18 +82,26 @@ jobs:
             echo "::error::Ledger health check did not return status=ok; see database diagnostic above."
             exit 1
           fi
-          curl -fsS https://rssapps.net/accounts/ledger/ | grep -q '/accounts/ledger/assets/'
-          # New hostnames become reachable after rssledger.shop is activated in Cloudflare.
-          # Keep these checks non-blocking until the registrar nameserver change is complete.
-          if curl -fsS --max-time 10 https://rssledger.shop/daybook >/tmp/rssledger-customer.html; then
-            grep -q '/accounts/ledger/assets/' /tmp/rssledger-customer.html
+          if ! curl -fsS --max-time 20 https://rssapps.net/accounts/ledger/ -o /tmp/rssledger-legacy.html; then
+            echo "::error::Legacy Ledger page could not be reached."
+            exit 1
+          fi
+          if ! grep -q '/accounts/ledger/assets/' /tmp/rssledger-legacy.html; then
+            echo "::error::Legacy Ledger page loaded, but its HTML does not reference the expected /accounts/ledger/assets/ bundle."
+            head -c 1200 /tmp/rssledger-legacy.html
+            exit 1
+          fi
+          # The branded customer hostname is optional until its Cloudflare zone is active.
+          # A reachable hostname must serve the correct Ledger app shell.
+          if curl -fsS --max-time 10 https://rssledger.shop/daybook -o /tmp/rssledger-customer.html; then
+            if ! grep -q '/accounts/ledger/assets/' /tmp/rssledger-customer.html; then
+              echo "::error::rssledger.shop/daybook responded, but did not serve the expected Ledger app shell."
+              head -c 1200 /tmp/rssledger-customer.html
+              exit 1
+            fi
+            echo "Customer domain is serving the Ledger app."
           else
             echo "Customer domain not active yet; legacy deployment remains available."
-          fi
-          if curl -fsS --max-time 10 https://admin.rssledger.shop/ >/tmp/rssledger-admin.html; then
-            grep -q '/accounts/ledger/assets/' /tmp/rssledger-admin.html
-          else
-            echo "Admin subdomain not active yet; activate rssledger.shop nameservers first."
           fi
 
 # Rebuild and deploy latest Ledger application updates to its isolated subpath.
