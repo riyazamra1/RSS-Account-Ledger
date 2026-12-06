@@ -112,6 +112,16 @@ export async function syncTenantPendingWorkspaceKeys(
   }
 }
 
+/** Flush every locally queued workspace change before an explicit logout. */
+export async function flushTenantPendingWorkspaceKeys(tenantId: string): Promise<void> {
+  const pendingKeys = readPendingWorkspaceKeys(tenantId);
+  for (const key of pendingKeys) {
+    const value = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
+    if (value === undefined) continue;
+    await saveRssCoreWorkspaceKey(tenantId, key, value);
+  }
+}
+
 export function clearTenantLocalStorage(tenantId: string): void {
   try {
     if (!tenantId) return;
@@ -231,9 +241,12 @@ export async function saveRssCoreWorkspaceSnapshot(
   tenantId: string,
   data: Record<string, unknown>
 ): Promise<void> {
-  // Cache locally first so a network/database interruption cannot discard the
-  // latest state while the cloud write is pending.
-  for (const [k, v] of Object.entries(data)) saveTenantLocalStorage(tenantId, k, v);
+  // Cache locally and mark every key dirty before the cloud write. A failed
+  // restore remains queued for replay at the next successful sign-in.
+  for (const [k, v] of Object.entries(data)) {
+    saveTenantLocalStorage(tenantId, k, v);
+    markWorkspaceKeyPending(tenantId, k);
+  }
   const token = getAuthToken();
   if (!token) throw new Error('Your sign-in session is missing. Backup restore is saved locally but not confirmed in the cloud.');
   const res = await fetch('/accounts/ledger/api/rss-core/workspace', {
@@ -245,8 +258,8 @@ export async function saveRssCoreWorkspaceSnapshot(
     body: JSON.stringify({ data }),
   });
   if (!res.ok) throw new Error(`Cloud save failed (HTTP ${res.status}). Your local recovery copy remains available.`);
-  const result = await res.json() as { ok?: boolean };
-  if (!result.ok) throw new Error('Neon did not confirm the workspace save. Your local recovery copy remains available.');
+  const result = await res.json() as { ok?: boolean; verified?: boolean };
+  if (!result.ok || !result.verified) throw new Error('Neon did not verify the workspace save. Your local recovery copy remains available.');
   try { localStorage.removeItem(getTenantStorageKey(tenantId, '__pending_sync')); } catch { /* retain recovery data */ }
 }
 
@@ -271,19 +284,35 @@ export async function saveRssCoreWorkspaceKey(
   const queueKey = `${tenantId}::${key}`;
   const previous = workspaceKeySaveQueues.get(queueKey) || Promise.resolve();
   const next = previous.catch(() => undefined).then(async () => {
-    const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ value }),
-    });
-    if (!res.ok) throw new Error(`Neon save failed for ${key} (HTTP ${res.status}). Local recovery copy remains available.`);
-    const result = await res.json() as { ok?: boolean };
-    if (!result.ok) throw new Error(`Neon did not confirm saving ${key}. Local recovery copy remains available.`);
-    const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
-    if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
+    let lastError: Error | null = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const res = await fetch(`/accounts/ledger/api/rss-core/workspace/key/${encodeURIComponent(key)}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ value }),
+        });
+        const result = await res.json().catch(() => ({})) as { ok?: boolean; verified?: boolean; error?: string };
+        if (!res.ok || !result.ok || !result.verified) {
+          throw new Error(result.error || `Neon save for ${key} was not verified (HTTP ${res.status}).`);
+        }
+        const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
+        if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
+        return;
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 700));
+      }
+    }
+    const message = lastError?.message || `Neon save failed for ${key}.`;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('rss-ledger-cloud-save-error', { detail: { key, message } }));
+    }
+    throw new Error(`${message} Local recovery copy is queued for retry.`);
   });
   workspaceKeySaveQueues.set(queueKey, next);
   void next.finally(() => {
