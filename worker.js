@@ -214,6 +214,55 @@ export default {
           idempotencyKey: "rss-ledger-login-" + String(user.id || "user") + "-" + crypto.randomUUID(),
         });
       };
+      // Notify the workspace administrator when a Manager or Staff account signs in.
+      // Prefer an explicit Admin staff account; fall back to the workspace contact email.
+      const sendAdminLoginNotification = async (sql, user, ownerCustomerId) => {
+        if (!user?.email || !ownerCustomerId || user.role === "Admin") return false;
+        try {
+          const adminRows = await sql.query(
+            "SELECT email FROM rss_account_ledger_staff_users WHERE owner_customer_id = $1 AND role = 'Admin' AND lower(email) <> lower($2) ORDER BY created_at ASC",
+            [ownerCustomerId, String(user.email).trim().toLowerCase()]
+          );
+          const workspaceRows = await sql.query(
+            "SELECT data->'company'->>'email' AS admin_email, data->'company'->>'name' AS business_name FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1",
+            [ownerCustomerId]
+          );
+          const recipients = [...new Set([
+            ...adminRows.map((row) => String(row.email || "").trim().toLowerCase()),
+            String(workspaceRows[0]?.admin_email || "").trim().toLowerCase(),
+          ].filter((email) => email.includes("@") && email !== String(user.email).trim().toLowerCase()))];
+          if (!recipients.length || !env.RESEND_API_KEY) return false;
+          const context = getLoginEmailContext();
+          const businessName = escapeEmailValue(workspaceRows[0]?.business_name || "Your Ledger workspace", 120);
+          const userName = escapeEmailValue(user.fullName || user.email, 120);
+          const role = escapeEmailValue(user.role || "Staff", 40);
+          const html = '<!doctype html><html><body style="margin:0;padding:32px;background:#f5f7f4;font-family:Arial,sans-serif;color:#17211b"><div style="max-width:620px;margin:auto;background:#fff;border:1px solid #e4e9e4;border-radius:16px;padding:30px"><div style="text-align:center"><img src="https://rssapps.net/accounts/ledger/assets/rss_account_ledger_logo.png" alt="RSS Account Ledger" style="max-width:220px;max-height:90px;object-fit:contain"></div><h2 style="color:#b7791f">Manager / Staff login alert</h2><p>A team member has successfully signed in to ' + businessName + '.</p><table style="width:100%;border-collapse:collapse"><tr><td style="padding:9px;border-bottom:1px solid #eee">Name</td><td style="padding:9px;border-bottom:1px solid #eee"><strong>' + userName + '</strong></td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Role</td><td style="padding:9px;border-bottom:1px solid #eee">' + role + '</td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Email</td><td style="padding:9px;border-bottom:1px solid #eee">' + escapeEmailValue(user.email, 160) + '</td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Login time</td><td style="padding:9px;border-bottom:1px solid #eee">' + escapeEmailValue(context.LOGIN_TIME, 100) + '</td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">Device</td><td style="padding:9px;border-bottom:1px solid #eee">' + context.DEVICE + '</td></tr><tr><td style="padding:9px;border-bottom:1px solid #eee">IP address</td><td style="padding:9px;border-bottom:1px solid #eee">' + context.IP_ADDRESS + '</td></tr><tr><td style="padding:9px">Location</td><td style="padding:9px">' + context.LOCATION + '</td></tr></table><p style="margin-top:26px">If this login was unexpected, review the staff account and change its access credentials.</p><div style="border-top:1px solid #e7ece7;margin-top:28px;padding-top:18px;text-align:center"><img src="https://rssapps.net/accounts/ledger/assets/razeen_smart_solution_logo.png" alt="Razeen Smart Solution" style="max-width:190px;max-height:72px;object-fit:contain"><div style="font-size:12px;color:#66736a;margin-top:8px">Razeen Smart Solution</div></div></div></body></html>';
+          let delivered = false;
+          for (const recipient of recipients) {
+            const response = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                Authorization: "Bearer " + env.RESEND_API_KEY,
+                "Content-Type": "application/json",
+                "User-Agent": "RSS-Account-Ledger/2.0.8",
+                "Idempotency-Key": "rss-ledger-admin-login-" + String(user.id || "staff") + "-" + crypto.randomUUID(),
+              },
+              body: JSON.stringify({
+                from: "RSS Account Ledger Security <notification@rssledger.shop>",
+                to: [recipient],
+                subject: "Security alert: " + (user.role || "Staff") + " login to " + (workspaceRows[0]?.business_name || "RSS Account Ledger"),
+                html,
+              }),
+            });
+            if (response.ok) delivered = true;
+            else console.error("RSS Ledger admin login notification failed:", response.status, (await response.text()).slice(0, 240));
+          }
+          return delivered;
+        } catch (error) {
+          console.error("RSS Ledger admin login notification error:", String(error).slice(0, 240));
+          return false;
+        }
+      };
       const sendWelcomeNotification = async (user) => {
         if (!user?.email || !user?.id) return false;
         return sendLedgerEmailTemplate({
@@ -664,6 +713,7 @@ export default {
           );
           await sql.query("DELETE FROM rss_account_ledger_staff_login_choices WHERE selection_hash = $1", [selectionHash]);
           await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
+          await sendAdminLoginNotification(sql, { id: selected.id, email: selected.email, fullName: selected.full_name, role: selected.role }, selected.owner_customer_id);
           return sendJson({ user: publicStaffUser(selected), token }, 200);
         } catch (error) {
           console.error("Ledger company selection failed:", String(error));
@@ -725,6 +775,7 @@ export default {
                 ["email:" + String(selected.email).trim().toLowerCase(), selected.owner_customer_id, await digestToken(token)]
               );
               await sendLoginNotification({ id: selected.id, email: selected.email, fullName: selected.full_name });
+              await sendAdminLoginNotification(sql, { id: selected.id, email: selected.email, fullName: selected.full_name, role: selected.role }, selected.owner_customer_id);
               return sendJson({ user: publicStaffUser(selected), token }, 200);
             }
           } catch (error) {
