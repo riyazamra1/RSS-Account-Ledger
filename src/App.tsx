@@ -2146,12 +2146,10 @@ export default function App() {
     return desktop?.onCloseRequested?.(() => requestSaveAndExit('close'));
   }, []);
 
-  // Browsers only permit their built-in close warning. Keep it enabled while Neon writes are queued.
+  // Browsers only permit their built-in confirmation text. Warn on every full-page exit/reload while signed in.
   useEffect(() => {
-    const tenantId = currentUser?.tenantId;
-    if (!tenantId) return;
+    if (!currentUser?.tenantId) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (getTenantPendingWorkspaceKeys(tenantId).length === 0) return;
       event.preventDefault();
       event.returnValue = '';
     };
