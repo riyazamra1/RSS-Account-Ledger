@@ -883,7 +883,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               {incomeMode === 'Bank Transfer' && banks.length > 0 && (
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Bank Account</label>
-                  <select required value={incomeBankAccountId} onChange={(e) => setIncomeBankAccountId(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
+                  <select required value={paymentBankAccountId} onChange={(e) => setPaymentBankAccountId(e.target.value)} className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md">
                     <option value="">Select bank account</option>
                     {banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} - {bank.accountName}</option>)}
                   </select>
