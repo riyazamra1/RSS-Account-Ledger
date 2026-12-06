@@ -574,8 +574,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">Verify your email address</h2>
                     <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Enter the six-digit code sent to <strong className="text-slate-700 dark:text-slate-200">{pendingVerification.email}</strong>.
-                      The code expires after 10 minutes. If WhatsApp delivery fails, the same code is sent to your email automatically.
+                      Check your WhatsApp first. If WhatsApp delivery is unavailable, check the email address <strong className="text-slate-700 dark:text-slate-200">{pendingVerification.email}</strong> for the same code.
+                      The code expires after 10 minutes.
                     </p>
                   </div>
                   <div>
