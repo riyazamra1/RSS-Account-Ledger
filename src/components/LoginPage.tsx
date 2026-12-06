@@ -26,6 +26,7 @@ import {
   EyeOff,
   Building2,
   Mail,
+  Phone,
   KeyRound,
   Copy,
   Check,
@@ -63,6 +64,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [regFullName, setRegFullName] = useState('');
   const [regBusinessName, setRegBusinessName] = useState('');
   const [regEmail, setRegEmail] = useState('');
+  const [regWhatsappPhone, setRegWhatsappPhone] = useState('');
   const [regUsername, setRegUsername] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
@@ -191,8 +193,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setError(null);
     setSuccessMsg(null);
 
-    if (!regFullName.trim() || !regEmail.trim()) {
-      setError('Please fill in Full Name and Email Address.');
+    if (!regFullName.trim() || !regEmail.trim() || !regWhatsappPhone.trim()) {
+      setError('Please fill in Full Name, Email Address and WhatsApp Number.');
+      return;
+    }
+    if (!/^\+[1-9]\d{7,14}$/.test(regWhatsappPhone.trim())) {
+      setError('Enter your WhatsApp number in international format, for example +94771234567.');
       return;
     }
     if (regPassword.length < 8) {
@@ -209,6 +215,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         fullName: regFullName.trim(),
         businessName: regBusinessName.trim() || regFullName.trim(),
         email: regEmail.trim().toLowerCase(),
+        whatsappPhone: regWhatsappPhone.trim(),
         username: regEmail.trim().split('@')[0],
         password: regPassword,
       });
@@ -220,7 +227,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         });
         setVerificationCode('');
         setTab('verify');
-        setSuccessMsg(`A six-digit verification code has been sent to ${regEmail.trim().toLowerCase()}.`);
+        setSuccessMsg(`Your verification code has been sent by WhatsApp or, if unavailable, to ${regEmail.trim().toLowerCase()} by email.`);
       } else if (!res.token) {
         setTab('login');
         setLoginIdentifier(regEmail.trim().toLowerCase());
@@ -444,7 +451,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               RSS Account Ledger
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Private Multi-Customer Ledgers · Email &amp; Staff Sync in RSS Core
+              Private Multi-Customer Ledgers · WhatsApp / Email Verification &amp; Staff Sync
             </p>
           </div>
         </div>
@@ -567,7 +574,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">Verify your email address</h2>
                     <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Enter the six-digit code sent to <strong className="text-slate-700 dark:text-slate-200">{pendingVerification.email}</strong>.
+                      Check your WhatsApp first. If WhatsApp delivery is unavailable, check the email address <strong className="text-slate-700 dark:text-slate-200">{pendingVerification.email}</strong> for the same code.
                       The code expires after 10 minutes.
                     </p>
                   </div>
@@ -592,7 +599,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     disabled={isBusy || verificationCode.trim().length !== 6}
                     className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold rounded-xl shadow-md transition-colors"
                   >
-                    {isBusy ? 'Verifying...' : 'Verify Email & Continue'}
+                    {isBusy ? 'Verifying...' : 'Verify & Continue'}
                   </button>
                   <button
                     type="button"
@@ -781,6 +788,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         />
                         <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                       </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-600 dark:text-slate-300 mb-1 font-semibold">
+                        WhatsApp Number *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="tel"
+                          required
+                          value={regWhatsappPhone}
+                          onChange={(e) => setRegWhatsappPhone(e.target.value.replace(/[^0-9+]/g, ''))}
+                          placeholder="+94771234567"
+                          autoComplete="tel"
+                          inputMode="tel"
+                          className="w-full px-3 py-2 pl-8 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-1">We’ll send your verification code here first. Email is used automatically if WhatsApp is unavailable.</p>
                     </div>
 
                     <div>

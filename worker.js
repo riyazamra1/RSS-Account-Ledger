@@ -288,6 +288,53 @@ export default {
         });
       };
 
+      const sendWhatsAppVerificationOtp = async (phone, fullName, code) => {
+        const baseUrl = String(env.RSS_WAHA_API_URL || "").trim().replace(/\/+$/, "");
+        const apiKey = String(env.RSS_WAHA_API_KEY || "").trim();
+        const session = String(env.RSS_WAHA_SESSION || "default").trim();
+        const internationalPhone = String(phone || "").replace(/[^0-9]/g, "");
+        if (!baseUrl || !apiKey || !session || !/^\+[1-9]\d{7,14}$/.test(String(phone || "")) || !internationalPhone) {
+          return false;
+        }
+        try {
+          const sessionResponse = await fetch(baseUrl + "/api/sessions/" + encodeURIComponent(session), {
+            method: "GET",
+            headers: { "X-Api-Key": apiKey, "Accept": "application/json" },
+          });
+          if (!sessionResponse.ok) return false;
+          const sessionInfo = await sessionResponse.json().catch(() => null);
+          if (String(sessionInfo?.status || "").toUpperCase() !== "WORKING") return false;
+          const response = await fetch(baseUrl + "/api/sendText", {
+            method: "POST",
+            headers: {
+              "X-Api-Key": apiKey,
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({
+              session,
+              chatId: internationalPhone + "@c.us",
+              text: "Razeen Secure Solution — RSS Account Ledger\n\nYour verification code is " + code + ".\nIt expires in 10 minutes. Do not share this code with anyone.",
+            }),
+          });
+          if (!response.ok) {
+            console.error("RSS Ledger WhatsApp OTP delivery failed:", response.status);
+            return false;
+          }
+          return true;
+        } catch (error) {
+          console.error("RSS Ledger WhatsApp OTP request failed:", String(error).slice(0, 180));
+          return false;
+        }
+      };
+      const deliverRegistrationOtp = async (email, fullName, code, phone, idempotencyKey) => {
+        if (await sendWhatsAppVerificationOtp(phone, fullName, code)) {
+          return { sent: true, channel: "whatsapp" };
+        }
+        const emailSent = await sendVerificationOtp(email, fullName, code, idempotencyKey);
+        return { sent: emailSent, channel: emailSent ? "email_fallback" : "none" };
+      };
+
       const dbConnection = () => env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
       const ensureStaffTables = async (sql) => {
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
@@ -656,14 +703,18 @@ export default {
         const displayName = String(body.fullName || body.businessName || "").trim();
         if (!email || !email.includes("@")) return sendJson({ error: "Enter a valid email address." }, 400);
         if (String(body.password || "").length < 8) return sendJson({ error: "Password must be at least 8 characters." }, 400);
+        const whatsappPhone = String(body.whatsappPhone || "").trim();
+        if (whatsappPhone && ! /^\+[1-9]\d{7,14}$/.test(whatsappPhone)) return sendJson({ error: "Enter your WhatsApp number in international format, for example +94771234567." }, 400);
         const { response, data } = await callCore("/api/v1/customer-auth/register", {
-          email, password: body.password, display_name: displayName,
+          email, password: body.password, display_name: displayName, whatsapp_phone: whatsappPhone,
         }, "POST", "", true);
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.email_verification_code || data.otp;
+        let deliveryChannel = "email_fallback";
         if (data.email_verification_required && verificationCode) {
-          const verificationSent = await sendVerificationOtp(email, displayName, verificationCode);
-          if (!verificationSent) return sendJson({ error: "Your account was created, but the verification email could not be sent yet. Please use Resend Code after email service verification is complete." }, 502);
+          const delivery = await deliverRegistrationOtp(email, displayName, verificationCode, whatsappPhone);
+          deliveryChannel = delivery.channel;
+          if (!delivery.sent) return sendJson({ error: "Your account was created, but WhatsApp and email verification delivery both failed. Please request a new code later." }, 502);
         } else if (!data.email_verification_required) {
           await sendWelcomeNotification(mapUser(data.user || data.customer || { id: "new-" + email, email, name: displayName, email_verified: true }));
         }
@@ -676,7 +727,7 @@ export default {
           user: mapUser({ id: "pending-" + email, email, name: displayName, email_verified: !data.email_verification_required }),
           token: "",
           message: otpRequired
-            ? "Account created. Check your email for the six-digit verification code."
+            ? (deliveryChannel === "whatsapp" ? "Account created. Check WhatsApp for your six-digit verification code." : "WhatsApp delivery was unavailable. A six-digit verification code was sent to your email.")
             : data.email_verification_required
               ? "Account created. Open the verification link sent to your email, then sign in."
               : data.pending_approval
@@ -873,11 +924,13 @@ export default {
         }
         if (!response.ok) return sendJson(data, response.status);
         const verificationCode = data.verification_code || data.verificationCode || data.otp;
+        let deliveryChannel = "email_fallback";
         if (verificationCode) {
-          const sent = await sendVerificationOtp(email, "", verificationCode);
-          if (!sent) return sendJson({ error: "The verification email could not be sent yet. Please try again after email authentication is ready." }, 502);
+          const delivery = await deliverRegistrationOtp(email, "", verificationCode, data.whatsapp_phone || "");
+          deliveryChannel = delivery.channel;
+          if (!delivery.sent) return sendJson({ error: "WhatsApp and email verification delivery both failed. Please try again later." }, 502);
         }
-        return sendJson({ ok: true, message: data.message || "If this account needs verification, a new code has been sent." }, 200);
+        return sendJson({ ok: true, message: deliveryChannel === "whatsapp" ? "A new verification code was sent to your WhatsApp." : "WhatsApp delivery was unavailable. A new verification code was sent to your email." }, 200);
       }
       if (request.method === "POST" && assetPath === "/api/rss-core/verify-registration") {
         const body = await readBody();

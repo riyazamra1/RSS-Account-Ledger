@@ -136,6 +136,7 @@ export async function rssCoreRegister(payload: {
   fullName: string;
   businessName?: string;
   email: string;
+  whatsappPhone?: string;
   username: string;
   password: string;
   securityQuestion?: string;
