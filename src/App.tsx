@@ -2564,7 +2564,7 @@ export default function App() {
             onUpdateBank={handleUpdateBank}
             onDeleteBank={handleDeleteBank}
             currency={currency}
-            canEditOpeningBalance={isAdminUser}
+            canEditOpeningBalance={isAdminUser || currentUser?.role === 'Accountant'}
           />
         )}
 
