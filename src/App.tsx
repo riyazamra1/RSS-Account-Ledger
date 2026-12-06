@@ -439,6 +439,10 @@ export default function App() {
   const [backupModalTab, setBackupModalTab] = useState<'backup' | 'update'>('backup');
   const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
+  const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
+  const [exitIntent, setExitIntent] = useState<'logout' | 'close'>('logout');
+  const [isSavingExit, setIsSavingExit] = useState(false);
+  const [exitSaveError, setExitSaveError] = useState<string | null>(null);
 
   const [updateState, setUpdateState] = useState<AppUpdateState>(() => ({
     status: 'up-to-date',
@@ -2103,6 +2107,58 @@ export default function App() {
     setExpenseBudgets(initialExpenseBudgets);
   };
 
+  const requestSaveAndExit = (intent: 'logout' | 'close') => {
+    setExitIntent(intent);
+    setExitSaveError(null);
+    setIsExitConfirmOpen(true);
+  };
+
+  const handleConfirmSaveAndExit = async () => {
+    if (isSavingExit) return;
+    setIsSavingExit(true);
+    setExitSaveError(null);
+    const active = currentUserRef.current;
+    try {
+      if (active?.tenantId) {
+        await flushTenantPendingWorkspaceKeys(active.tenantId);
+        const remaining = getTenantPendingWorkspaceKeys(active.tenantId);
+        if (remaining.length > 0) throw new Error('Some changes are still waiting to be confirmed by Neon. Please stay in the ledger and retry.');
+      }
+      setIsExitConfirmOpen(false);
+      if (exitIntent === 'logout') {
+        await handleLogout();
+      } else {
+        const desktop = (window as Window & { rssDesktop?: { confirmClose?: () => void } }).rssDesktop;
+        if (desktop?.confirmClose) desktop.confirmClose();
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Neon could not confirm all pending changes.';
+      setExitSaveError(message);
+      showToast('Save failed. RSS Account Ledger will remain open.');
+    } finally {
+      setIsSavingExit(false);
+    }
+  };
+
+  // Electron window-close requests open the same Save & Exit confirmation as the website.
+  useEffect(() => {
+    const desktop = (window as Window & { rssDesktop?: { onCloseRequested?: (callback: () => void) => (() => void) } }).rssDesktop;
+    return desktop?.onCloseRequested?.(() => requestSaveAndExit('close'));
+  }, []);
+
+  // Browsers only permit their built-in close warning. Keep it enabled while Neon writes are queued.
+  useEffect(() => {
+    const tenantId = currentUser?.tenantId;
+    if (!tenantId) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (getTenantPendingWorkspaceKeys(tenantId).length === 0) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [currentUser?.tenantId]);
+
   // Restore the persisted login after refresh; an explicit logout clears this session.
   useEffect(() => {
     const restoredUser = getCurrentUser();
@@ -2221,7 +2277,7 @@ export default function App() {
         onDateRangeChange={setDateRange}
         currentUser={currentUser}
         onOpenLogin={() => setIsLoginModalOpen(true)}
-        onLogout={handleLogout}
+        onLogout={() => requestSaveAndExit('logout')}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenBackupUpdate={(tab = 'backup') => {
@@ -2379,6 +2435,25 @@ export default function App() {
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {isExitConfirmOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="save-exit-title">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="rounded-full bg-emerald-100 dark:bg-emerald-900/40 p-2 text-emerald-700 dark:text-emerald-300"><HardDriveDownload className="h-5 w-5" /></div>
+              <div className="min-w-0">
+                <h2 id="save-exit-title" className="text-lg font-bold text-slate-900 dark:text-white">Save and Exit?</h2>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Save your latest ledger changes to Neon and verify them before {exitIntent === 'logout' ? 'signing out' : 'closing the app'}.</p>
+              </div>
+            </div>
+            {exitSaveError && <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">{exitSaveError}</p>}
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" disabled={isSavingExit} onClick={() => { setIsExitConfirmOpen(false); setExitSaveError(null); }} className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={isSavingExit} onClick={() => void handleConfirmSaveAndExit()} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">{isSavingExit ? 'Saving and verifying…' : 'Save and Exit'}</button>
+            </div>
           </div>
         </div>
       )}
