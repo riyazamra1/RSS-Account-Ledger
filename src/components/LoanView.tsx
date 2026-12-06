@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { LoanEntry, BankMaster, PaymentMode, ChequePaymentDetails, SRI_LANKA_BANKS } from '../types';
+import { LoanEntry, BankMaster, ChequeEntry, PaymentMode, ChequePaymentDetails, SRI_LANKA_BANKS } from '../types';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { matchesLoan } from '../utils/searchUtils';
 import {
@@ -20,6 +20,7 @@ interface LoanViewProps {
   onDeleteLoan: (id: string) => void;
   onRecordEMIPayment: (loanId: string, emiAmount: number, details: { paymentMode: PaymentMode; bankAccountId?: string; chequeDetails?: ChequePaymentDetails; paymentDate: string }) => void;
   banks?: BankMaster[];
+  cheques?: ChequeEntry[];
   currency: string;
   globalSearch?: string;
 }
@@ -31,6 +32,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
   onDeleteLoan,
   onRecordEMIPayment,
   banks = [],
+  cheques = [],
   currency,
   globalSearch = '',
 }) => {
@@ -45,7 +47,10 @@ export const LoanView: React.FC<LoanViewProps> = ({
   const [emiChequeBank, setEmiChequeBank] = useState<string>(SRI_LANKA_BANKS[0]);
   const [emiChequeBranch, setEmiChequeBranch] = useState('');
   const [emiChequeDate, setEmiChequeDate] = useState(new Date().toISOString().slice(0, 10));
-  const [emiChequeParty, setEmiChequeParty] = useState('');
+  const [emiChequePartyType, setEmiChequePartyType] = useState<'Party' | 'Own Account'>('Party');
+  const [emiPartyChequeId, setEmiPartyChequeId] = useState('');
+  const availablePartyCheques = useMemo(() => cheques.filter((cheque) => cheque.type === 'Received' && cheque.status === 'Pending' && cheque.partyType !== 'Own Account' && !cheque.usedForPayment), [cheques]);
+  const selectedPartyCheque = availablePartyCheques.find((cheque) => cheque.id === emiPartyChequeId);
 
   // EMI Formula: E = P * r * (1 + r)^n / ((1 + r)^n - 1)
   const monthlyRate = calcRate / (12 * 100);
@@ -187,7 +192,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
                   <td className="py-2.5 px-2 text-center whitespace-nowrap no-print">
                     <div className="flex items-center justify-center gap-1">
                       <button
-                        onClick={() => { setPaymentLoan(l); setEmiPaymentMode('Cash'); setEmiBankAccountId(banks[0]?.id || ''); setEmiChequeNo(''); setEmiChequeBranch(''); setEmiChequeParty(l.lenderName); }}
+                        onClick={() => { setPaymentLoan(l); setEmiPaymentMode('Cash'); setEmiBankAccountId(banks[0]?.id || ''); setEmiChequeNo(''); setEmiChequeBranch(''); setEmiChequePartyType('Party'); setEmiPartyChequeId(''); }}
                         className="px-1.5 py-0.5 text-[10px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded hover:bg-emerald-100"
                         title="Record 1 Monthly EMI payment"
                       >
@@ -255,16 +260,20 @@ export const LoanView: React.FC<LoanViewProps> = ({
           <form onSubmit={(event) => {
             event.preventDefault();
             const selectedBank = banks.find((bank) => bank.id === emiBankAccountId);
-            if ((emiPaymentMode === 'Bank Transfer' || emiPaymentMode === 'UPI / Online' || emiPaymentMode === 'Cheque') && !selectedBank) { window.alert('Select a saved company bank account before recording this EMI.'); return; }
-            if (emiPaymentMode === 'Cheque' && (!emiChequeNo.trim() || !emiChequeBranch.trim() || !emiChequeParty.trim())) { window.alert('Enter cheque number, branch, and party / own account.'); return; }
-            const chequeDetails = emiPaymentMode === 'Cheque' ? { chequeNo: emiChequeNo.trim(), bankName: emiChequeBank, branch: emiChequeBranch.trim(), chequeDate: emiChequeDate, partyName: emiChequeParty.trim(), amount: paymentLoan.monthlyEMI, ...(selectedBank ? { bankAccountId: selectedBank.id } : {}) } : undefined;
-            onRecordEMIPayment(paymentLoan.id, paymentLoan.monthlyEMI, { paymentMode: emiPaymentMode, paymentDate: new Date().toISOString().slice(0, 10), ...(selectedBank ? { bankAccountId: selectedBank.id } : {}), ...(chequeDetails ? { chequeDetails } : {}) });
+            if ((emiPaymentMode === 'Bank Transfer' || emiPaymentMode === 'UPI / Online' || (emiPaymentMode === 'Cheque' && emiChequePartyType === 'Own Account')) && !selectedBank) { window.alert('Select a saved company bank account before recording this payment.'); return; }
+            if (emiPaymentMode === 'Cheque' && emiChequePartyType === 'Party' && (!selectedPartyCheque || Math.abs(Number(selectedPartyCheque.amount) - paymentLoan.monthlyEMI) > 0.005)) { window.alert('Select an available party cheque matching the EMI amount.'); return; }
+            if (emiPaymentMode === 'Cheque' && emiChequePartyType === 'Own Account' && (!emiChequeNo.trim() || !emiChequeBranch.trim())) { window.alert('Enter own cheque number and branch.'); return; }
+            const chequeDetails = emiPaymentMode === 'Cheque' ? (emiChequePartyType === 'Party' && selectedPartyCheque ? { chequeNo: selectedPartyCheque.chequeNo, bankName: selectedPartyCheque.bankName, branch: selectedPartyCheque.branch || '', chequeDate: selectedPartyCheque.dueDate || selectedPartyCheque.issueDate, partyName: selectedPartyCheque.partyName, partyType: 'Party' as const, amount: paymentLoan.monthlyEMI, sourceChequeId: selectedPartyCheque.id, usedForParty: paymentLoan.lenderName, ...(selectedPartyCheque.bankAccountId ? { bankAccountId: selectedPartyCheque.bankAccountId } : {}) } : { chequeNo: emiChequeNo.trim(), bankName: emiChequeBank, branch: emiChequeBranch.trim(), chequeDate: emiChequeDate, partyName: 'Own Account', partyType: 'Own Account' as const, amount: paymentLoan.monthlyEMI, ...(selectedBank ? { bankAccountId: selectedBank.id } : {}) }) : undefined;
+            onRecordEMIPayment(paymentLoan.id, paymentLoan.monthlyEMI, { paymentMode: emiPaymentMode, paymentDate: new Date().toISOString().slice(0, 10), ...(selectedBank && (emiPaymentMode !== 'Cheque' || emiChequePartyType === 'Own Account') ? { bankAccountId: selectedBank.id } : {}), ...(chequeDetails ? { chequeDetails } : {}) });
             setPaymentLoan(null);
           }} className="w-full max-w-lg space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
             <div className="flex items-start justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Record EMI Payment</h3><p className="text-xs text-slate-500">{paymentLoan.lenderName} · {paymentLoan.loanNo} · {formatCurrency(paymentLoan.monthlyEMI, currency)}</p></div><button type="button" onClick={() => setPaymentLoan(null)} className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">Close</button></div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Payment Mode<select value={emiPaymentMode} onChange={(event) => setEmiPaymentMode(event.target.value as PaymentMode)} className="mt-1 w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"><option value="Cash">Cash</option><option value="Bank Transfer">Bank Transfer</option><option value="UPI / Online">UPI / Online</option><option value="Cheque">Cheque</option></select></label>
-            {(emiPaymentMode === 'Bank Transfer' || emiPaymentMode === 'UPI / Online' || emiPaymentMode === 'Cheque') && <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Company Bank Account<select required value={emiBankAccountId} onChange={(event) => setEmiBankAccountId(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"><option value="">-- Select Bank Account --</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>)}</select></label>}
-            {emiPaymentMode === 'Cheque' && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><label className="text-xs">Cheque Number<input required value={emiChequeNo} onChange={(event) => setEmiChequeNo(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label><label className="text-xs">Cheque Bank<select value={emiChequeBank} onChange={(event) => setEmiChequeBank(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">{SRI_LANKA_BANKS.map((bank) => <option key={bank} value={bank}>{bank}</option>)}</select></label><label className="text-xs">Branch<input required value={emiChequeBranch} onChange={(event) => setEmiChequeBranch(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label><label className="text-xs">Cheque Date<input type="date" required value={emiChequeDate} onChange={(event) => setEmiChequeDate(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label><label className="text-xs sm:col-span-2">Party / Own Account<input required value={emiChequeParty} onChange={(event) => setEmiChequeParty(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label></div>}
+            {(emiPaymentMode === 'Bank Transfer' || emiPaymentMode === 'UPI / Online' || (emiPaymentMode === 'Cheque' && emiChequePartyType === 'Own Account')) && <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Company Bank Account<select required value={emiBankAccountId} onChange={(event) => setEmiBankAccountId(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"><option value="">-- Select Bank Account --</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>)}</select></label>}
+            {emiPaymentMode === 'Cheque' && <div className="space-y-2 rounded-lg border p-3 dark:border-slate-700">
+              <div className="grid grid-cols-2 gap-2">{(['Party','Own Account'] as const).map((option)=><button key={option} type="button" onClick={()=>{setEmiChequePartyType(option);setEmiPartyChequeId('');}} className={`rounded-md px-3 py-2 text-xs font-semibold ${emiChequePartyType===option?'bg-emerald-600 text-white':'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{option}</button>)}</div>
+              {emiChequePartyType === 'Party' ? <label className="block text-xs">Available Received Party Cheques<select required value={emiPartyChequeId} onChange={(event)=>setEmiPartyChequeId(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800"><option value="">Select a party cheque</option>{availablePartyCheques.map((cheque)=><option key={cheque.id} value={cheque.id}>{cheque.chequeNo} · {cheque.partyName} · {formatCurrency(cheque.amount,currency)}</option>)}</select></label> : <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><label className="text-xs">Cheque Number<input required value={emiChequeNo} onChange={(event) => setEmiChequeNo(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label><label className="text-xs">Cheque Bank<select value={emiChequeBank} onChange={(event) => setEmiChequeBank(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">{SRI_LANKA_BANKS.map((bank) => <option key={bank} value={bank}>{bank}</option>)}</select></label><label className="text-xs">Branch<input required value={emiChequeBranch} onChange={(event) => setEmiChequeBranch(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label><label className="text-xs">Cheque Date<input type="date" required value={emiChequeDate} onChange={(event) => setEmiChequeDate(event.target.value)} className="mt-1 w-full rounded-md border bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800" /></label></div>}
+            </div>}
             <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setPaymentLoan(null)} className="rounded-md border px-3 py-2 text-xs font-semibold dark:border-slate-700">Cancel</button><button type="submit" className="rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Confirm EMI Payment</button></div>
           </form>
         </div>
