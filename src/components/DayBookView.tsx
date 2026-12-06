@@ -150,7 +150,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       paymentMode: qPaymentMode, ...(chequeDetails ? { chequeDetails } : {}),
       remarks: qRemarks.trim() || 'Daily Day Book entry',
     });
-    const matchNum = qVoucher.match(/^(.*?)(\\d+)$/);
+    const matchNum = qVoucher.match(/^(.*?)(\d+)$/);
     setQVoucher(matchNum ? `${matchNum[1]}${Number(matchNum[2]) + 1}` : `VR-${2610 + dayBook.length + 2}`);
     setQParticulars(''); setQTransactionDetails(''); setQParty(''); setQAmount('');
     setQBankAccountId(banks[0]?.id || ''); setQChequeNo(''); setQChequeBranch(''); setQChequeParty(''); setQRemarks('');
