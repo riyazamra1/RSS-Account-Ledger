@@ -13,3 +13,14 @@ contextBridge.exposeInMainWorld('rssUpdater', {
     return () => ipcRenderer.removeListener('rss-updater:status', wrapped);
   },
 });
+
+// Minimal, explicit bridge for the Save & Exit handshake.
+contextBridge.exposeInMainWorld('rssDesktop', {
+  onCloseRequested: (listener) => {
+    if (typeof listener !== 'function') return () => {};
+    const wrapped = () => listener();
+    ipcRenderer.on('rss-window:close-requested', wrapped);
+    return () => ipcRenderer.removeListener('rss-window:close-requested', wrapped);
+  },
+  confirmClose: () => ipcRenderer.send('rss-window:confirm-close'),
+});
