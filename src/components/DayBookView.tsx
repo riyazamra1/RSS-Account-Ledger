@@ -81,6 +81,13 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
   const [isPrintPreview, setIsPrintPreview] = useState(false);
   const [printOrientation, setPrintOrientation] = useState<'portrait' | 'landscape'>('landscape');
   const [hiddenPrintColumns, setHiddenPrintColumns] = useState<string[]>([]);
+  const [companyDetailsToShow, setCompanyDetailsToShow] = useState({ logo: true, name: true, tagline: true, address: true, phone: true, email: true, taxId: true });
+  const companyDetailOptions = [
+    { key: 'logo', label: 'Logo' }, { key: 'name', label: 'Company name' },
+    { key: 'tagline', label: 'Tagline' }, { key: 'address', label: 'Address' },
+    { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' },
+    { key: 'taxId', label: 'Tax / Registration ID' },
+  ] as const;
   const printColumns = [
     { id: 'date', label: 'DATE' }, { id: 'voucher', label: 'VOUCHER' },
     { id: 'particulars', label: 'PARTICULARS' }, { id: 'party', label: 'PARTY NAME' },
@@ -321,15 +328,35 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
           <p className="text-[11px] text-slate-500">Showing {visiblePrintColumns.length} of {printColumns.length} columns.</p>
         </div>
 
+        <div className="no-print rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+          <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">COMPANY DETAILS</h3>
+          <p className="text-[11px] text-slate-500">Choose which company details appear in this preview and its printed PDF.</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {companyDetailOptions.map((option) => (
+              <label key={option.key} className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                <input type="checkbox" checked={companyDetailsToShow[option.key]}
+                  onChange={(event) => setCompanyDetailsToShow((current) => ({ ...current, [option.key]: event.target.checked }))}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
         {/* Printable Sheet Header */}
         <div className="text-center space-y-1 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-center gap-3">
-            <RSSLogo size={36} customLogoUrl={company.logoDataUrl} />
-            <h1 className="text-xl font-bold uppercase text-slate-900 dark:text-slate-100 tracking-wider">
-              {company.name}
-            </h1>
+            {companyDetailsToShow.logo && <RSSLogo size={36} customLogoUrl={company.logoDataUrl} />}
+            {companyDetailsToShow.name && <h1 className="text-xl font-bold uppercase text-slate-900 dark:text-slate-100 tracking-wider">{company.name}</h1>}
           </div>
-          <p className="text-xs text-slate-500">{company.tagline || 'Day Book & Running Cash/Bank Ledger'}</p>
+          {companyDetailsToShow.tagline && <p className="text-xs text-slate-500">{company.tagline || 'Day Book & Running Cash/Bank Ledger'}</p>}
+          {companyDetailsToShow.address && company.address && <p className="text-xs text-slate-500">{company.address}</p>}
+          <div className="text-[11px] text-slate-500">
+            {companyDetailsToShow.phone && company.phone ? `Phone: ${company.phone}` : ''}
+            {companyDetailsToShow.phone && company.phone && companyDetailsToShow.email && company.email ? ' · ' : ''}
+            {companyDetailsToShow.email && company.email ? `Email: ${company.email}` : ''}
+            {companyDetailsToShow.taxId && company.taxId ? ` · Tax / Registration ID: ${company.taxId}` : ''}
+          </div>
           <div className="text-[11px] text-slate-500 font-mono mt-1">
             Generated: {new Date().toLocaleString()} · Filter: {accountTypeFilter} · Records: {filteredEntries.length}
           </div>
@@ -405,6 +432,10 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
               </tr>
             </tfoot>
           </table>
+        </div>
+        <div className="text-center text-[10px] text-slate-500 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="font-semibold">Razeen Smart Solution</div>
+          <div>www.rssledger.shop | www.rssapps.net</div>
         </div>
       </div>
     );
