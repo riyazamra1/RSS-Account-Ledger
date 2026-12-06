@@ -153,6 +153,7 @@ export default function App() {
   const hydratedTenantRef = useRef<string | null>(null);
   const lastServerUpdatedAtRef = useRef<string | null>(null);
   const workspacePollInFlightRef = useRef(false);
+  const staffDirectoryPollInFlightRef = useRef(false);
   const lastWorkspaceDataSnapshotRef = useRef<string | null>(null);
   const [tenantUsers, setTenantUsers] = useState<UserAccount[]>(() => getStoredUsers());
   const [legacyImportAvailable, setLegacyImportAvailable] = useState(false);
@@ -779,59 +780,90 @@ export default function App() {
     if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
     void saveRssCoreWorkspaceKey(currentUser.tenantId, 'currency_v2', currency);
   }, [currentUser, currency]);
-  // Multi-user workspace data sync: check for changes every second while this tab is active.
-  // A single in-flight guard prevents overlapping requests when the network is slow.
+  // Shared company workspace sync: poll Neon every second while the tab is active.
+  // Keep polling even while an entry/settings dialog is open, but defer applying a
+  // remote snapshot until the dialog closes so an in-progress form is not disrupted.
+  // The in-flight guard ensures slow requests can never overlap.
   useEffect(() => {
     const tid = currentUser?.tenantId;
     if (!tid) return;
-    const interval = setInterval(async () => {
-      if (isAddModalOpen || isCompanySettingsOpen || document.visibilityState !== 'visible' || workspacePollInFlightRef.current) return;
+    const pollWorkspace = async () => {
+      if (document.visibilityState !== 'visible' || workspacePollInFlightRef.current) return;
       workspacePollInFlightRef.current = true;
       try {
         const latest = await fetchRssCoreWorkspace(tid);
-        if (latest && latest.tenantId === tid) {
-          // The workspace endpoint may return an empty users placeholder; never clear
-          // the authoritative staff directory with that placeholder.
-          if (Array.isArray(latest.users) && latest.users.length > 0) {
-            setTenantUsers(latest.users);
-          }
-          if (latest.data) {
-            const snapshot = JSON.stringify(latest.data);
-            const dataChanged = lastWorkspaceDataSnapshotRef.current !== null && snapshot !== lastWorkspaceDataSnapshotRef.current;
-            const timestampChanged = Boolean(latest.updatedAt && latest.updatedAt !== lastServerUpdatedAtRef.current);
+        if (latest && latest.tenantId === tid && currentUserRef.current?.tenantId === tid && latest.data) {
+          const snapshot = JSON.stringify(latest.data);
+          const dataChanged = lastWorkspaceDataSnapshotRef.current !== null && snapshot !== lastWorkspaceDataSnapshotRef.current;
+          const timestampChanged = Boolean(latest.updatedAt && latest.updatedAt !== lastServerUpdatedAtRef.current);
+          const hasRemoteChanges = dataChanged || timestampChanged;
+
+          // Do not mark a changed snapshot as consumed while a user is editing.
+          // The next one-second poll applies it automatically after the dialog closes.
+          if (hasRemoteChanges && !isAddModalOpen && !isCompanySettingsOpen) {
+            hydrateWorkspaceData(
+              latest.data,
+              currentUserRef.current.businessName || currentUserRef.current.fullName,
+              currentUserRef.current.email
+            );
             lastWorkspaceDataSnapshotRef.current = snapshot;
             if (latest.updatedAt) lastServerUpdatedAtRef.current = latest.updatedAt;
-            // Individual category writes can change workspace data without advancing
-            // the workspace-level updatedAt value, so compare the returned data too.
-            if (dataChanged || timestampChanged) {
-              hydrateWorkspaceData(
-                latest.data,
-                currentUserRef.current?.businessName || currentUserRef.current?.fullName,
-                currentUserRef.current?.email
-              );
-            }
+          } else if (!hasRemoteChanges || (!isAddModalOpen && !isCompanySettingsOpen)) {
+            lastWorkspaceDataSnapshotRef.current = snapshot;
+            if (latest.updatedAt) lastServerUpdatedAtRef.current = latest.updatedAt;
           }
+
+          // Staff login accounts are loaded from a dedicated endpoint, not the
+          // workspace users placeholder. Refresh them on the same one-second cycle.
         }
       } catch {
-        // A transient network failure should not interrupt the one-second sync loop.
+        // Keep the loop alive through transient network failures.
       } finally {
         workspacePollInFlightRef.current = false;
       }
-    }, 1000);
-    return () => clearInterval(interval);
+    };
+    const interval = setInterval(() => { void pollWorkspace(); }, 1000);
+    const refreshOnFocus = () => { void pollWorkspace(); };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
   }, [currentUser?.tenantId, isAddModalOpen, isCompanySettingsOpen, hydrateWorkspaceData]);
 
-  // Keep the staff directory fresh separately, without adding another request to each 1s data poll.
+  // Staff login directory has its own endpoint; keep it on the same one-second
+  // cadence and protect it from overlapping requests as well.
   useEffect(() => {
-    if (!currentUser?.tenantId) return;
+    const tid = currentUser?.tenantId;
+    if (!tid) return;
     let cancelled = false;
     const refreshStaffDirectory = async () => {
-      const latestStaffUsers = await rssCoreFetchStaffUsers();
-      if (!cancelled && latestStaffUsers.length > 0) setTenantUsers(latestStaffUsers);
+      if (cancelled || document.visibilityState !== 'visible' || staffDirectoryPollInFlightRef.current) return;
+      staffDirectoryPollInFlightRef.current = true;
+      try {
+        const latestStaffUsers = await rssCoreFetchStaffUsers();
+        if (!cancelled && currentUserRef.current?.tenantId === tid && latestStaffUsers.length > 0) {
+          setTenantUsers(latestStaffUsers);
+        }
+      } catch {
+        // Staff refresh is best-effort; the workspace poll remains independent.
+      } finally {
+        staffDirectoryPollInFlightRef.current = false;
+      }
     };
     void refreshStaffDirectory();
-    const interval = setInterval(() => { void refreshStaffDirectory(); }, 15000);
-    return () => { cancelled = true; clearInterval(interval); };
+    const interval = setInterval(() => { void refreshStaffDirectory(); }, 1000);
+    const refreshOnFocus = () => { void refreshStaffDirectory(); };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
   }, [currentUser?.tenantId]);
 
   const currentCashBalance = useMemo(() => {
@@ -1887,6 +1919,7 @@ export default function App() {
   const handleAuthSuccess = async (user: UserAccount) => {
     hydratedTenantRef.current = null;
     lastServerUpdatedAtRef.current = null;
+    lastWorkspaceDataSnapshotRef.current = null;
     setActiveDriveTenant(user.tenantId);
     void restoreGoogleDriveConnection(user.tenantId);
     persistCurrentUser(user);
@@ -2118,6 +2151,7 @@ export default function App() {
     }
     hydratedTenantRef.current = null;
     lastServerUpdatedAtRef.current = null;
+    lastWorkspaceDataSnapshotRef.current = null;
     logoutCurrentUser();
     setActiveDriveTenant(null);
     setTenantUsers([]);
