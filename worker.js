@@ -9,6 +9,40 @@ export default {
     const pathname = incoming.pathname;
     const hostname = incoming.hostname.toLowerCase();
 
+    // The Ledger admin hostname is a private front door to the central RSS Core
+    // administration control plane. Keep its API, OTP, session and admin UI on
+    // one origin while leaving customer and legacy Ledger routes untouched.
+    if (hostname === "admin.rssledger.shop") {
+      const upstream = new URL(request.url);
+      upstream.protocol = "https:";
+      upstream.hostname = "rsscore.cv";
+      upstream.port = "";
+      if (upstream.pathname === "/" || upstream.pathname === "/index.html") {
+        upstream.pathname = "/admin/";
+      }
+      const headers = new Headers(request.headers);
+      headers.set("x-forwarded-host", hostname);
+      headers.set("x-rss-admin-portal", "rss-account-ledger");
+      if (headers.has("origin")) headers.set("origin", "https://rsscore.cv");
+      if (headers.has("referer")) headers.set("referer", "https://rsscore.cv/admin/");
+      const upstreamRequest = new Request(upstream.toString(), {
+        method: request.method,
+        headers,
+        body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
+        redirect: "manual",
+      });
+      const upstreamResponse = await fetch(upstreamRequest);
+      const responseHeaders = new Headers(upstreamResponse.headers);
+      responseHeaders.set("Cache-Control", "no-store");
+      responseHeaders.set("X-Content-Type-Options", "nosniff");
+      responseHeaders.set("Referrer-Policy", "no-referrer");
+      return new Response(upstreamResponse.body, {
+        status: upstreamResponse.status,
+        statusText: upstreamResponse.statusText,
+        headers: responseHeaders,
+      });
+    }
+
     // Keep the legacy URL live while serving the new branded domains.
     // The customer portal keeps /daybook in the address bar; its app shell
     // and API/assets continue using the existing /accounts/ledger base path.
