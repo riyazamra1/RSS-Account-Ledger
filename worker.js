@@ -322,7 +322,12 @@ export default {
             return false;
           }
           const sendResult = await response.json().catch(() => null);
-          const messageId = String(sendResult?.id || sendResult?.message?.id || sendResult?.data?.id || "").trim();
+          const rawMessageId = sendResult?.id || sendResult?.message?.id || sendResult?.data?.id;
+          const messageId = String(
+            typeof rawMessageId === "string"
+              ? rawMessageId
+              : rawMessageId?._serialized || rawMessageId?.id || ""
+          ).trim();
           if (!messageId) {
             console.error("RSS Ledger WhatsApp OTP send response did not include a message ID.");
             return false;
