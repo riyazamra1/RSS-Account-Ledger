@@ -37,6 +37,22 @@ export interface ForgotPasswordLookupResult {
  * Keep the authenticated session across browser refreshes and restarts.
  * The session is removed by explicit logout or when the server rejects its token.
  */
+const AUTH_DEVICE_STORAGE_KEY = 'rss_account_ledger_device_id_v1';
+
+export function getOrCreateLoginDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(AUTH_DEVICE_STORAGE_KEY);
+    if (existing && /^[A-Za-z0-9_-]{20,128}$/.test(existing)) return existing;
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const id = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(AUTH_DEVICE_STORAGE_KEY, id);
+    return id;
+  } catch {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+  }
+}
+
 const AUTH_SESSION_STORAGE_KEY = 'rss_account_ledger_auth_session_v1';
 
 function readPersistedAuthSession(): { token: string; user: UserAccount } | null {
@@ -159,57 +175,55 @@ export async function rssCoreRegister(payload: {
   return { user: data.user, token: data.token || '', recoveryKey: data.recoveryKey || '', emailVerificationRequired: data.emailVerificationRequired, verificationExpiresAt: data.verificationExpiresAt, message: data.message };
 }
 
-export async function rssCoreLogin(
-  identifier: string,
-  password: string
-): Promise<{
-  user?: UserAccount;
-  token?: string;
-  requiresCompanySelection?: boolean;
-  selectionToken?: string;
-  companies?: CompanyLoginChoice[];
+export async function rssCoreLogin(identifier: string, password: string, deviceId: string = getOrCreateLoginDeviceId()): Promise<{
+  user?: UserAccount; token?: string; requiresCompanySelection?: boolean; selectionToken?: string;
+  companies?: CompanyLoginChoice[]; requiresDeviceVerification?: true; challengeId?: string;
+  maskedEmail?: string; expiresInSeconds?: number; message?: string;
 }> {
   const res = await fetch('/accounts/ledger/api/rss-core/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier, password }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, password, deviceId }),
   });
   const data = await parseJsonSafe<{
-    user?: UserAccount;
-    token?: string;
-    requiresCompanySelection?: boolean;
-    selectionToken?: string;
-    companies?: CompanyLoginChoice[];
+    user?: UserAccount; token?: string; requiresCompanySelection?: boolean; selectionToken?: string;
+    companies?: CompanyLoginChoice[]; requiresDeviceVerification?: true; challengeId?: string;
+    maskedEmail?: string; expiresInSeconds?: number; message?: string; error?: string;
   }>(res);
-  if (!res.ok) {
-    throw new Error(data.error || 'Invalid email/username or password.');
-  }
-  if (data.requiresCompanySelection && data.selectionToken && Array.isArray(data.companies) && data.companies.length > 1) {
-    return data;
-  }
-  if (!data.user || !data.token) {
-    throw new Error(data.error || 'Invalid email/username or password.');
-  }
-  inMemoryAuthToken = data.token;
-  inMemoryCurrentUser = data.user;
+  if (!res.ok) throw new Error(data.error || 'Invalid email/username or password.');
+  if (data.requiresDeviceVerification && data.challengeId) return data;
+  if (data.requiresCompanySelection && data.selectionToken && Array.isArray(data.companies) && data.companies.length > 1) return data;
+  if (!data.user || !data.token) throw new Error(data.error || 'Invalid email/username or password.');
+  inMemoryAuthToken = data.token; inMemoryCurrentUser = data.user; persistAuthSession();
   return { user: data.user, token: data.token };
 }
 
-export async function rssCoreSelectCompany(
-  selectionToken: string,
-  staffId: string
-): Promise<{ user: UserAccount; token: string }> {
+export async function rssCoreSelectCompany(selectionToken: string, staffId: string, deviceId: string): Promise<{
+  user?: UserAccount; token?: string; requiresDeviceVerification?: true; challengeId?: string;
+  maskedEmail?: string; expiresInSeconds?: number; message?: string;
+}> {
   const res = await fetch('/accounts/ledger/api/rss-core/select-company', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ selectionToken, staffId }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ selectionToken, staffId, deviceId }),
   });
-  const data = await parseJsonSafe<{ user: UserAccount; token: string }>(res);
-  if (!res.ok || !data.user || !data.token) {
-    throw new Error(data.error || 'Unable to open the selected company.');
-  }
-  inMemoryAuthToken = data.token;
-  inMemoryCurrentUser = data.user;
+  const data = await parseJsonSafe<{
+    user?: UserAccount; token?: string; requiresDeviceVerification?: true; challengeId?: string;
+    maskedEmail?: string; expiresInSeconds?: number; message?: string; error?: string;
+  }>(res);
+  if (!res.ok) throw new Error(data.error || 'Unable to open the selected company.');
+  if (data.requiresDeviceVerification && data.challengeId) return data;
+  if (!data.user || !data.token) throw new Error(data.error || 'Unable to open the selected company.');
+  inMemoryAuthToken = data.token; inMemoryCurrentUser = data.user; persistAuthSession();
+  return { user: data.user, token: data.token };
+}
+
+export async function rssCoreVerifyLoginDeviceOtp(challengeId: string, code: string, deviceId: string): Promise<{ user: UserAccount; token: string }> {
+  const res = await fetch('/accounts/ledger/api/rss-core/verify-login-device', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ challengeId, code, deviceId }),
+  });
+  const data = await parseJsonSafe<{ user?: UserAccount; token?: string; error?: string }>(res);
+  if (!res.ok || !data.user || !data.token) throw new Error(data.error || 'Device verification failed.');
+  inMemoryAuthToken = data.token; inMemoryCurrentUser = data.user; persistAuthSession();
   return { user: data.user, token: data.token };
 }
 

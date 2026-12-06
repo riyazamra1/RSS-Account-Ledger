@@ -210,6 +210,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setError(null);
     try {
       const result = await rssCoreLogin(targetUser.username, loginPassword);
+      if (result.requiresDeviceVerification) {
+        throw new Error('This Admin account needs a new-device verification code. Sign out and use the main Sign In screen to verify this device.');
+      }
       if (!result.user) {
         throw new Error(
           'This account has access to multiple company ledgers. Sign out and sign in again to choose the company.'
