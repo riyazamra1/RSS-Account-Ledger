@@ -2291,7 +2291,13 @@ export default function App() {
     !isUpdateVersionDismissed(updateState.latestVersion);
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div
+      className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
+      onKeyDownCapture={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLInputElement && target.type === 'number' && ['e', 'E', '+', '-'].includes(event.key)) event.preventDefault();
+      }}
+    >
       {/* 1. Header (Adhering to Top Bar Contract) */}
       <Header
         company={company}
