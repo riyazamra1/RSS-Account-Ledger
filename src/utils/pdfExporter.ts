@@ -135,10 +135,21 @@ export type PrintableDocument =
   | { type: 'historyReport'; data: HistoryReportPdfPayload }
   | { type: 'entityStatement'; data: EntityStatementPdfPayload };
 
+export interface PdfCompanyDetailsOptions {
+  logo?: boolean;
+  name?: boolean;
+  tagline?: boolean;
+  address?: boolean;
+  phone?: boolean;
+  email?: boolean;
+  taxId?: boolean;
+}
+
 export interface PdfGenerationOptions {
   orientation?: PdfOrientation;
   paperSize?: PdfPaperSize;
   showEmptyColumns?: boolean;
+  companyDetails?: PdfCompanyDetailsOptions;
 }
 
 export interface GeneratedPdfResult {
@@ -330,10 +341,21 @@ function drawCompanyLetterhead(
   company: CompanyProfile,
   badge: string,
   refNo: string,
-  dateStr: string
+  dateStr: string,
+  companyDetails?: PdfCompanyDetailsOptions
 ): number {
   const pageW = pdf.internal.pageSize.getWidth();
   const margin = 14;
+  const show = {
+    logo: true,
+    name: true,
+    tagline: true,
+    address: true,
+    phone: true,
+    email: true,
+    taxId: true,
+    ...companyDetails,
+  };
 
   // Top dark accent bar + emerald rule
   pdf.setFillColor(...RGB.slate900);
@@ -341,75 +363,89 @@ function drawCompanyLetterhead(
   pdf.setFillColor(...RGB.emerald600);
   pdf.rect(0, 5, pageW, 1.2, 'F');
 
-  // Company Profile Logo Image (or Vector RSS Account Ledger Emblem) on Top Left
   const logoMaxWidth = 27;
   const logoMaxHeight = 13.5;
   const logoX = margin;
   const logoY = 9.5;
-  let drewCustomLogo = false;
-  if (company.logoDataUrl && company.logoDataUrl.startsWith('data:image/')) {
-    try {
-      const format = company.logoDataUrl.includes('image/jpeg') || company.logoDataUrl.includes('image/jpg')
-        ? 'JPEG'
-        : company.logoDataUrl.includes('image/webp')
-        ? 'WEBP'
-        : 'PNG';
-      const imageInfo = pdf.getImageProperties(company.logoDataUrl);
-      const scale = Math.min(logoMaxWidth / imageInfo.width, logoMaxHeight / imageInfo.height);
-      const imageWidth = imageInfo.width * scale;
-      const imageHeight = imageInfo.height * scale;
-      pdf.addImage(company.logoDataUrl, format, logoX, logoY + (logoMaxHeight - imageHeight) / 2, imageWidth, imageHeight, undefined, 'FAST');
-      drewCustomLogo = true;
-    } catch {
-      drewCustomLogo = false;
+  if (show.logo) {
+    let drewCustomLogo = false;
+    if (company.logoDataUrl && company.logoDataUrl.startsWith('data:image/')) {
+      try {
+        const format = company.logoDataUrl.includes('image/jpeg') || company.logoDataUrl.includes('image/jpg')
+          ? 'JPEG'
+          : company.logoDataUrl.includes('image/webp')
+          ? 'WEBP'
+          : 'PNG';
+        const imageInfo = pdf.getImageProperties(company.logoDataUrl);
+        const scale = Math.min(logoMaxWidth / imageInfo.width, logoMaxHeight / imageInfo.height);
+        const imageWidth = imageInfo.width * scale;
+        const imageHeight = imageInfo.height * scale;
+        pdf.addImage(company.logoDataUrl, format, logoX, logoY + (logoMaxHeight - imageHeight) / 2, imageWidth, imageHeight, undefined, 'FAST');
+        drewCustomLogo = true;
+      } catch {
+        drewCustomLogo = false;
+      }
+    }
+    if (!drewCustomLogo) {
+      pdf.setFillColor(6, 78, 59);
+      pdf.setDrawColor(...RGB.emerald600);
+      pdf.roundedRect(logoX, logoY, logoMaxWidth, logoMaxHeight, 2, 2, 'FD');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8);
+      pdf.setTextColor(...RGB.white);
+      pdf.text('RAZEEN SMART SOLUTION', logoX + logoMaxWidth / 2, logoY + 7.5, { align: 'center' });
     }
   }
-  if (!drewCustomLogo) {
-    pdf.setFillColor(6, 78, 59);
-    pdf.setDrawColor(...RGB.emerald600);
-    pdf.roundedRect(logoX, logoY, logoMaxWidth, logoMaxHeight, 2, 2, 'FD');
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
-    pdf.setTextColor(...RGB.white);
-    pdf.text('RAZEEN SMART SOLUTION', logoX + logoMaxWidth / 2, logoY + 7.5, { align: 'center' });
-  }
 
-  // Left: Company details (shifted beside RSS emblem)
-  const textX = margin + logoMaxWidth + 4;
+  const textX = margin + (show.logo ? logoMaxWidth + 4 : 0);
+  const maxTextWidth = Math.max(35, pageW - margin - textX - 58);
   let y = 14.5;
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(15);
-  pdf.setTextColor(...RGB.slate900);
-  pdf.text((company.name || 'RSS Account Ledger').toUpperCase(), textX, y);
 
-  y += 4.6;
+  if (show.name && company.name) {
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(15);
+    pdf.setTextColor(...RGB.slate900);
+    const lines = pdf.splitTextToSize(company.name.toUpperCase(), maxTextWidth);
+    pdf.text(lines, textX, y);
+    y += Math.max(4.6, lines.length * 4.6);
+  }
+
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8.2);
-  pdf.setTextColor(...RGB.slate700);
-  if (company.tagline) {
-    pdf.text(company.tagline, textX, y);
-    y += 3.8;
+  if (show.tagline && company.tagline) {
+    pdf.setFontSize(8.2);
+    pdf.setTextColor(...RGB.slate700);
+    const lines = pdf.splitTextToSize(company.tagline, maxTextWidth);
+    pdf.text(lines, textX, y);
+    y += lines.length * 3.8;
   }
 
-  pdf.setFontSize(7.8);
-  pdf.setTextColor(...RGB.slate500);
-  if (company.address) {
-    pdf.text(company.address, textX, y);
-    y += 3.6;
+  if (show.address && company.address) {
+    pdf.setFontSize(7.8);
+    pdf.setTextColor(...RGB.slate500);
+    const lines = pdf.splitTextToSize(company.address, maxTextWidth);
+    pdf.text(lines, textX, y);
+    y += lines.length * 3.6;
   }
+
   const contactParts = [
-    company.phone ? `Phone: ${company.phone}` : '',
-    company.email ? `Email: ${company.email}` : '',
+    show.phone && company.phone ? `Phone: ${company.phone}` : '',
+    show.email && company.email ? `Email: ${company.email}` : '',
   ].filter(Boolean);
   if (contactParts.length > 0) {
-    pdf.text(contactParts.join('  |  '), textX, y);
-    y += 3.6;
+    pdf.setFontSize(7.8);
+    pdf.setTextColor(...RGB.slate500);
+    const lines = pdf.splitTextToSize(contactParts.join('  |  '), maxTextWidth);
+    pdf.text(lines, textX, y);
+    y += lines.length * 3.6;
   }
-  if (company.taxId) {
+
+  if (show.taxId && company.taxId) {
     pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.8);
     pdf.setTextColor(...RGB.slate700);
-    pdf.text(company.taxId, textX, y);
-    y += 3.6;
+    const lines = pdf.splitTextToSize(company.taxId, maxTextWidth);
+    pdf.text(lines, textX, y);
+    y += lines.length * 3.6;
   }
 
   // Right: Document Badge & Reference
@@ -527,7 +563,6 @@ function drawSignatureFooter(
 
 function addPageFooters(pdf: jsPDF, company: CompanyProfile, footerLogoDataUrl?: string) {
   const pageCount = pdf.getNumberOfPages();
-  const generatedOn = formatDate(new Date().toISOString().slice(0, 10));
 
   for (let p = 1; p <= pageCount; p++) {
     pdf.setPage(p);
@@ -537,39 +572,39 @@ function addPageFooters(pdf: jsPDF, company: CompanyProfile, footerLogoDataUrl?:
 
     pdf.setDrawColor(...RGB.slate200);
     pdf.setLineWidth(0.25);
-    pdf.line(margin, pageH - 12, pageW - margin, pageH - 12);
+    pdf.line(margin, pageH - 14, pageW - margin, pageH - 14);
 
     let footerTextX = margin;
     if (footerLogoDataUrl) {
       try {
         const info = pdf.getImageProperties(footerLogoDataUrl);
-        const maxW = 28;
-        const maxH = 6.5;
+        const maxW = 25;
+        const maxH = 8;
         const scale = Math.min(maxW / info.width, maxH / info.height);
         const w = info.width * scale;
         const h = info.height * scale;
-        pdf.addImage(footerLogoDataUrl, 'PNG', margin, pageH - 10 + (maxH - h) / 2, w, h, undefined, 'FAST');
+        const format = footerLogoDataUrl.includes('image/jpeg') || footerLogoDataUrl.includes('image/jpg')
+          ? 'JPEG'
+          : footerLogoDataUrl.includes('image/webp')
+          ? 'WEBP'
+          : 'PNG';
+        pdf.addImage(footerLogoDataUrl, format, margin, pageH - 13 + (maxH - h) / 2, w, h, undefined, 'FAST');
         footerTextX = margin + w + 3;
       } catch {
         footerTextX = margin;
       }
     }
+
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.2);
     pdf.setTextColor(...RGB.emerald700);
-    pdf.text('Razeen Smart Solution', footerTextX, pageH - 7.5);
-    const rssBrandWidth = pdf.getTextWidth('Razeen Smart Solution');
+    pdf.text('Razeen Smart Solution', footerTextX, pageH - 9.2);
+
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7);
     pdf.setTextColor(...RGB.slate500);
-    pdf.text(
-      `  ·  RSS Account Ledger (${company.name})  ·  Generated ${generatedOn}`,
-      footerTextX + rssBrandWidth,
-      pageH - 7.5
-    );
-    pdf.text(`Page ${p} of ${pageCount}`, pageW - margin, pageH - 7.5, {
-      align: 'right',
-    });
+    pdf.text('www.rssledger.shop  |  www.rssapps.net', pageW / 2, pageH - 4, { align: 'center' });
+    pdf.text(`Page ${p} of ${pageCount}`, pageW - margin, pageH - 9.2, { align: 'right' });
   }
 }
 
@@ -605,7 +640,7 @@ export function buildPdfInstance(
   const margin = 14;
   const pageW = pdf.internal.pageSize.getWidth();
   const contentW = pageW - margin * 2;
-  let y = drawCompanyLetterhead(pdf, company, meta.badge, meta.refNo, meta.dateStr);
+  let y = drawCompanyLetterhead(pdf, company, meta.badge, meta.refNo, meta.dateStr, options?.companyDetails);
 
   // =========================================================================
   // 1. DAY BOOK PAYMENT / RECEIPT VOUCHER
@@ -1854,7 +1889,7 @@ export async function generateAndSavePdf(
   };
   const [documentLogo, footerLogo] = await Promise.all([
     loadLogoDataUrl('rss_account_ledger_logo_only.png'),
-    loadLogoDataUrl('rss_account_ledger_logo.png'),
+    loadLogoDataUrl('razeen_smart_solution_logo.png'),
   ]);
   const pdfCompany = documentLogo ? { ...company, logoDataUrl: documentLogo } : company;
   const pdf = buildPdfInstance(doc, pdfCompany, currency, options, footerLogo);

@@ -6,6 +6,7 @@ import {
   PdfOrientation,
   PdfPaperSize,
   GeneratedPdfResult,
+  PdfCompanyDetailsOptions,
   generateAndSavePdf,
   getDefaultOrientation,
   getDocumentMeta,
@@ -49,6 +50,24 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showEmptyColumns, setShowEmptyColumns] = useState(false);
+  const [companyDetailsToShow, setCompanyDetailsToShow] = useState<PdfCompanyDetailsOptions>({
+    logo: true,
+    name: true,
+    tagline: true,
+    address: true,
+    phone: true,
+    email: true,
+    taxId: true,
+  });
+  const companyDetailOptions: Array<{ key: keyof PdfCompanyDetailsOptions; label: string }> = [
+    { key: 'logo', label: 'Logo' },
+    { key: 'name', label: 'Company name' },
+    { key: 'tagline', label: 'Tagline' },
+    { key: 'address', label: 'Address' },
+    { key: 'phone', label: 'Phone' },
+    { key: 'email', label: 'Email' },
+    { key: 'taxId', label: 'Tax / Registration ID' },
+  ];
 
   // Sync default orientation and clear stale download state when document changes
   useEffect(() => {
@@ -129,6 +148,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
         orientation,
         paperSize,
         showEmptyColumns,
+        companyDetails: companyDetailsToShow,
       });
       setPdfResult((prev) => {
         if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
@@ -307,6 +327,24 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
           </div>
         </div>
 
+        <div className="no-print px-5 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
+          <span className="font-semibold text-slate-700 whitespace-nowrap">Company details in PDF:</span>
+          {companyDetailOptions.map((option) => (
+            <label key={option.key} className="inline-flex items-center gap-1.5 text-slate-600 cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={companyDetailsToShow[option.key] ?? true}
+                onChange={(e) => setCompanyDetailsToShow((current) => ({
+                  ...current,
+                  [option.key]: e.target.checked,
+                }))}
+                className="accent-emerald-600"
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+
         {/* Post-Export Ready Bar with Direct Download & Shareable Link (Hidden when printing) */}
         {pdfResult && (
           <div className="no-print px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
@@ -364,20 +402,34 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
         >
           {/* Official Company Letterhead */}
           <div className="border-b-2 border-slate-900 pb-4 flex flex-col sm:flex-row justify-between items-start gap-4">
-            <div className="flex items-start gap-3">
-              <RSSLogo size={42} className="shrink-0 mt-0.5" customLogoUrl={company.logoDataUrl} />
-              <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
-                  {company.name}
-                </h1>
-                <p className="text-slate-600 text-xs mt-0.5">{company.tagline}</p>
-                <p className="text-slate-500 text-[11px] mt-1">{company.address}</p>
-                <p className="text-slate-500 text-[11px]">
-                  Phone: {company.phone} · Email: {company.email}
-                </p>
-                <p className="text-slate-700 font-mono text-[11px] font-semibold mt-0.5">
-                  {company.taxId}
-                </p>
+            <div className="flex items-start gap-3 min-w-0">
+              {companyDetailsToShow.logo && (
+                <RSSLogo size={42} className="shrink-0 mt-0.5" customLogoUrl={company.logoDataUrl} />
+              )}
+              <div className="min-w-0">
+                {companyDetailsToShow.name && (
+                  <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
+                    {company.name}
+                  </h1>
+                )}
+                {companyDetailsToShow.tagline && company.tagline && (
+                  <p className="text-slate-600 text-xs mt-0.5">{company.tagline}</p>
+                )}
+                {companyDetailsToShow.address && company.address && (
+                  <p className="text-slate-500 text-[11px] mt-1">{company.address}</p>
+                )}
+                {(companyDetailsToShow.phone && company.phone || companyDetailsToShow.email && company.email) && (
+                  <p className="text-slate-500 text-[11px]">
+                    {companyDetailsToShow.phone && company.phone ? `Phone: ${company.phone}` : ''}
+                    {companyDetailsToShow.phone && company.phone && companyDetailsToShow.email && company.email ? ' · ' : ''}
+                    {companyDetailsToShow.email && company.email ? `Email: ${company.email}` : ''}
+                  </p>
+                )}
+                {companyDetailsToShow.taxId && company.taxId && (
+                  <p className="text-slate-700 font-mono text-[11px] font-semibold mt-0.5">
+                    {company.taxId}
+                  </p>
+                )}
               </div>
             </div>
             <div className="sm:text-right shrink-0">
@@ -1758,11 +1810,16 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
           )}
 
           {/* Razeen Smart Solution Document Branding Footer */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
-            <span>
-              <strong className="text-emerald-700 font-bold">Razeen Smart Solution</strong> · RSS Account Ledger ({company.name})
-            </span>
-            <span className="font-mono">Official Accounting Record</span>
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-[10px] text-slate-500 print-break-inside-avoid">
+            <div className="flex items-center gap-2">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/razeen_smart_solution_logo.png`}
+                alt="Razeen Smart Solution"
+                className="h-8 w-auto max-w-[112px] object-contain"
+              />
+              <strong className="text-emerald-700 font-bold">Razeen Smart Solution</strong>
+            </div>
+            <span className="font-mono text-slate-600">www.rssledger.shop | www.rssapps.net</span>
           </div>
         </div>
       </div>
