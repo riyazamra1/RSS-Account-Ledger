@@ -206,7 +206,7 @@ export const PurchaseView: React.FC<PurchaseViewProps> = ({
                     <div className="flex items-center justify-center gap-1">
                       {p.balanceDue > 0 && (
                         <button
-                          onClick={() => onUpdatePayment(p.id, p.totalAmount)}
+                          onClick={() => onEditPurchase ? onEditPurchase(p) : onUpdatePayment(p.id, p.totalAmount)}
                           className="px-1.5 py-0.5 text-[10px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded hover:bg-emerald-100"
                           title="Settle full bill"
                         >

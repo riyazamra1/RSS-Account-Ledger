@@ -217,7 +217,7 @@ export const SalesView: React.FC<SalesViewProps> = ({
                     <div className="flex items-center justify-center gap-1">
                       {item.balanceDue > 0 && (
                         <button
-                          onClick={() => onUpdatePayment(item.id, item.totalAmount)}
+                          onClick={() => onEditSales ? onEditSales(item) : onUpdatePayment(item.id, item.totalAmount)}
                           className="px-1.5 py-0.5 text-[10px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded hover:bg-emerald-100"
                           title="Settle full balance"
                         >

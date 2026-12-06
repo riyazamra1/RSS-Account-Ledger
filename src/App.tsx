@@ -2219,13 +2219,41 @@ export default function App() {
   };
 
   const handleUpdateSales = (updated: SalesEntry) => {
+    const previous = sales.find((s) => s.id === updated.id);
+    const receivedDelta = Math.max(0, updated.amountPaid - (previous?.amountPaid || 0));
     setSales((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    if (receivedDelta > 0) {
+      if (updated.paymentMode === 'Cheque') registerPaymentCheque(updated.chequeDetails, 'Received', receivedDelta, updated.invoiceNo);
+      else setDayBook((prev) => [...prev, {
+        id: `db-rec-edit-${updated.id}-${updated.amountPaid}`, date: new Date().toISOString().slice(0,10),
+        voucherNo: `REC-${updated.invoiceNo}`, particulars: `Customer payment received against ${updated.invoiceNo}`,
+        partyName: updated.customerName, accountType: 'Customer Receipt',
+        cashIn: updated.paymentMode === 'Cash' || !updated.paymentMode ? receivedDelta : 0, cashOut: 0,
+        bankIn: updated.paymentMode === 'Bank Transfer' || updated.paymentMode === 'UPI / Online' ? receivedDelta : 0, bankOut: 0,
+        ...(updated.bankAccountId ? { bankAccountId: updated.bankAccountId } : {}),
+        remarks: `Invoice settlement via ${updated.paymentMode || 'Cash'}`, transactionDetails: `Customer Payment · Invoice ${updated.invoiceNo}`,
+      }]);
+    }
     logActivity('UPDATE', 'Sales', `Updated sales invoice for ${updated.itemsDescription}`, updated.customerName, updated.invoiceNo, updated.totalAmount);
     showToast(`Sales invoice ${updated.invoiceNo} updated.`);
   };
 
   const handleUpdatePurchase = (updated: PurchaseEntry) => {
+    const previous = purchases.find((p) => p.id === updated.id);
+    const paidDelta = Math.max(0, updated.amountPaid - (previous?.amountPaid || 0));
     setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    if (paidDelta > 0) {
+      if (updated.paymentMode === 'Cheque') registerPaymentCheque(updated.chequeDetails, 'Issued', paidDelta, updated.billNo);
+      else setDayBook((prev) => [...prev, {
+        id: `db-pur-edit-${updated.id}-${updated.amountPaid}`, date: new Date().toISOString().slice(0,10),
+        voucherNo: `PMT-${updated.billNo}`, particulars: `Supplier payment against ${updated.billNo}`,
+        partyName: updated.supplierName, accountType: 'Vendor Payment',
+        cashIn: 0, cashOut: updated.paymentMode === 'Cash' ? paidDelta : 0,
+        bankIn: 0, bankOut: updated.paymentMode === 'Bank Transfer' || updated.paymentMode === 'UPI / Online' ? paidDelta : 0,
+        ...(updated.bankAccountId ? { bankAccountId: updated.bankAccountId } : {}),
+        remarks: `Bill settlement via ${updated.paymentMode}`, transactionDetails: `Supplier Payment · Bill ${updated.billNo}`,
+      }]);
+    }
     logActivity('UPDATE', 'Purchases', `Updated purchase bill for ${updated.itemsDescription}`, updated.supplierName, updated.billNo, updated.totalAmount);
     showToast(`Purchase bill ${updated.billNo} updated.`);
   };

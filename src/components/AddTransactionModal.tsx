@@ -386,6 +386,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       if (editingRecord) {
         setActiveTab(editingRecord.type);
         const d = editingRecord.data;
+        setSharedPaymentMode(d.paymentMode || 'Cash');
+        setPaymentBankAccountId(d.bankAccountId || d.chequeDetails?.bankAccountId || '');
+        setPaymentChequeNo(d.chequeDetails?.chequeNo || '');
+        setPaymentChequeBank(d.chequeDetails?.bankName || SRI_LANKA_BANKS[0]);
+        setPaymentChequeBranch(d.chequeDetails?.branch || '');
+        setPaymentChequeDate(d.chequeDetails?.chequeDate || todayStr);
+        setPaymentChequeParty(d.chequeDetails?.partyName || '');
         if (editingRecord.type === 'daybook') {
           setDbDate(d.date || todayStr);
           setDbVoucher(d.voucherNo || '');
@@ -472,6 +479,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       }
 
       setActiveTab(resolveFormTab(defaultTab));
+      setSharedPaymentMode('Cash'); setPaymentBankAccountId(banks[0]?.id || '');
+      setPaymentChequeNo(''); setPaymentChequeBank(SRI_LANKA_BANKS[0]); setPaymentChequeBranch('');
+      setPaymentChequeDate(todayStr); setPaymentChequeParty('');
       setDbCustomPartyMode(false);
       setDbBankAccountId(banks[0]?.id || '');
       setSlCustomCustomerMode(false);
