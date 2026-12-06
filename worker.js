@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
-const APP_VERSION = "2.0.5";
+const APP_VERSION = "2.0.6";
 const BASE_PATH = "/accounts/ledger";
 
 export default {
