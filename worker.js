@@ -56,11 +56,15 @@ export default {
         const sql = neon(connectionString);
         await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_workspaces (customer_id TEXT PRIMARY KEY, data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
         await sql.query("ALTER TABLE rss_account_ledger_workspaces ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
-        // SELECT-only checks can report healthy even when the database role cannot write.
-        await sql.query("CREATE TABLE IF NOT EXISTS rss_account_ledger_health_checks (check_id TEXT PRIMARY KEY, checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-        const writeCheck = await sql.query("INSERT INTO rss_account_ledger_health_checks (check_id, checked_at) VALUES ('rss-account-ledger', NOW()) ON CONFLICT (check_id) DO UPDATE SET checked_at = NOW() RETURNING check_id");
-        const readCheck = await sql.query("SELECT check_id FROM rss_account_ledger_health_checks WHERE check_id = 'rss-account-ledger' LIMIT 1");
-        if (!writeCheck?.[0]?.check_id || !readCheck?.[0]?.check_id) throw new Error("Neon write/read verification failed");
+        // Verify write/read/delete against the exact workspace table used for ledger data.
+        const healthCustomerId = "__rss_ledger_health_check__" + crypto.randomUUID();
+        const healthPayload = JSON.stringify({ healthCheck: true, checkedAt: new Date().toISOString() });
+        const writeCheck = await sql.query("INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) RETURNING customer_id, data", [healthCustomerId, healthPayload]);
+        const readCheck = await sql.query("SELECT customer_id, data FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [healthCustomerId]);
+        if (writeCheck?.[0]?.customer_id !== healthCustomerId || readCheck?.[0]?.customer_id !== healthCustomerId || readCheck?.[0]?.data?.healthCheck !== true) {
+          throw new Error("Neon workspace write/read verification failed");
+        }
+        await sql.query("DELETE FROM rss_account_ledger_workspaces WHERE customer_id = $1", [healthCustomerId]);
         return Response.json({
           status: "ok",
           app: "RSS Account Ledger",
