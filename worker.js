@@ -321,7 +321,43 @@ export default {
             console.error("RSS Ledger WhatsApp OTP delivery failed:", response.status);
             return false;
           }
-          return true;
+          const sendResult = await response.json().catch(() => null);
+          const messageId = String(sendResult?.id || sendResult?.message?.id || sendResult?.data?.id || "").trim();
+          if (!messageId) {
+            console.error("RSS Ledger WhatsApp OTP send response did not include a message ID.");
+            return false;
+          }
+
+          // A successful sendText HTTP response only confirms WAHA accepted the
+          // request. Confirm delivery to the recipient's device before suppressing
+          // the email fallback. ACK 2 = DEVICE; ACK -1 = ERROR.
+          const encodedChatId = encodeURIComponent(internationalPhone + "@c.us");
+          const encodedMessageId = encodeURIComponent(messageId);
+          const ackDeadline = Date.now() + 12000;
+          while (Date.now() < ackDeadline) {
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            try {
+              const ackResponse = await fetch(
+                baseUrl + "/api/" + encodeURIComponent(session) + "/chats/" + encodedChatId + "/messages/" + encodedMessageId,
+                { method: "GET", headers: { "X-Api-Key": apiKey, "Accept": "application/json" } }
+              );
+              if (!ackResponse.ok) continue;
+              const message = await ackResponse.json().catch(() => null);
+              const ack = Number(message?.ack ?? message?.payload?.ack);
+              const ackName = String(message?.ackName || message?.payload?.ackName || "").toUpperCase();
+              if (ack >= 2 || ackName === "DEVICE" || ackName === "READ" || ackName === "PLAYED") {
+                return true;
+              }
+              if (ack === -1 || ackName === "ERROR") {
+                console.error("RSS Ledger WhatsApp OTP was rejected by WhatsApp delivery.");
+                return false;
+              }
+            } catch {
+              // A transient status lookup failure is not proof of delivery.
+            }
+          }
+          console.error("RSS Ledger WhatsApp OTP delivery was not confirmed before timeout; using email fallback.");
+          return false;
         } catch (error) {
           console.error("RSS Ledger WhatsApp OTP request failed:", String(error).slice(0, 180));
           return false;
