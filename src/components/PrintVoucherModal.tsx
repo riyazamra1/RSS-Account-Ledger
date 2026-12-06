@@ -1022,7 +1022,6 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                       <td className="py-1.5 px-2" colSpan={showDayBookParty ? 2 : 1}>
                         Opening Cash &amp; Bank Reserves
                       </td>
-                      {showDayBookParty && <td className="py-1.5 px-2"></td>}
                       {showCashIn && <td className="py-1.5 px-2 text-right">—</td>}
                       {showCashOut && <td className="py-1.5 px-2 text-right">—</td>}
                       {showCashBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
