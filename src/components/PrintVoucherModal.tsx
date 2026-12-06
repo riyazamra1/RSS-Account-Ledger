@@ -48,6 +48,7 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
   const [pdfResult, setPdfResult] = useState<GeneratedPdfResult | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showEmptyColumns, setShowEmptyColumns] = useState(false);
 
   // Sync default orientation and clear stale download state when document changes
   useEffect(() => {
@@ -97,6 +98,20 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
     documentData.type === 'executiveReport' ||
     documentData.type === 'historyReport' ||
     documentData.type === 'entityStatement';
+
+  const dayBookData = documentData.type === 'dayBookReport' ? documentData.data : null;
+  const dayBookRows = dayBookData?.rows || [];
+  const hasDayBookValue = (key: 'cashIn' | 'cashOut' | 'bankIn' | 'bankOut') =>
+    dayBookRows.some((row) => Number(row[key] || 0) !== 0);
+  const hasDayBookBalance = (key: 'calculatedCashBal' | 'calculatedBankBal', opening: number, closing: number) =>
+    opening !== 0 || closing !== 0 || dayBookRows.some((row) => Number(row[key] || 0) !== 0);
+  const showDayBookParty = showEmptyColumns || dayBookRows.some((row) => Boolean(row.partyName?.trim()));
+  const showCashIn = showEmptyColumns || hasDayBookValue('cashIn');
+  const showCashOut = showEmptyColumns || hasDayBookValue('cashOut');
+  const showCashBal = showEmptyColumns || Boolean(dayBookData && hasDayBookBalance('calculatedCashBal', dayBookData.openingCash, dayBookData.closingCash));
+  const showBankIn = showEmptyColumns || hasDayBookValue('bankIn');
+  const showBankOut = showEmptyColumns || hasDayBookValue('bankOut');
+  const showBankBal = showEmptyColumns || Boolean(dayBookData && hasDayBookBalance('calculatedBankBal', dayBookData.openingBank, dayBookData.closingBank));
 
   const handlePrint = () => {
     onPrinted?.(meta.title);
@@ -213,6 +228,18 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
               <option value="a4">A4</option>
               <option value="letter">Letter</option>
             </select>
+
+            {documentData.type === 'dayBookReport' && (
+              <label className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={showEmptyColumns}
+                  onChange={(e) => setShowEmptyColumns(e.target.checked)}
+                  className="accent-emerald-600"
+                />
+                Show empty columns
+              </label>
+            )}
 
             {/* Orientation Segmented Switch */}
             <div
@@ -979,32 +1006,33 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                       <th className="py-2 px-2">Date</th>
                       <th className="py-2 px-2">Voucher #</th>
                       <th className="py-2 px-2">Particulars</th>
-                      <th className="py-2 px-2">Party</th>
-                      <th className="py-2 px-2 text-right">Cash In</th>
-                      <th className="py-2 px-2 text-right">Cash Out</th>
-                      <th className="py-2 px-2 text-right">Cash Bal</th>
-                      <th className="py-2 px-2 text-right">Bank In</th>
-                      <th className="py-2 px-2 text-right">Bank Out</th>
-                      <th className="py-2 px-2 text-right">Bank Bal</th>
+                      {showDayBookParty && <th className="py-2 px-2">Party</th>}
+                      {showCashIn && <th className="py-2 px-2 text-right">Cash In</th>}
+                      {showCashOut && <th className="py-2 px-2 text-right">Cash Out</th>}
+                      {showCashBal && <th className="py-2 px-2 text-right">Cash Bal</th>}
+                      {showBankIn && <th className="py-2 px-2 text-right">Bank In</th>}
+                      {showBankOut && <th className="py-2 px-2 text-right">Bank Out</th>}
+                      {showBankBal && <th className="py-2 px-2 text-right">Bank Bal</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     <tr className="bg-slate-50 italic text-slate-600">
                       <td className="py-1.5 px-2">—</td>
                       <td className="py-1.5 px-2 font-mono font-semibold">OPENING</td>
-                      <td className="py-1.5 px-2" colSpan={2}>
+                      <td className="py-1.5 px-2" colSpan={showDayBookParty ? 2 : 1}>
                         Opening Cash &amp; Bank Reserves
                       </td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
+                      {showDayBookParty && <td className="py-1.5 px-2"></td>}
+                      {showCashIn && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showCashOut && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showCashBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
                         {formatCurrency(documentData.data.openingCash, currency)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right">—</td>
-                      <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
+                      </td>}
+                      {showBankIn && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showBankOut && <td className="py-1.5 px-2 text-right">—</td>}
+                      {showBankBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-slate-900">
                         {formatCurrency(documentData.data.openingBank, currency)}
-                      </td>
+                      </td>}
                     </tr>
                     {documentData.data.rows.map((row) => (
                       <tr key={row.id} className="even:bg-slate-50/70">
@@ -1015,52 +1043,52 @@ export const PrintVoucherModal: React.FC<PrintVoucherModalProps> = ({
                           {row.voucherNo}
                         </td>
                         <td className="py-1.5 px-2 max-w-[200px] truncate">{row.particulars}</td>
-                        <td className="py-1.5 px-2 whitespace-nowrap">{row.partyName}</td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                        {showDayBookParty && <td className="py-1.5 px-2 whitespace-nowrap">{row.partyName}</td>}
+                        {showCashIn && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                           {row.cashIn > 0 ? formatCurrency(row.cashIn, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
+                        </td>}
+                        {showCashOut && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
                           {row.cashOut > 0 ? formatCurrency(row.cashOut, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                        </td>}
+                        {showCashBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                           {formatCurrency(row.calculatedCashBal, currency)}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                        </td>}
+                        {showBankIn && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                           {row.bankIn > 0 ? formatCurrency(row.bankIn, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
+                        </td>}
+                        {showBankOut && <td className="py-1.5 px-2 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">
                           {row.bankOut > 0 ? formatCurrency(row.bankOut, currency) : '—'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                        </td>}
+                        {showBankBal && <td className="py-1.5 px-2 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                           {formatCurrency(row.calculatedBankBal, currency)}
-                        </td>
+                        </td>}
                       </tr>
                     ))}
                   </tbody>
                   <tfoot className="bg-slate-100 font-bold border-t-2 border-slate-300">
                     <tr>
-                      <td className="py-2 px-2" colSpan={4}>
+                      <td className="py-2 px-2" colSpan={showDayBookParty ? 4 : 3}>
                         Totals ({documentData.data.rows.length} entries ·{' '}
                         {documentData.data.filterSummary})
                       </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
+                      {showCashIn && <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
                         {formatCurrency(documentData.data.totalCashIn, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
+                      </td>}
+                      {showCashOut && <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
                         {formatCurrency(documentData.data.totalCashOut, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-800">
+                      </td>}
+                      {showCashBal && <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-800">
                         {formatCurrency(documentData.data.closingCash, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
+                      </td>}
+                      {showBankIn && <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700">
                         {formatCurrency(documentData.data.totalBankIn, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
+                      </td>}
+                      {showBankOut && <td className="py-2 px-2 text-right font-mono tabular-nums text-rose-700">
                         {formatCurrency(documentData.data.totalBankOut, currency)}
-                      </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-blue-800">
+                      </td>}
+                      {showBankBal && <td className="py-2 px-2 text-right font-mono tabular-nums text-blue-800">
                         {formatCurrency(documentData.data.closingBank, currency)}
-                      </td>
+                      </td>}
                     </tr>
                   </tfoot>
                 </table>
