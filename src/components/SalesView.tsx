@@ -257,7 +257,7 @@ export const SalesView: React.FC<SalesViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={4} className="py-2.5 px-3">
-                  TOTALS (=SUM FORMULAS)
+                  TOTALS
                 </td>
                 <td className="py-2.5 px-2 text-right font-mono tabular-nums">
                   {filteredSales.reduce((acc, s) => acc + s.quantity, 0)}
@@ -275,9 +275,6 @@ export const SalesView: React.FC<SalesViewProps> = ({
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-600 bg-amber-50/50 dark:bg-amber-950/30">
                   {formatCurrency(totalReceivables, currency)}
-                </td>
-                <td colSpan={3} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Excel Formula Audited
                 </td>
               </tr>
             </tfoot>

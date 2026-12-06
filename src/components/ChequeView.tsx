@@ -691,13 +691,10 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={6} className="py-2.5 px-3">
-                  TOTAL VALUE (=SUM(G3:G{filteredCheques.length + 2}))
+                  TOTAL VALUE
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 dark:text-slate-100 bg-slate-200/50 dark:bg-slate-700/50">
                   {formatCurrency(filteredCheques.reduce((acc, c) => acc + c.amount, 0), currency)}
-                </td>
-                <td colSpan={4} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Formula Verified
                 </td>
               </tr>
             </tfoot>
