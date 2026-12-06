@@ -809,6 +809,8 @@ export default function App() {
             }
           }
         }
+      } catch {
+        // A transient network failure should not interrupt the one-second sync loop.
       } finally {
         workspacePollInFlightRef.current = false;
       }

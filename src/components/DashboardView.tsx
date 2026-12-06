@@ -148,7 +148,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currency,
   globalSearch = '',
 }) => {
-  const [selectedBalance, setSelectedBalance] = useState<'cash' | 'banks' | 'total' | 'receivable' | 'payable' | 'cheques' | null>(null);
+  const [selectedBalance, setSelectedBalance] = useState<'cash' | 'banks' | 'total' | 'receivable' | 'payable' | 'expenses' | 'cheques' | null>(null);
 
   // Core Ledger Calculations
   const totalCashIn = dayBook.reduce((acc, d) => acc + d.cashIn, 0);
@@ -360,7 +360,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <header className="flex items-center justify-between gap-4 p-5 border-b border-slate-200 dark:border-slate-800">
               <div>
                 <h2 id="balance-detail-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {selectedBalance === 'cash' ? 'Cash Balance Details' : selectedBalance === 'banks' ? 'Banks Balance Details' : selectedBalance === 'total' ? 'Total Balance Details' : selectedBalance === 'receivable' ? 'Accounts Receivable Details' : selectedBalance === 'payable' ? 'Accounts Payable Details' : 'Cheque Balance Details'}
+                  {selectedBalance === 'cash' ? 'Cash Balance Details' : selectedBalance === 'banks' ? 'Banks Balance Details' : selectedBalance === 'total' ? 'Total Balance Details' : selectedBalance === 'receivable' ? 'Accounts Receivable Details' : selectedBalance === 'payable' ? 'Accounts Payable Details' : selectedBalance === 'expenses' ? 'Total Expenses Details' : 'Cheque Balance Details'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Current ledger balances and supporting transactions</p>
               </div>
