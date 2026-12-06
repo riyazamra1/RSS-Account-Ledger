@@ -29,7 +29,6 @@ import {
   KeyRound,
   Copy,
   Check,
-  HelpCircle,
 } from 'lucide-react';
 
 interface LoginPageProps {
