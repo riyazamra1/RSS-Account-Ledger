@@ -1009,7 +1009,7 @@ export default function App() {
   };
 
   const handleAddDayBook = (entry: DayBookEntry) => {
-    if (entry.paymentMode === 'Cheque' && entry.chequeDetails) { registerPaymentCheque(entry.chequeDetails, 'Received', entry.cashIn || entry.bankIn || 0, entry.voucherNo); entry.cashIn = 0; entry.bankIn = 0; }
+    if (entry.paymentMode === 'Cheque' && entry.chequeDetails) { registerPaymentCheque(entry.chequeDetails, 'Received', entry.chequeDetails.amount || 0, entry.voucherNo); entry.cashIn = 0; entry.bankIn = 0; }
     setDayBook((prev) => [...prev, entry]);
     const amount = entry.cashIn || entry.cashOut || entry.bankIn || entry.bankOut;
     logActivity('ADD', 'Day Book', entry.particulars, entry.partyName, entry.voucherNo, amount);
@@ -1055,7 +1055,8 @@ export default function App() {
         cashIn: 0,
         cashOut: entry.paymentMode === 'Cash' ? entry.amountPaid : 0,
         bankIn: 0,
-        bankOut: entry.paymentMode !== 'Cash' ? entry.amountPaid : 0,
+        bankOut: entry.paymentMode === 'Bank Transfer' || entry.paymentMode === 'UPI / Online' ? entry.amountPaid : 0,
+        ...(entry.bankAccountId ? { bankAccountId: entry.bankAccountId } : {}),
         remarks: `Payment via ${entry.paymentMode}`,
         transactionDetails: `Supplier Payment · Bill ${entry.billNo}`,
       };
@@ -1112,7 +1113,8 @@ export default function App() {
           cashIn: 0,
           cashOut: entry.paymentMode === 'Cash' ? grossSalaryOut : 0,
           bankIn: 0,
-          bankOut: entry.paymentMode !== 'Cash' ? grossSalaryOut : 0,
+          bankOut: entry.paymentMode === 'Bank Transfer' || entry.paymentMode === 'UPI / Online' ? grossSalaryOut : 0,
+          ...(entry.bankAccountId ? { bankAccountId: entry.bankAccountId } : {}),
           remarks: `Paid via ${entry.paymentMode}`,
           transactionDetails: `Staff Salary · ${entry.employeeName} · ${entry.monthYear}`,
         });
@@ -1153,7 +1155,8 @@ export default function App() {
         accountType: 'Loan',
         cashIn: entry.paymentMode === 'Cash' ? loanDed : 0,
         cashOut: 0,
-        bankIn: entry.paymentMode !== 'Cash' ? loanDed : 0,
+        bankIn: entry.paymentMode === 'Bank Transfer' || entry.paymentMode === 'UPI / Online' ? loanDed : 0,
+        ...(entry.bankAccountId ? { bankAccountId: entry.bankAccountId } : {}),
         bankOut: 0,
         remarks: `Auto-credited from salary (${entry.monthYear})`,
         transactionDetails: `Staff Loan Repayment · ${entry.employeeName}`,
@@ -1251,7 +1254,8 @@ export default function App() {
       cashIn: 0,
       cashOut: entry.paymentMode === 'Cash' ? entry.amount : 0,
       bankIn: 0,
-      bankOut: entry.paymentMode !== 'Cash' ? entry.amount : 0,
+      bankOut: entry.paymentMode === 'Bank Transfer' || entry.paymentMode === 'UPI / Online' ? entry.amount : 0,
+      ...(entry.bankAccountId ? { bankAccountId: entry.bankAccountId } : {}),
       remarks: `Approved by ${entry.approvedBy}`,
       transactionDetails: `Expenses · ${entry.category} · ${entry.description}`,
     };

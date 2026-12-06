@@ -141,7 +141,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [incomeCategory, setIncomeCategory] = useState('Other Income');
   const [incomeDescription, setIncomeDescription] = useState('');
   const [incomeReceivedFrom, setIncomeReceivedFrom] = useState('');
-  const [incomeMode, setIncomeMode] = useState<'Cash' | 'Bank Transfer'>('Cash');
+  const [incomeMode, setIncomeMode] = useState<PaymentMode>('Cash');
   const [incomeAmount, setIncomeAmount] = useState(0);
   const [incomeBankAccountId, setIncomeBankAccountId] = useState('');
   const [incomeRemarks, setIncomeRemarks] = useState('');
@@ -534,7 +534,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
     if (['income','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
     if (['income','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque' && (!paymentChequeNo.trim() || !paymentChequeBranch.trim() || !paymentChequeParty.trim())) { window.alert('Enter cheque number, bank branch, and party / own account.'); return; }
-    const paymentMetadata = { paymentMode: sharedPaymentMode, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}), ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { chequeNo: paymentChequeNo.trim(), bankName: paymentChequeBank, branch: paymentChequeBranch.trim(), chequeDate: paymentChequeDate, partyName: paymentChequeParty.trim(), ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}) } } : {}) };
+    const paymentMetadata = { paymentMode: sharedPaymentMode, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}), ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { chequeNo: paymentChequeNo.trim(), bankName: paymentChequeBank, branch: paymentChequeBranch.trim(), chequeDate: paymentChequeDate, partyName: paymentChequeParty.trim(), amount: activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}) } } : {}) };
 
     if (activeTab === 'income') {
       const amount = Number(incomeAmount) || 0;
