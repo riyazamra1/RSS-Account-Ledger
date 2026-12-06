@@ -355,7 +355,7 @@ export default {
       const handleWorkspace = async () => {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
-        const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL;
+        const connectionString = env.RSS_ACCOUNT_LEDGER_DATABASE_URL || env.NEON_DATABASE_URL || env.DATABASE_URL;
         if (!connectionString) return sendJson({ error: "Cloud database is not configured. Please contact support." }, 503);
         try {
           const sql = neon(connectionString);
