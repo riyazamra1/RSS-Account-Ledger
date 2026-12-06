@@ -1003,6 +1003,10 @@ export default function App() {
   // Handlers for Add Operations
   const registerPaymentCheque = (details: any, type: 'Received' | 'Issued', amount: number, sourceReference: string) => {
     if (!details || amount <= 0) return;
+    if (details.sourceChequeId) {
+      setCheques((prev) => prev.map((item) => item.id === details.sourceChequeId ? { ...item, usedForPayment: true, usedForParty: details.usedForParty || '', usedForReference: sourceReference } : item));
+      return;
+    }
     const cheque: ChequeEntry = {
       id: `chq-auto-${sourceReference}`, chequeNo: String(details.chequeNo), bankName: String(details.bankName),
       branch: String(details.branch || ''), bankAccountId: details.bankAccountId, sourceReference,
@@ -2732,6 +2736,7 @@ export default function App() {
             onDeleteLoan={handleDeleteLoan}
             onRecordEMIPayment={handleRecordEMIPayment}
             banks={banks}
+            cheques={cheques}
             currency={currency}
             globalSearch={globalSearch}
           />
@@ -2748,7 +2753,6 @@ export default function App() {
             onAddCheque={() => openAddModal('cheques')}
             onQuickAddCheque={handleAddCheque}
             onEditCheque={(entry) => openEditModal('cheques', entry)}
-            onUpdateCheque={handleUpdateCheque}
             onDeleteCheque={handleDeleteCheque}
             onUpdateStatus={handleUpdateChequeStatus}
             onSelectEntity={handleOpenEntityProfile}
@@ -2884,6 +2888,7 @@ export default function App() {
         customers={customers}
         suppliers={suppliers}
         banks={banks}
+        cheques={cheques}
         staffLoans={staffLoans}
         salary={salary}
         linkedProfiles={linkedProfiles}

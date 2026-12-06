@@ -38,7 +38,6 @@ interface ChequeViewProps {
   onAddCheque: () => void;
   onQuickAddCheque?: (entry: ChequeEntry) => void;
   onEditCheque?: (entry: ChequeEntry) => void;
-  onUpdateCheque?: (entry: ChequeEntry) => void;
   onDeleteCheque: (id: string) => void;
   onUpdateStatus: (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => void;
   onSelectEntity?: (nameOrId: string, type?: EntityType) => void;
@@ -57,7 +56,6 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   onAddCheque,
   onQuickAddCheque,
   onEditCheque,
-  onUpdateCheque,
   onDeleteCheque,
   onUpdateStatus,
   onSelectEntity,
@@ -482,10 +480,6 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {filteredCheques.map((c, idx) => {
-                const rowBankOptions = bankOptions.includes(c.bankName)
-                  ? bankOptions
-                  : [c.bankName, ...bankOptions];
-
                 return (
                   <tr
                     key={c.id}
@@ -497,124 +491,15 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                     <td className="py-2.5 px-3 font-mono font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {c.chequeNo}
                     </td>
-                    <td className="py-2 px-3 text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                      {onUpdateCheque ? (
-                        <select
-                          value={c.bankName}
-                          onChange={(e) =>
-                            onUpdateCheque({
-                              ...c,
-                              bankName: e.target.value,
-                            })
-                          }
-                          aria-label="Drawee Bank Name"
-                          className="px-2 py-1 text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100"
-                        >
-                          {rowBankOptions.map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        c.bankName
-                      )}
-                    </td>
+                    <td className="py-2 px-3 text-slate-800 dark:text-slate-200 whitespace-nowrap">{c.bankName}</td>
                     <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      {onUpdateCheque ? (
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={c.partyName}
-                            onChange={(e) =>
-                              onUpdateCheque({
-                                ...c,
-                                partyName: e.target.value,
-                              })
-                            }
-                            aria-label={
-                              c.type === 'Received'
-                                ? 'Party Name (Customer List)'
-                                : 'Party Name (Supplier List)'
-                            }
-                            className="px-2 py-1 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-900 dark:text-slate-100 max-w-[190px]"
-                          >
-                            {c.partyName &&
-                              !(c.type === 'Received' ? customerOptions : supplierOptions).some(
-                                (opt) => opt.name === c.partyName
-                              ) && <option value={c.partyName}>{c.partyName}</option>}
-                            {(c.type === 'Received' ? customerOptions : supplierOptions).map(
-                              (opt) => (
-                                <option key={opt.name} value={opt.name}>
-                                  {opt.code ? `${opt.name} (${opt.code})` : opt.name}
-                                </option>
-                              )
-                            )}
-                          </select>
-                          {onSelectEntity && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onSelectEntity(
-                                  c.partyName,
-                                  c.type === 'Received' ? 'customer' : 'supplier'
-                                )
-                              }
-                              className="p-1 text-slate-400 hover:text-emerald-600 rounded transition-colors"
-                              title="View linked customer/supplier ledger"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      ) : onSelectEntity ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSelectEntity(
-                              c.partyName,
-                              c.type === 'Received' ? 'customer' : 'supplier'
-                            )
-                          }
-                          className="text-left hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors"
-                          title="View linked customer/supplier ledger"
-                        >
-                          {c.partyName}
-                        </button>
-                      ) : (
-                        c.partyName
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {onSelectEntity ? <button type="button" onClick={() => onSelectEntity(c.partyName, c.type === 'Received' ? 'customer' : 'supplier')} className="text-left hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors">{c.partyName}</button> : c.partyName}
+                        {c.usedForPayment && <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-500" title={`Used for ${c.usedForParty || 'payment'}`}>USED</span>}
+                      </div>
                     </td>
                     <td className="py-2 px-3 whitespace-nowrap">
-                      {onUpdateCheque ? (
-                        <select
-                          value={c.type}
-                          onChange={(e) =>
-                            onUpdateCheque({
-                              ...c,
-                              type: e.target.value as 'Received' | 'Issued',
-                            })
-                          }
-                          aria-label="Cheque Flow Type"
-                          className={`px-2 py-1 text-[11px] font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded ${
-                            c.type === 'Received'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          <option value="Received">Received (Customer)</option>
-                          <option value="Issued">Issued (Supplier)</option>
-                        </select>
-                      ) : (
-                        <span
-                          className={`text-[11px] font-medium ${
-                            c.type === 'Received'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          {c.type === 'Received' ? 'Received (Inflow)' : 'Issued (Outflow)'}
-                        </span>
-                      )}
+                      <span className={`text-[11px] font-medium ${c.type === 'Received' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{c.type === 'Received' ? 'Received (Inflow)' : 'Issued (Outflow)'}{c.partyType ? ` · ${c.partyType}` : ''}</span>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {formatDate(c.issueDate)}

@@ -152,7 +152,7 @@ export interface DayBookEntry {
   transactionDetails?: string;
 }
 
-export interface ChequePaymentDetails { chequeNo: string; bankName: string; branch: string; chequeDate: string; partyName: string; partyType?: 'Party' | 'Own Account'; amount?: number; bankAccountId?: string; }
+export interface ChequePaymentDetails { chequeNo: string; bankName: string; branch: string; chequeDate: string; partyName: string; partyType?: 'Party' | 'Own Account'; amount?: number; bankAccountId?: string; sourceChequeId?: string; usedForParty?: string; }
 
 export interface SalesEntry {
   id: string;
@@ -263,6 +263,9 @@ export interface ChequeEntry {
   branch?: string;
   bankAccountId?: string;
   sourceReference?: string;
+  usedForPayment?: boolean;
+  usedForParty?: string;
+  usedForReference?: string;
   partyName: string;
   partyType?: 'Party' | 'Own Account';
   type: 'Received' | 'Issued';

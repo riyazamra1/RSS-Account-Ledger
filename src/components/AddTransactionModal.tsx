@@ -15,6 +15,7 @@ import {
   CustomerMaster,
   SupplierMaster,
   BankMaster,
+  ChequeEntry,
   SRI_LANKA_BANKS,
 } from '../types';
 import type { LinkedEntityProfile } from '../utils/entityLinkUtils';
@@ -29,6 +30,7 @@ interface AddTransactionModalProps {
   customers?: CustomerMaster[];
   suppliers?: SupplierMaster[];
   banks?: BankMaster[];
+  cheques?: ChequeEntry[];
   preselectedStaffId?: string;
   preselectedExpenseCategory?: ExpenseCategory;
   editingRecord?: {
@@ -77,6 +79,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   customers = [],
   suppliers = [],
   banks = [],
+  cheques = [],
   preselectedStaffId,
   preselectedExpenseCategory,
   editingRecord = null,
@@ -152,6 +155,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [paymentChequeBranch, setPaymentChequeBranch] = useState('');
   const [paymentChequeDate, setPaymentChequeDate] = useState(todayStr);
   const [paymentChequePartyType, setPaymentChequePartyType] = useState<'Party' | 'Own Account'>('Party');
+  const [paymentPartyChequeId, setPaymentPartyChequeId] = useState('');
+  const availablePartyCheques = useMemo(() => cheques.filter((cheque) => cheque.type === 'Received' && cheque.status === 'Pending' && cheque.partyType !== 'Own Account' && !cheque.usedForPayment), [cheques]);
+  const selectedPartyCheque = availablePartyCheques.find((cheque) => cheque.id === paymentPartyChequeId);
+  const isOutgoingChequeTab = ['purchases', 'salary', 'expenses'].includes(activeTab);
 
   // If bank accounts load after the entry modal opens, select the first available account.
   useEffect(() => {
@@ -393,6 +400,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         setPaymentChequeBranch(d.chequeDetails?.branch || '');
         setPaymentChequeDate(d.chequeDetails?.chequeDate || todayStr);
         setPaymentChequePartyType(d.chequeDetails?.partyType || (d.chequeDetails?.partyName?.trim().toLowerCase() === 'own account' ? 'Own Account' : 'Party'));
+        setPaymentPartyChequeId(d.chequeDetails?.sourceChequeId || '');
         if (editingRecord.type === 'daybook') {
           setDbDate(d.date || todayStr);
           setDbVoucher(d.voucherNo || '');
@@ -481,7 +489,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setActiveTab(resolveFormTab(defaultTab));
       setSharedPaymentMode('Cash'); setPaymentBankAccountId(banks[0]?.id || '');
       setPaymentChequeNo(''); setPaymentChequeBank(SRI_LANKA_BANKS[0]); setPaymentChequeBranch('');
-      setPaymentChequeDate(todayStr); setPaymentChequePartyType('Party');
+      setPaymentChequeDate(todayStr); setPaymentChequePartyType('Party'); setPaymentPartyChequeId('');
       setDbCustomPartyMode(false);
       setDbBankAccountId(banks[0]?.id || '');
       setSlCustomCustomerMode(false);
@@ -542,9 +550,34 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
+    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0;
     if (['income','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
-    if (['income','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque' && (!paymentChequeNo.trim() || !paymentChequeBranch.trim() || !paymentChequePartyType)) { window.alert('Enter cheque number and bank branch, then select Party or Own Account.'); return; }
-    const paymentMetadata = { paymentMode: sharedPaymentMode, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}), ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { chequeNo: paymentChequeNo.trim(), bankName: paymentChequeBank, branch: paymentChequeBranch.trim(), chequeDate: paymentChequeDate, partyName: paymentChequePartyType, partyType: paymentChequePartyType, amount: activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}) } } : {}) };
+    if (['income','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
+      if (isOutgoingChequeTab && paymentChequePartyType === 'Party') {
+        if (!selectedPartyCheque) { window.alert('Select a received party cheque from the available cheque list.'); return; }
+        if (Math.abs(Number(selectedPartyCheque.amount) - paymentAmount) > 0.005) { window.alert('The selected party cheque amount must match the payment amount.'); return; }
+      } else {
+        if (!paymentChequeNo.trim() || !paymentChequeBranch.trim()) { window.alert('Enter cheque number and bank branch.'); return; }
+        if (banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account for this own cheque.'); return; }
+      }
+    }
+    const partyChequeDetails = isOutgoingChequeTab && paymentChequePartyType === 'Party' && selectedPartyCheque ? {
+      chequeNo: selectedPartyCheque.chequeNo, bankName: selectedPartyCheque.bankName,
+      branch: selectedPartyCheque.branch || '', chequeDate: selectedPartyCheque.dueDate || selectedPartyCheque.issueDate,
+      partyName: selectedPartyCheque.partyName, partyType: 'Party' as const, amount: paymentAmount,
+      ...(selectedPartyCheque.bankAccountId ? { bankAccountId: selectedPartyCheque.bankAccountId } : {}),
+      sourceChequeId: selectedPartyCheque.id,
+      usedForParty: activeTab === 'purchases' ? purSupplier : activeTab === 'salary' ? empName : expPayee,
+    } : undefined;
+    const paymentMetadata = {
+      paymentMode: sharedPaymentMode,
+      ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}),
+      ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: partyChequeDetails || {
+        chequeNo: paymentChequeNo.trim(), bankName: paymentChequeBank, branch: paymentChequeBranch.trim(),
+        chequeDate: paymentChequeDate, partyName: paymentChequePartyType, partyType: paymentChequePartyType,
+        amount: paymentAmount, ...(selectedPaymentBank ? { bankAccountId: selectedPaymentBank.id } : {}),
+      } } : {}),
+    };
 
     if (activeTab === 'income') {
       const amount = Number(incomeAmount) || 0;
@@ -2436,18 +2469,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="font-semibold text-sm">Payment Details</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className="block text-xs font-medium mb-1">Payment Mode</label><select value={sharedPaymentMode} onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setIncomeMode(v); setPurMode(v); setEmpMode(v); setExpMode(v); }} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800"><option value="Cash">Cash</option><option value="Bank Transfer">Bank</option><option value="UPI / Online">UPI / Online</option><option value="Cheque">Cheque</option></select></div>
-                {sharedPaymentMode !== 'Cash' && <div><label className="block text-xs font-medium mb-1">Company Bank Account</label><select required={banks.length>0} value={paymentBankAccountId} onChange={(e)=>setPaymentBankAccountId(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800"><option value="">Select account</option>{banks.map((b)=><option key={b.id} value={b.id}>{b.bankName} — {b.accountName}</option>)}</select></div>}
+                {sharedPaymentMode !== 'Cash' && (sharedPaymentMode !== 'Cheque' || !isOutgoingChequeTab || paymentChequePartyType === 'Own Account') && <div><label className="block text-xs font-medium mb-1">Company Bank Account</label><select required={banks.length>0} value={paymentBankAccountId} onChange={(e)=>setPaymentBankAccountId(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800"><option value="">Select account</option>{banks.map((b)=><option key={b.id} value={b.id}>{b.bankName} — {b.accountName}</option>)}</select></div>}
               </div>
               {sharedPaymentMode === 'Cheque' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div><label className="block text-xs mb-1">Cheque Number</label><input required value={paymentChequeNo} onChange={(e)=>setPaymentChequeNo(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
-                <div><label className="block text-xs mb-1">Cheque Bank</label><select value={paymentChequeBank} onChange={(e)=>setPaymentChequeBank(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800">{SRI_LANKA_BANKS.map((b)=><option key={b}>{b}</option>)}</select></div>
-                <div><label className="block text-xs mb-1">Branch</label><input required value={paymentChequeBranch} onChange={(e)=>setPaymentChequeBranch(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
-                <div><label className="block text-xs mb-1">Cheque Date</label><input type="date" required value={paymentChequeDate} onChange={(e)=>setPaymentChequeDate(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs mb-2">Cheque For</label>
+                  <label className="block text-xs mb-2">Cheque Type</label>
                   <div className="grid grid-cols-2 gap-2 p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
                     {(['Party', 'Own Account'] as const).map((option) => (
-                      <button key={option} type="button" onClick={() => setPaymentChequePartyType(option)}
+                      <button key={option} type="button" onClick={() => { setPaymentChequePartyType(option); setPaymentPartyChequeId(''); }}
                         aria-pressed={paymentChequePartyType === option}
                         className={`py-2.5 px-3 rounded-md text-sm font-semibold transition-colors ${paymentChequePartyType === option ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm ring-1 ring-slate-200 dark:ring-slate-600' : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'}`}>
                         {option}
@@ -2455,7 +2484,25 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     ))}
                   </div>
                 </div>
-                <p className="sm:col-span-2 text-xs text-amber-700">Cheque is registered as Pending; bank balance updates only after clearance.</p>
+                {isOutgoingChequeTab && paymentChequePartyType === 'Party' ? (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs mb-1">Available Received Party Cheques</label>
+                    <select required value={paymentPartyChequeId} onChange={(e)=>setPaymentPartyChequeId(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800">
+                      <option value="">Select a received party cheque</option>
+                      {availablePartyCheques.map((cheque)=><option key={cheque.id} value={cheque.id}>{cheque.chequeNo} · {cheque.partyName} · {cheque.bankName} · {formatCurrency(cheque.amount, currency)}</option>)}
+                    </select>
+                    {selectedPartyCheque && <p className="text-xs text-slate-500">Branch: {selectedPartyCheque.branch || '—'} · Date: {selectedPartyCheque.dueDate || selectedPartyCheque.issueDate} · Amount: {formatCurrency(selectedPartyCheque.amount, currency)}</p>}
+                    {availablePartyCheques.length === 0 && <p className="text-xs text-amber-700">No unused received party cheques are available. Register a received cheque first.</p>}
+                  </div>
+                ) : (
+                  <>
+                    <div><label className="block text-xs mb-1">Cheque Number</label><input required value={paymentChequeNo} onChange={(e)=>setPaymentChequeNo(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                    <div><label className="block text-xs mb-1">Cheque Bank</label><select value={paymentChequeBank} onChange={(e)=>setPaymentChequeBank(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800">{SRI_LANKA_BANKS.map((b)=><option key={b}>{b}</option>)}</select></div>
+                    <div><label className="block text-xs mb-1">Branch</label><input required value={paymentChequeBranch} onChange={(e)=>setPaymentChequeBranch(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                    <div><label className="block text-xs mb-1">Cheque Date</label><input type="date" required value={paymentChequeDate} onChange={(e)=>setPaymentChequeDate(e.target.value)} className="w-full px-3 py-2 rounded-md border bg-slate-50 dark:bg-slate-800" /></div>
+                  </>
+                )}
+                <p className="sm:col-span-2 text-xs text-amber-700">Cheque is registered as Pending; bank balance changes only after the cheque is cleared.</p>
               </div>}
             </section>
           )}

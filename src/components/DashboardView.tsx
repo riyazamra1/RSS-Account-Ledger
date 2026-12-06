@@ -195,6 +195,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   const totalPendingReceived = pendingReceivedCheques.reduce((acc, c) => acc + c.amount, 0);
   const totalPendingIssued = pendingIssuedCheques.reduce((acc, c) => acc + c.amount, 0);
+  const totalReceivedChequeBalance = cheques.filter((c) => c.type === 'Received' && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
+  const totalIssuedChequeBalance = cheques.filter((c) => c.type === 'Issued' && c.status !== 'Cancelled').reduce((acc, c) => acc + c.amount, 0);
 
   // Chart Datasets
   const monthlyData = useMemo(() => {
@@ -827,10 +829,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 p-3"><p className="text-[11px] text-slate-600 dark:text-slate-300">Total Received Cheques</p><p className="mt-1 text-sm font-bold font-mono text-emerald-700 dark:text-emerald-300">{formatCurrency(totalReceivedChequeBalance, currency)}</p></div>
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-3"><p className="text-[11px] text-slate-600 dark:text-slate-300">Total Issued Cheques</p><p className="mt-1 text-sm font-bold font-mono text-amber-700 dark:text-amber-300">{formatCurrency(totalIssuedChequeBalance, currency)}</p></div>
+            </div>
             <div className="py-2.5 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  Received Cheques in Hand (Pending)
+                  Pending Received Cheques
                 </span>
                 <span className="font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
                   {formatCurrency(totalPendingReceived, currency)}
@@ -844,7 +850,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="py-2.5 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  Issued Cheques to Suppliers (Pending)
+                  Pending Issued Cheques
                 </span>
                 <span className="font-mono tabular-nums font-bold text-amber-600 dark:text-amber-400">
                   {formatCurrency(totalPendingIssued, currency)}
