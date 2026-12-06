@@ -15,7 +15,6 @@ import {
   CustomerMaster,
   SupplierMaster,
   BankMaster,
-  ChequeEntry,
   SRI_LANKA_BANKS,
 } from '../types';
 import type { LinkedEntityProfile } from '../utils/entityLinkUtils';
