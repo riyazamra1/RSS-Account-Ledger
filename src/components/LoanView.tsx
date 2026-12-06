@@ -118,7 +118,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
         </div>
       </div>
 
-      {/* Excel Table */}
+      {/* Loan register */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
           <table className="uppercase w-full text-left border-collapse text-xs">
@@ -133,7 +133,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
                 <th className="py-1 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Tenure (Mo)</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-blue-50/40 dark:bg-blue-950/20 font-bold">Monthly EMI</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Total Paid</th>
-                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/40 dark:bg-rose-950/20 font-bold">Remaining Balance (=D-H)</th>
+                <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-right bg-rose-50/40 dark:bg-rose-950/20 font-bold">Remaining Balance</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Next Due</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-center">Status</th>
                 <th className="py-1 px-2 text-center no-print">Actions</th>
@@ -173,7 +173,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                     {formatCurrency(l.totalPaid, currency)}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-rose-600 dark:text-rose-400" title={`=D${idx+3}-H${idx+3}`}>
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-rose-600 dark:text-rose-400">
                     {formatCurrency(l.remainingPrincipal, currency)}
                   </td>
                   <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
@@ -226,7 +226,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
               <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">
                 <td className="py-2.5 text-center font-mono text-[11px] text-slate-400">∑</td>
                 <td colSpan={3} className="py-2.5 px-3">
-                  TOTALS (=SUM FORMULAS)
+                  TOTALS
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                   {formatCurrency(totalSanctioned, currency)}
@@ -242,7 +242,7 @@ export const LoanView: React.FC<LoanViewProps> = ({
                   {formatCurrency(totalOutstanding, currency)}
                 </td>
                 <td colSpan={3} className="py-2.5 px-3 text-slate-400 font-normal italic">
-                  Formula Audited
+                  
                 </td>
               </tr>
             </tfoot>
@@ -270,12 +270,12 @@ export const LoanView: React.FC<LoanViewProps> = ({
         </div>
       )}
 
-      {/* Built-in Interactive Excel Loan & EMI Simulator */}
+      {/* Loan EMI calculator */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5">
         <div className="flex items-center gap-2 mb-3">
           <Calculator className="w-4 h-4 text-emerald-600" />
           <h3 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
-            Live Excel EMI Formula Calculator (=PMT Simulation)
+            Loan EMI Calculator
           </h3>
         </div>
         <p className="text-xs text-slate-500 mb-4">
