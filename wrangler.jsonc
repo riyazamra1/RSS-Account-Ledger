@@ -11,7 +11,6 @@
   },
   "routes": [
     { "pattern": "rssapps.net/accounts/ledger*", "zone_name": "rssapps.net" },
-    { "pattern": "rssledger.shop/*", "zone_name": "rssledger.shop" },
-    { "pattern": "admin.rssledger.shop/*", "zone_name": "rssledger.shop" }
+    { "pattern": "rssledger.shop/*", "zone_name": "rssledger.shop" }
   ]
 }
