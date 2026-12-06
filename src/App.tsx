@@ -64,6 +64,7 @@ import { AddTransactionModal } from './components/AddTransactionModal';
 import { CompanySettingsModal } from './components/CompanySettingsModal';
 import { PrintVoucherModal } from './components/PrintVoucherModal';
 import { ExcelPreviewModal } from './components/ExcelPreviewModal';
+import { SheetPrintPreview } from './components/SheetPrintPreview';
 import { LoginModal } from './components/LoginModal';
 import { LoginPage } from './components/LoginPage';
 import { BackupUpdateModal } from './components/BackupUpdateModal';
@@ -433,6 +434,7 @@ export default function App() {
     ExpenseCategory | undefined
   >(undefined);
   const [isExcelPreviewOpen, setIsExcelPreviewOpen] = useState(false);
+  const [isSheetPrintPreviewOpen, setIsSheetPrintPreviewOpen] = useState(false);
   const [isCompanySettingsOpen, setIsCompanySettingsOpen] = useState(false);
 
   const [selectedProfileKey, setSelectedProfileKey] = useState<string | null>(null);
@@ -2305,6 +2307,7 @@ export default function App() {
         onTabChange={(tab) => { if (allowedRoleTabs.includes(tab)) setActiveTab(tab); }}
         onExportExcel={handleExportExcel}
         onOpenPreviewSheet={() => setIsExcelPreviewOpen(true)}
+        onOpenSheetPrintPreview={() => setIsSheetPrintPreviewOpen(true)}
         onOpenAddModal={() => openAddModal(activeTab)}
         onOpenCompanySettings={() => { if (isAdminUser) setIsCompanySettingsOpen(true); }}
         canEditCompany={isAdminUser}
@@ -2906,6 +2909,32 @@ export default function App() {
         onUpdateExpense={handleUpdateExpense}
         currency={currency}
       />
+
+      {isSheetPrintPreviewOpen && (
+        <SheetPrintPreview
+          activeTab={activeTab}
+          company={company}
+          currency={currency}
+          data={{
+            dayBook: dayBook as unknown as Array<Record<string, unknown>>,
+            sales: sales as unknown as Array<Record<string, unknown>>,
+            purchases: purchases as unknown as Array<Record<string, unknown>>,
+            customers: customers as unknown as Array<Record<string, unknown>>,
+            suppliers: suppliers as unknown as Array<Record<string, unknown>>,
+            staff: staffList as unknown as Array<Record<string, unknown>>,
+            banks: banks as unknown as Array<Record<string, unknown>>,
+            salary: salary as unknown as Array<Record<string, unknown>>,
+            staffLoans: staffLoans as unknown as Array<Record<string, unknown>>,
+            loans: loans as unknown as Array<Record<string, unknown>>,
+            cheques: cheques as unknown as Array<Record<string, unknown>>,
+            expenses: expenses as unknown as Array<Record<string, unknown>>,
+            history: history as unknown as Array<Record<string, unknown>>,
+            expenseBudgets,
+            globalSearch,
+          }}
+          onClose={() => setIsSheetPrintPreviewOpen(false)}
+        />
+      )}
 
       <ExcelPreviewModal
         isOpen={isExcelPreviewOpen}

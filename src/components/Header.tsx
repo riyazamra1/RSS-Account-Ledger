@@ -21,6 +21,7 @@ import {
   ChevronDown,
   HardDriveDownload,
   LogOut,
+  Printer,
 } from 'lucide-react';
 import { RSSLogo } from './RSSLogo';
 import { ThemeMode, ThemeToggle } from './ThemeToggle';
@@ -31,6 +32,7 @@ interface HeaderProps {
   onTabChange: (tab: SheetTab) => void;
   onExportExcel: () => void;
   onOpenPreviewSheet: () => void;
+  onOpenSheetPrintPreview: () => void;
   onOpenAddModal: () => void;
   onOpenCompanySettings: () => void;
   canEditCompany?: boolean;
@@ -55,6 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   onTabChange,
   onExportExcel,
   onOpenPreviewSheet,
+  onOpenSheetPrintPreview,
   onOpenAddModal,
   onOpenCompanySettings,
   canEditCompany = true,
@@ -490,6 +493,15 @@ export const Header: React.FC<HeaderProps> = ({
                 title="New version update available"
               />
             )}
+          </button>
+
+          <button
+            onClick={onOpenSheetPrintPreview}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            title="Print the currently selected workbook sheet"
+          >
+            <Printer className="w-4 h-4" />
+            <span className="hidden lg:inline">Print Preview</span>
           </button>
 
           <button
