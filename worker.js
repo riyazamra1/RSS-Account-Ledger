@@ -751,7 +751,7 @@ export default {
         const body = await readBody();
         const email = String(body.identifier || "").trim().toLowerCase();
         if (!email || !email.includes("@")) return sendJson({ error: "Enter your registered email address." }, 400);
-        const { response, data } = await callCore("/api/v1/customer-auth/forgot-password", { email });
+        const { response, data } = await callCore("/api/v1/customer-auth/forgot-password", { email, project_key: projectKey });
         if (!response.ok) return sendJson(data, response.status);
         return sendJson({
           found: true,
@@ -768,7 +768,7 @@ export default {
         const code = String(body.code || "").trim();
         if (!email || !email.includes("@")) return sendJson({ error: "Enter your registered email address." }, 400);
         if (!/^\d{6}$/.test(code)) return sendJson({ error: "Enter the six-digit reset code sent to your email." }, 400);
-        const verified = await callCore("/api/v1/customer-auth/verify-password-reset", { email, code });
+        const verified = await callCore("/api/v1/customer-auth/verify-password-reset", { email, code, project_key: projectKey });
         if (!verified.response.ok) return sendJson(verified.data, verified.response.status);
         if (!verified.data.reset_token) return sendJson({ error: "Password reset verification could not be completed. Request a new code." }, 502);
         return sendJson({ ok: true, resetToken: verified.data.reset_token }, 200);
@@ -779,7 +779,7 @@ export default {
         const resetToken = String(body.resetToken || "").trim();
         if (!email || !email.includes("@") || resetToken.length < 20) return sendJson({ error: "Verify your email reset code before choosing a new password." }, 400);
         const reset = await callCore("/api/v1/customer-auth/reset-password", {
-          email, reset_token: resetToken, new_password: body.newPassword,
+          email, reset_token: resetToken, new_password: body.newPassword, project_key: projectKey,
         });
         if (!reset.response.ok) return sendJson(reset.data, reset.response.status);
         return sendJson({ ok: true, message: reset.data.message || "Password changed. Sign in with your new password." }, 200);
@@ -788,13 +788,9 @@ export default {
         const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
         if (!token) return sendJson({ error: "Authentication required. Please sign in." }, 401);
         const body = await readBody();
-        const connectionString = dbConnection();
-        if (!connectionString) return sendJson({ error: "Ledger database is not configured." }, 503);
-        const sql = neon(connectionString);
-        await ensureStaffTables(sql);
-        const principal = await getPrincipal(sql, token);
-        if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
-        if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can edit the owner profile or regenerate its recovery key." }, 403);
+        // Customer authentication sessions are issued by RSS Core, not the
+        // Ledger Neon staff-session store. Let RSS Core validate this token
+        // and enforce customer/project authorization.
         const profilePayload = {};
         if (body.fullName !== undefined) profilePayload.name = String(body.fullName).trim();
         if (body.email !== undefined) profilePayload.email = String(body.email).trim().toLowerCase();
