@@ -1207,72 +1207,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 </div>
               )}
 
-              {banks.length > 0 && (
-                <div className="mb-3">
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Bank Account</label>
-                  <select value={dbBankAccountId} onChange={(e) => setDbBankAccountId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100">
-                    <option value="">Select bank account</option>
-                    {banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bankName} — {bank.accountName} ({bank.accountNumber})</option>)}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Money Direction</label>
+                  <select value={dbDirection} onChange={(e) => setDbDirection(e.target.value as 'In' | 'Out')} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md">
+                    <option value="In">Money In / Received</option>
+                    <option value="Out">Money Out / Paid</option>
                   </select>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Bank In and Bank Out amounts will be assigned to this account.</p>
                 </div>
-              )}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
-                <div>
-                  <label className="block font-medium text-emerald-600 dark:text-emerald-400 mb-1">
-                    Cash In (+)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={dbCashIn === 0 ? '' : dbCashIn}
-                    onChange={(e) => setDbCashIn(e.target.value === '' ? 0 : Number(e.target.value))}
-                    onFocus={(e) => e.target.select()}
-                    className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-rose-600 dark:text-rose-400 mb-1">
-                    Cash Out (-)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={dbCashOut === 0 ? '' : dbCashOut}
-                    onChange={(e) => setDbCashOut(e.target.value === '' ? 0 : Number(e.target.value))}
-                    onFocus={(e) => e.target.select()}
-                    className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-emerald-600 dark:text-emerald-400 mb-1">
-                    Bank In (+)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={dbBankIn === 0 ? '' : dbBankIn}
-                    onChange={(e) => setDbBankIn(e.target.value === '' ? 0 : Number(e.target.value))}
-                    onFocus={(e) => e.target.select()}
-                    className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-rose-600 dark:text-rose-400 mb-1">
-                    Bank Out (-)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={dbBankOut === 0 ? '' : dbBankOut}
-                    onChange={(e) => setDbBankOut(e.target.value === '' ? 0 : Number(e.target.value))}
-                    onFocus={(e) => e.target.select()}
-                    className="w-full px-2 py-1 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded"
-                  />
+                <div className="sm:col-span-2">
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Amount ({currency})</label>
+                  <input type="number" min="0.01" step="any" required value={dbAmount || ''} onChange={(e) => setDbAmount(e.target.value === '' ? 0 : Number(e.target.value))} onFocus={(e) => e.target.select()} className="w-full px-3 py-2 font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md" />
                 </div>
               </div>
 
