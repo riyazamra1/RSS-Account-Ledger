@@ -1078,7 +1078,9 @@ export default function App() {
 
   const handleAddDayBook = (entry: DayBookEntry) => {
     if (entry.paymentMode === 'Cheque' && entry.chequeDetails) {
-      const received = entry.accountType === 'Sales' || entry.accountType === 'Customer Receipt' || entry.accountType === 'Capital/Misc';
+      const received = entry.paymentDirection
+        ? entry.paymentDirection === 'In'
+        : entry.accountType === 'Sales' || entry.accountType === 'Customer Receipt' || entry.accountType === 'Capital/Misc';
       registerPaymentCheque(entry.chequeDetails, received ? 'Received' : 'Issued', entry.chequeDetails.amount || 0, entry.voucherNo);
       entry.cashIn = 0; entry.cashOut = 0; entry.bankIn = 0; entry.bankOut = 0;
     }
