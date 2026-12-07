@@ -139,6 +139,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [dbBankIn, setDbBankIn] = useState(0);
   const [dbBankOut, setDbBankOut] = useState(0);
   const [dbBankAccountId, setDbBankAccountId] = useState('');
+  const [dbDirection, setDbDirection] = useState<'In' | 'Out'>('In');
+  const [dbAmount, setDbAmount] = useState(0);
   const [dbRemarks, setDbRemarks] = useState('');
 
   // Dedicated Income tab: income is posted to the Day Book as cash/bank inflow.
@@ -161,7 +163,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [paymentPartyChequeId, setPaymentPartyChequeId] = useState('');
   const availablePartyCheques = useMemo(() => cheques.filter((cheque) => cheque.type === 'Received' && cheque.status === 'Pending' && cheque.partyType !== 'Own Account' && !cheque.usedForPayment), [cheques]);
   const selectedPartyCheque = availablePartyCheques.find((cheque) => cheque.id === paymentPartyChequeId);
-  const isOutgoingChequeTab = ['purchases', 'salary', 'expenses'].includes(activeTab);
+  const isOutgoingChequeTab = ['purchases', 'salary', 'expenses'].includes(activeTab) || (activeTab === 'daybook' && dbDirection === 'Out');
 
   // If bank accounts load after the entry modal opens, select the first available account.
   useEffect(() => {
@@ -396,7 +398,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       if (editingRecord) {
         setActiveTab(editingRecord.type);
         const d = editingRecord.data;
-        setSharedPaymentMode(d.paymentMode || 'Cash');
+        setSharedPaymentMode(d.paymentMode || (Number(d.bankIn) > 0 || Number(d.bankOut) > 0 ? 'Bank Transfer' : 'Cash'));
         setPaymentBankAccountId(d.bankAccountId || d.chequeDetails?.bankAccountId || '');
         setPaymentChequeNo(d.chequeDetails?.chequeNo || '');
         setPaymentChequeBank(d.chequeDetails?.bankName || SRI_LANKA_BANKS[0]);
@@ -415,6 +417,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setDbCashOut(d.cashOut || 0);
           setDbBankIn(d.bankIn || 0);
           setDbBankOut(d.bankOut || 0);
+          setDbDirection((Number(d.cashOut) > 0 || Number(d.bankOut) > 0) ? 'Out' : 'In');
+          setDbAmount(Number(d.cashIn || d.cashOut || d.bankIn || d.bankOut) || 0);
           setDbBankAccountId(d.bankAccountId || '');
           setDbRemarks(d.remarks || '');
         } else if (editingRecord.type === 'sales') {
@@ -554,9 +558,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
-    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0;
-    if (['income','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
-    if (['income','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
+    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'daybook' ? Number(dbAmount) || 0 : activeTab === 'loans' ? Number(loanPrincipal) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0;
+    if (['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
+    if (['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
       if (isOutgoingChequeTab && paymentChequePartyType === 'Party') {
         if (!selectedPartyCheque) { window.alert('Select a received party cheque from the available cheque list.'); return; }
         if (Math.abs(Number(selectedPartyCheque.amount) - paymentAmount) > 0.005) { window.alert('The selected party cheque amount must match the payment amount.'); return; }
@@ -613,11 +617,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       };
       onAddDayBook(payload);
     } else if (activeTab === 'daybook') {
-      if ((Number(dbBankIn) > 0 || Number(dbBankOut) > 0) && banks.length > 0 && !dbBankAccountId) {
-        window.alert('Please select the bank account for this transaction.');
-        return;
-      }
-      const selectedBankAccount = banks.find((bank) => bank.id === dbBankAccountId);
+      if (dbAmount <= 0) { window.alert('Enter an amount greater than zero.'); return; }
+      const selectedBankAccount = banks.find((bank) => bank.id === paymentBankAccountId);
+      const isBankPayment = sharedPaymentMode === 'Bank Transfer' || sharedPaymentMode === 'UPI / Online';
+      if ((isBankPayment || sharedPaymentMode === 'Cheque') && banks.length > 0 && !selectedBankAccount) { window.alert('Select the company bank account.'); return; }
+      const isIncoming = dbDirection === 'In';
       const payload: DayBookEntry = {
         id: isEditingCurrentTab ? editingRecord!.data.id : `db-${Date.now()}`,
         date: dbDate,
@@ -625,14 +629,16 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         particulars: dbParticulars || 'Day Transaction',
         partyName: dbParty || 'General Party',
         accountType: dbType,
-        cashIn: Number(dbCashIn) || 0,
-        cashOut: Number(dbCashOut) || 0,
-        bankIn: Number(dbBankIn) || 0,
-        bankOut: Number(dbBankOut) || 0,
+        cashIn: sharedPaymentMode === 'Cash' && isIncoming ? Number(dbAmount) || 0 : 0,
+        cashOut: sharedPaymentMode === 'Cash' && !isIncoming ? Number(dbAmount) || 0 : 0,
+        bankIn: isBankPayment && isIncoming ? Number(dbAmount) || 0 : 0,
+        bankOut: isBankPayment && !isIncoming ? Number(dbAmount) || 0 : 0,
         ...(selectedBankAccount ? {
           bankAccountId: selectedBankAccount.id,
           bankAccountName: `${selectedBankAccount.bankName} - ${selectedBankAccount.accountName}`,
         } : {}),
+        paymentMode: sharedPaymentMode,
+        ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { ...(paymentMetadata.chequeDetails as any), partyName: dbParty || 'Day Book Party', amount: Number(dbAmount) || 0 } } : {}),
         remarks: dbRemarks,
       };
       if (isEditingCurrentTab && onUpdateDayBook) {
@@ -750,6 +756,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     } else if (activeTab === 'loans') {
       const payload: LoanEntry = {
         id: isEditingCurrentTab ? editingRecord!.data.id : `ln-${Date.now()}`,
+        disbursementPaymentMode: sharedPaymentMode,
+        ...(paymentBankForTransaction ? { disbursementBankAccountId: paymentBankForTransaction.id } : {}),
+        ...(sharedPaymentMode === 'Cheque' ? { disbursementChequeDetails: { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanPrincipal) || 0 } } : {}),
         loanNo,
         lenderName: loanLender || SRI_LANKA_BANKS[0],
         loanType,
@@ -2479,7 +2488,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           )}
 
-          {['income','sales','purchases','salary','expenses'].includes(activeTab) && (
+          {['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && (
             <section className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3">
               <div className="font-semibold text-sm">Payment Details</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
