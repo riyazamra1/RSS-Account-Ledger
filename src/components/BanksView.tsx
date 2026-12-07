@@ -55,7 +55,15 @@ export const BanksView: React.FC<BanksViewProps> = ({
     return matchesSearch && matchesBank;
   });
 
-  const totalBankBalance = banks.reduce((acc, b) => acc + (b.includeInMainBalance === false ? 0 : Number(b.openingBalance) || 0), 0);
+  const getCurrentBankBalance = (bank: BankMaster) =>
+    (Number(bank.openingBalance) || 0) + dayBook
+      .filter((entry) => entry.bankAccountId === bank.id)
+      .reduce((balance, entry) => balance + (Number(entry.bankIn) || 0) - (Number(entry.bankOut) || 0), 0);
+
+  const totalBankBalance = banks.reduce(
+    (acc, bank) => acc + (bank.includeInMainBalance === false ? 0 : getCurrentBankBalance(bank)),
+    0
+  );
 
   const handleOpenAdd = () => {
     setEditingBank(null);
@@ -200,7 +208,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
                 <th className="py-3 px-4">Account Number</th>
                 <th className="py-3 px-4">Branch</th>
                 <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4 text-right">Opening Balance</th>
+                <th className="py-3 px-4 text-right">Current Balance</th>
                 <th className="py-3 px-4 text-center">Dashboard Total</th>
                 <th className="py-3 px-4 text-center">Actions</th>
               </tr>
@@ -244,7 +252,7 @@ export const BanksView: React.FC<BanksViewProps> = ({
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right font-semibold text-slate-900 dark:text-slate-100">
-                      {currency} {(Number(b.openingBalance) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {currency} {getCurrentBankBalance(b).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-4 text-center">
                       <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
