@@ -18,7 +18,8 @@ import {
 import { UserAccount } from './authStore';
 
 export const BACKUP_FORMAT_ID = 'RSS_ACCOUNT_LEDGER_BACKUP';
-export const BACKUP_SCHEMA_VERSION = 2;
+export const BACKUP_SCHEMA_VERSION = 3;
+export const RSS_BACKUP_MIME_TYPE = 'application/vnd.rss-account-ledger.backup';
 const RECOVERY_POINTS_KEY = 'rss_account_ledger_recovery_points_v2';
 const MAX_RECOVERY_POINTS = 5;
 const MAX_BACKUP_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
@@ -50,6 +51,13 @@ export interface LedgerBackupPayload {
   createdAt: string;
   createdBy: string;
   includesUsers: boolean;
+  /** Identifies the signed-in workspace/user that created this encrypted backup. Informational only; restore always targets the currently authenticated workspace. */
+  workspace?: {
+    tenantId: string;
+    userId: string;
+    username: string;
+    role: UserAccount['role'];
+  };
   data: LedgerSnapshotData;
 }
 
@@ -98,8 +106,9 @@ export function createBackupPayload(params: {
   createdBy: string;
   includeUsers: boolean;
   users?: UserAccount[];
+  workspace?: LedgerBackupPayload['workspace'];
 }): LedgerBackupPayload {
-  const { data, appVersion, createdBy, includeUsers, users } = params;
+  const { data, appVersion, createdBy, includeUsers, users, workspace } = params;
   return {
     format: BACKUP_FORMAT_ID,
     schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -107,6 +116,7 @@ export function createBackupPayload(params: {
     createdAt: new Date().toISOString(),
     createdBy,
     includesUsers: includeUsers,
+    ...(workspace ? { workspace } : {}),
     data: {
       ...data,
       users: includeUsers ? users : undefined,
@@ -244,6 +254,7 @@ export function validateBackupFileText(
     createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
     createdBy: typeof obj.createdBy === 'string' ? obj.createdBy : 'RSS Operator',
     includesUsers: Boolean(normalizedData.users && normalizedData.users.length > 0),
+    ...(obj.workspace && typeof obj.workspace === 'object' ? { workspace: obj.workspace as LedgerBackupPayload['workspace'] } : {}),
     data: normalizedData,
   };
 
@@ -299,7 +310,7 @@ export async function exportBackupToFile(
 
   // Never send plaintext backup payloads to the server. The .rssbackup file is encrypted in-browser before download.
 
-  const blob = new Blob([jsonText], { type: 'application/octet-stream' });
+  const blob = new Blob([jsonText], { type: RSS_BACKUP_MIME_TYPE });
   const blobUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = blobUrl;

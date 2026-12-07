@@ -1,5 +1,5 @@
 import { ExcelWorkbookData } from './excelExporter';
-import { LedgerBackupPayload, encryptBackupText } from './backupRestore';
+import { LedgerBackupPayload, encryptBackupText, RSS_BACKUP_MIME_TYPE } from './backupRestore';
 const AUTO_SYNC_CONFIG_PREFIX = 'rss_account_ledger_gdrive_sync_config_v3';
 const DEFAULT_OAUTH_CLIENT_ID =
   '323106086007-tio6g15u275i77hhb772pt8adc8fvos8.apps.googleusercontent.com';
@@ -572,14 +572,14 @@ export async function backupToGoogleDrive(
       JSON.stringify(options.backupPayload, null, 2),
       password
     );
-    const backupBlob = new Blob([encryptedText], { type: 'application/octet-stream' });
+    const backupBlob = new Blob([encryptedText], { type: RSS_BACKUP_MIME_TYPE });
     const fileName = mode === 'auto'
       ? `${safeName}_AutoSync_FullBackup.rssbackup`
       : `${safeName}_Backup_${stampStr}.rssbackup`;
     const result = await uploadOrUpdateDriveFile({
       token,
       fileName,
-      mimeType: 'application/octet-stream',
+      mimeType: RSS_BACKUP_MIME_TYPE,
       blob: backupBlob,
       folderId,
       updateFileId: mode === 'auto' ? config.autoSyncJsonFileId : undefined,
