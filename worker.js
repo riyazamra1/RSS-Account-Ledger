@@ -1049,8 +1049,29 @@ export default {
         const { response, data } = await callCore("/api/v1/customer-auth/profile", profilePayload, "PUT", token);
         if (!response.ok) return sendJson(data, response.status);
         const user = data.user || data.customer || data;
+        const updatedUser = mapUser(user);
+        const previousEmail = String(body.email || "").trim().toLowerCase();
+        const updatedEmail = String(updatedUser.email || "").trim().toLowerCase();
+        if (previousEmail && updatedEmail && previousEmail !== updatedEmail) {
+          const connectionString = dbConnection();
+          if (connectionString) {
+            try {
+              const sql = neon(connectionString);
+              await ensureStaffTables(sql);
+              const tokenHash = await digestToken(token);
+              const newSessionKey = "email:" + updatedEmail;
+              await sql.query(
+                "UPDATE rss_account_ledger_active_sessions SET user_id=$1,updated_at=NOW() WHERE token_hash=$2",
+                [newSessionKey, tokenHash]
+              );
+            } catch (error) {
+              console.error("Ledger owner session-key migration failed:", String(error).slice(0, 200));
+              return sendJson({ error: "Profile was updated, but session security could not be synchronized. Please sign in again." }, 503);
+            }
+          }
+        }
         return sendJson({
-          user: mapUser(user),
+          user: updatedUser,
           recoveryKey: data.recovery_key || data.recoveryKey || undefined,
         }, 200);
       }
