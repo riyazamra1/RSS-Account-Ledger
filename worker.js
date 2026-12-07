@@ -522,9 +522,10 @@ export default {
       };
       const completeStaffLogin = async (sql, selected, deviceId) => {
         const deviceHash = await digestToken(deviceId);
-        if (selected.role === "Admin") {
+        {
+          // OTP is required for every staff role unless the device trust window is still active.
           const trusted = await sql.query(
-            "SELECT staff_id FROM rss_account_ledger_trusted_devices WHERE staff_id=$1 AND device_hash=$2 LIMIT 1",
+            "SELECT staff_id FROM rss_account_ledger_trusted_devices WHERE staff_id=$1 AND device_hash=$2 AND created_at>NOW()-INTERVAL '8 hours' LIMIT 1",
             [selected.id, deviceHash]
           );
           if (!trusted[0]) return await issueAdminDeviceOtp(sql, selected, deviceHash);
