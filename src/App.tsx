@@ -546,6 +546,15 @@ export default function App() {
         createdBy: formatUserAttribution(currentUserRef.current),
         includeUsers,
         users: includeUsers ? getStoredUsers() : undefined,
+        // Portable workspace ownership context; restore never changes the active signed-in tenant.
+        workspace: currentUserRef.current
+          ? {
+              tenantId: currentUserRef.current.tenantId,
+              userId: currentUserRef.current.id,
+              username: currentUserRef.current.username,
+              role: currentUserRef.current.role,
+            }
+          : undefined,
       });
     },
     [
