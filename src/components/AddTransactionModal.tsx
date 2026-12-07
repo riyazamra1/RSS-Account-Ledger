@@ -234,6 +234,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [loanLender, setLoanLender] = useState<string>(SRI_LANKA_BANKS[0]);
   const [loanType, setLoanType] = useState<LoanEntry['loanType']>('Business Term Loan');
   const [loanPrincipal, setLoanPrincipal] = useState(0);
+  const [loanAmountReceived, setLoanAmountReceived] = useState(0);
   const [loanRate, setLoanRate] = useState(0);
   const [loanTenure, setLoanTenure] = useState(12);
   const [loanEMI, setLoanEMI] = useState(0);
@@ -466,6 +467,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setLoanLender(d.lenderName || SRI_LANKA_BANKS[0]);
           setLoanType(d.loanType || 'Business Term Loan');
           setLoanPrincipal(d.principalAmount || 0);
+          setLoanAmountReceived(d.amountReceived || 0);
           setLoanRate(d.interestRateAnnual || 0);
           setLoanTenure(d.tenureMonths || 12);
           setLoanEMI(d.monthlyEMI || 0);
@@ -560,9 +562,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
-    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'daybook' ? Number(dbAmount) || 0 : activeTab === 'loans' ? Number(loanPrincipal) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0;
-    if (['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
-    if (['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
+    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'daybook' ? Number(dbAmount) || 0 : activeTab === 'loans' ? Number(loanAmountReceived) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0;
+    if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
+    if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
       if (isOutgoingChequeTab && paymentChequePartyType === 'Party') {
         if (!selectedPartyCheque) { window.alert('Select a received party cheque from the available cheque list.'); return; }
         if (Math.abs(Number(selectedPartyCheque.amount) - paymentAmount) > 0.005) { window.alert('The selected party cheque amount must match the payment amount.'); return; }
@@ -761,11 +763,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         id: isEditingCurrentTab ? editingRecord!.data.id : `ln-${Date.now()}`,
         disbursementPaymentMode: isEditingCurrentTab ? editingRecord!.data.disbursementPaymentMode : sharedPaymentMode,
         ...((isEditingCurrentTab ? editingRecord!.data.disbursementBankAccountId : paymentBankForTransaction?.id) ? { disbursementBankAccountId: isEditingCurrentTab ? editingRecord!.data.disbursementBankAccountId : paymentBankForTransaction!.id } : {}),
-        ...((isEditingCurrentTab ? editingRecord!.data.disbursementChequeDetails : sharedPaymentMode === 'Cheque' ? { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanPrincipal) || 0 } : undefined) ? { disbursementChequeDetails: isEditingCurrentTab ? editingRecord!.data.disbursementChequeDetails : { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanPrincipal) || 0 } } : {}),
+        ...((isEditingCurrentTab ? editingRecord!.data.disbursementChequeDetails : sharedPaymentMode === 'Cheque' ? { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanAmountReceived) || 0 } : undefined) ? { disbursementChequeDetails: isEditingCurrentTab ? editingRecord!.data.disbursementChequeDetails : { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanAmountReceived) || 0 } } : {}),
         loanNo,
         lenderName: loanLender || SRI_LANKA_BANKS[0],
         loanType,
         principalAmount: Number(loanPrincipal) || 0,
+        amountReceived: isEditingCurrentTab ? editingRecord!.data.amountReceived || 0 : Number(loanAmountReceived) || 0,
         interestRateAnnual: Number(loanRate) || 0,
         tenureMonths: Number(loanTenure) || 12,
         monthlyEMI: Number(loanEMI) || 0,
