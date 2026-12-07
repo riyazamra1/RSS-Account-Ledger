@@ -1050,9 +1050,8 @@ export default {
         if (!response.ok) return sendJson(data, response.status);
         const user = data.user || data.customer || data;
         const updatedUser = mapUser(user);
-        const previousEmail = String(body.email || "").trim().toLowerCase();
         const updatedEmail = String(updatedUser.email || "").trim().toLowerCase();
-        if (previousEmail && updatedEmail && previousEmail !== updatedEmail) {
+        if (body.email !== undefined && updatedEmail) {
           const connectionString = dbConnection();
           if (connectionString) {
             try {
