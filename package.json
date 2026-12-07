@@ -13,7 +13,8 @@
     "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit",
     "desktop": "electron .",
-    "desktop:build": "npm run build && npm run build:server && electron-builder --windows --x64 --publish never"
+    "generate:windows-icon": "powershell -ExecutionPolicy Bypass -File scripts/generate-windows-icon.ps1",
+    "desktop:build": "npm run build && npm run build:server && npm run generate:windows-icon && electron-builder --windows --x64 --publish never"
   },
   "build": {
     "appId": "com.rssaccountledger.desktop",
@@ -34,7 +35,8 @@
         "ext": "rssbackup",
         "name": "RSS Account Ledger Backup",
         "description": "Encrypted RSS Account Ledger backup file",
-        "role": "Editor"
+        "role": "Editor",
+        "icon": "public/assets/rss_account_ledger_icon.ico"
       }
     ],
     "nsis": {
@@ -46,6 +48,7 @@
       "deleteAppDataOnUninstall": false
     },
     "win": {
+      "icon": "public/assets/rss_account_ledger_icon.ico",
       "target": [
         "nsis",
         "portable"
