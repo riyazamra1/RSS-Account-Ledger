@@ -472,7 +472,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                 <th className="w-10 py-1 border-r border-slate-200 dark:border-slate-700">#</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Cheque #</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Drawee Bank Name</th>
-                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Party Name</th>
+                <th className="py-1 px-4 border-r border-slate-200 dark:border-slate-700 text-left">Given By / Issued To</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Party / Own</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Type</th>
                 <th className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 text-left">Issue Date</th>
@@ -501,7 +501,7 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                     <td className="py-2 px-3 text-slate-800 dark:text-slate-200 whitespace-nowrap">{c.bankName}</td>
                     <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        {onSelectEntity ? <button type="button" onClick={() => onSelectEntity(c.partyName, c.type === 'Received' ? 'customer' : 'supplier')} className="text-left hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors">{c.partyName}</button> : c.partyName}
+                        {onSelectEntity ? <button type="button" onClick={() => onSelectEntity(c.partyName, c.type === 'Received' ? 'customer' : 'supplier')} className="text-left hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline transition-colors">{c.type === 'Received' ? 'Given by: ' : 'Issued to: '}{c.partyName}</button> : <>{c.type === 'Received' ? 'Given by: ' : 'Issued to: '}{c.partyName}</>}
                         {c.usedForPayment && <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] text-slate-500" title={`Used for ${c.usedForParty || 'payment'}`}>USED</span>}
                       </div>
                     </td>
