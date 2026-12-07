@@ -232,7 +232,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 text-teal-700 rounded-full text-xs font-medium">
                         <Tag className="w-3 h-3" />
-                        {sup.category || 'General'}
+                        {sup.category ? sup.category.replace(/^General\s+/i, '') : '—'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
