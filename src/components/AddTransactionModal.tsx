@@ -563,14 +563,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     e.preventDefault();
     const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
     const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'daybook' ? Number(dbAmount) || 0 : activeTab === 'loans' ? Number(loanAmountReceived) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? (empStatus === 'Paid' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : 0) : Number(expAmount)||0;
-    if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
+    if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
     if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
       if (isOutgoingChequeTab && paymentChequePartyType === 'Party') {
         if (!selectedPartyCheque) { window.alert('Select a received party cheque from the available cheque list.'); return; }
         if (Math.abs(Number(selectedPartyCheque.amount) - paymentAmount) > 0.005) { window.alert('The selected party cheque amount must match the payment amount.'); return; }
       } else {
         if (!paymentChequeNo.trim() || !paymentChequeBranch.trim()) { window.alert('Enter cheque number and bank branch.'); return; }
-        if ((paymentChequePartyType === 'Own Account' || banks.length > 0) && !selectedPaymentBank) { window.alert('Select the company bank account for this own cheque.'); return; }
+        if ((!isOutgoingChequeTab || paymentChequePartyType === 'Own Account') && !selectedPaymentBank) { window.alert('Select the company bank account for this own cheque.'); return; }
       }
     }
     const partyChequeDetails = isOutgoingChequeTab && paymentChequePartyType === 'Party' && selectedPartyCheque ? {
@@ -624,7 +624,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       if (dbAmount <= 0) { window.alert('Enter an amount greater than zero.'); return; }
       const selectedBankAccount = banks.find((bank) => bank.id === paymentBankAccountId);
       const isBankPayment = sharedPaymentMode === 'Bank Transfer' || sharedPaymentMode === 'UPI / Online';
-      if ((isBankPayment || sharedPaymentMode === 'Cheque') && banks.length > 0 && !selectedBankAccount) { window.alert('Select the company bank account.'); return; }
+      if ((isBankPayment || (sharedPaymentMode === 'Cheque' && (!isOutgoingChequeTab || paymentChequePartyType === 'Own Account'))) && !selectedBankAccount) { window.alert('Select the company bank account.'); return; }
       const isIncoming = dbDirection === 'In';
       const payload: DayBookEntry = {
         id: isEditingCurrentTab ? editingRecord!.data.id : `db-${Date.now()}`,
