@@ -519,6 +519,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setSlUnitPrice(0);
       setSlAmountPaid(0);
       setLoanPrincipal(0);
+      setLoanAmountReceived(0);
       setLoanEMI(0);
       if (defaultTab === 'salary') {
         if (preselectedStaffId) {
