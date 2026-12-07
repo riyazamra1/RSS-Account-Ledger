@@ -2083,18 +2083,32 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Sanctioned Principal
                   </label>
                   <input
                     type="number"
+                    min="0"
                     placeholder="0"
                     value={loanPrincipal === 0 ? '' : loanPrincipal}
-                    onChange={(e) =>
-                      setLoanPrincipal(e.target.value === '' ? 0 : Number(e.target.value))
-                    }
+                    onChange={(e) => setLoanPrincipal(e.target.value === '' ? 0 : Number(e.target.value))}
+                    onFocus={(e) => e.target.select()}
+                    className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Amount Received
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={loanPrincipal || undefined}
+                    placeholder="0"
+                    value={loanAmountReceived === 0 ? '' : loanAmountReceived}
+                    onChange={(e) => setLoanAmountReceived(e.target.value === '' ? 0 : Number(e.target.value))}
                     onFocus={(e) => e.target.select()}
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
