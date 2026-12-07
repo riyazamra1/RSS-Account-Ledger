@@ -274,6 +274,11 @@ export interface ChequeEntry {
   amount: number;
   status: 'Pending' | 'Cleared' | 'Bounced' | 'Cancelled';
   clearingDate?: string;
+  bouncedDate?: string;
+  bounceReasonCategory?: string;
+  bounceReason?: string;
+  bounceResolutionStatus?: 'Bounced' | 'Resolved';
+  resolvedDate?: string;
   notes: string;
 }
 
