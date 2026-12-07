@@ -563,7 +563,7 @@ export default {
         if (rows[0]) {
           const sessionKey = "email:" + String(rows[0].email).trim().toLowerCase();
           const active = await sql.query("SELECT token_hash, expires_at FROM rss_account_ledger_active_sessions WHERE user_id = $1 LIMIT 1", [sessionKey]);
-          if (active[0] && (active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now())) return null;
+          if (!active[0] || active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now()) return null;
           return { customerId: String(rows[0].owner_customer_id), user: publicStaffUser(rows[0]), role: rows[0].role, owner: false };
         }
         const owner = await getCoreOwner(token);
@@ -983,7 +983,7 @@ export default {
           );
           if (!consumed[0]) return sendJson({ error: "This verification code has already been used. Sign in again to continue." }, 401);
           await sql.query(
-            "INSERT INTO rss_account_ledger_trusted_devices (staff_id,device_hash,created_at,last_used_at) VALUES ($1,$2,NOW(),NOW()) ON CONFLICT (staff_id,device_hash) DO UPDATE SET last_used_at=NOW()",
+            "INSERT INTO rss_account_ledger_trusted_devices (staff_id,device_hash,created_at,last_used_at) VALUES ($1,$2,NOW(),NOW()) ON CONFLICT (staff_id,device_hash) DO UPDATE SET created_at=NOW(),last_used_at=NOW()",
             [challenge.staff_id, deviceHash]
           );
           const session = await createStaffSession(sql, challenge);
