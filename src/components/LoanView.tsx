@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { LoanEntry, BankMaster, ChequeEntry, PaymentMode, ChequePaymentDetails, SRI_LANKA_BANKS } from '../types';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { matchesLoan } from '../utils/searchUtils';
@@ -51,6 +51,12 @@ export const LoanView: React.FC<LoanViewProps> = ({
   const [emiPartyChequeId, setEmiPartyChequeId] = useState('');
   const availablePartyCheques = useMemo(() => cheques.filter((cheque) => cheque.type === 'Received' && cheque.status === 'Pending' && cheque.partyType !== 'Own Account' && !cheque.usedForPayment), [cheques]);
   const selectedPartyCheque = availablePartyCheques.find((cheque) => cheque.id === emiPartyChequeId);
+
+  useEffect(() => {
+    if (banks.length > 0 && !banks.some((bank) => bank.id === emiBankAccountId)) {
+      setEmiBankAccountId(banks[0].id);
+    }
+  }, [banks, emiBankAccountId]);
 
   // EMI Formula: E = P * r * (1 + r)^n / ((1 + r)^n - 1)
   const monthlyRate = calcRate / (12 * 100);
