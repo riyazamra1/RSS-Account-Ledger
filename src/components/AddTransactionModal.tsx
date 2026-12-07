@@ -202,7 +202,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [purDate, setPurDate] = useState(todayStr);
   const [purSupplier, setPurSupplier] = useState('');
   const [purCustomSupplierMode, setPurCustomSupplierMode] = useState(false);
-  const [purCategory, setPurCategory] = useState(categoryOptions[0] || 'General Supplies');
+  const [purCategory, setPurCategory] = useState((categoryOptions[0] || 'General Supplies').replace(/^General\s+/i, ''));
   const [purItems, setPurItems] = useState('');
   const [purTotal, setPurTotal] = useState(0);
   const [purPaid, setPurPaid] = useState(0);
@@ -439,7 +439,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setPurDate(d.date || todayStr);
           setPurSupplier(d.supplierName || '');
           setPurCustomSupplierMode(false);
-          setPurCategory(d.category || categoryOptions[0] || 'General Supplies');
+          setPurCategory((d.category || categoryOptions[0] || 'General Supplies').replace(/^General\s+/i, ''));
           setPurItems(d.itemsDescription || '');
           setPurTotal(d.totalAmount || 0);
           setPurPaid(d.amountPaid || 0);
@@ -506,7 +506,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setSlCustomCustomerMode(false);
       setPurCustomSupplierMode(false);
       setChqCustomPartyMode(false);
-      setPurCategory(categoryOptions[0] || 'General Supplies');
+      setPurCategory((categoryOptions[0] || 'General Supplies').replace(/^General\s+/i, ''));
       setPurMode('Cash');
       setEmpMode('Cash');
       setExpMode('Cash');
