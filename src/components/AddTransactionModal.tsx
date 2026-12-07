@@ -1601,7 +1601,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   />
                   <datalist id="rss-purchase-category-suggestions">
                     {categoryOptions.map((item) => (
-                      <option key={item} value={item.replace(/^General\\s+/i, '')} />
+                      <option key={item} value={item.replace(/^General\s+/i, '')} />
                     ))}
                   </datalist>
                   <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
