@@ -251,6 +251,10 @@ export interface LoanEntry {
   monthlyEMI: number;
   totalPaid: number;
   remainingPrincipal: number;
+  /** How the sanctioned loan funds were received. */
+  disbursementPaymentMode?: PaymentMode;
+  disbursementBankAccountId?: string;
+  disbursementChequeDetails?: ChequePaymentDetails;
   startDate: string;
   nextDueDate: string;
   status: 'Active' | 'Closed' | 'Overdue';
