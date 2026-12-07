@@ -60,10 +60,11 @@ export const BanksView: React.FC<BanksViewProps> = ({
       .filter((entry) => entry.bankAccountId === bank.id)
       .reduce((balance, entry) => balance + (Number(entry.bankIn) || 0) - (Number(entry.bankOut) || 0), 0);
 
-  const totalBankBalance = banks.reduce(
-    (acc, bank) => acc + (bank.includeInMainBalance === false ? 0 : getCurrentBankBalance(bank)),
-    0
-  );
+  const includedBankIds = new Set(banks.filter((bank) => bank.includeInMainBalance !== false).map((bank) => bank.id));
+  const includedBankTransactions = dayBook.filter((entry) => !entry.bankAccountId || includedBankIds.has(entry.bankAccountId));
+  const totalBankBalance = banks.filter((bank) => bank.includeInMainBalance !== false)
+    .reduce((total, bank) => total + (Number(bank.openingBalance) || 0), 0)
+    + includedBankTransactions.reduce((total, entry) => total + (Number(entry.bankIn) || 0) - (Number(entry.bankOut) || 0), 0);
 
   const handleOpenAdd = () => {
     setEditingBank(null);
