@@ -563,14 +563,14 @@ export default {
         if (rows[0]) {
           const sessionKey = "email:" + String(rows[0].email).trim().toLowerCase();
           const active = await sql.query("SELECT token_hash, expires_at FROM rss_account_ledger_active_sessions WHERE user_id = $1 LIMIT 1", [sessionKey]);
-          if (active[0] && (active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now())) return null;
+          if (!active[0] || active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now()) return null;
           return { customerId: String(rows[0].owner_customer_id), user: publicStaffUser(rows[0]), role: rows[0].role, owner: false };
         }
         const owner = await getCoreOwner(token);
         if (!owner) return null;
         const ownerSessionKey = "email:" + String(owner.user.email || "").trim().toLowerCase();
         const active = await sql.query("SELECT token_hash, expires_at FROM rss_account_ledger_active_sessions WHERE user_id = $1 LIMIT 1", [ownerSessionKey]);
-        if (active[0] && (active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now())) return null;
+        if (!active[0] || active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now()) return null;
         return owner;
       };
 
@@ -983,7 +983,7 @@ export default {
           );
           if (!consumed[0]) return sendJson({ error: "This verification code has already been used. Sign in again to continue." }, 401);
           await sql.query(
-            "INSERT INTO rss_account_ledger_trusted_devices (staff_id,device_hash,created_at,last_used_at) VALUES ($1,$2,NOW(),NOW()) ON CONFLICT (staff_id,device_hash) DO UPDATE SET last_used_at=NOW()",
+            "INSERT INTO rss_account_ledger_trusted_devices (staff_id,device_hash,created_at,last_used_at) VALUES ($1,$2,NOW(),NOW()) ON CONFLICT (staff_id,device_hash) DO UPDATE SET created_at=NOW(),last_used_at=NOW()",
             [challenge.staff_id, deviceHash]
           );
           const session = await createStaffSession(sql, challenge);
@@ -1049,8 +1049,28 @@ export default {
         const { response, data } = await callCore("/api/v1/customer-auth/profile", profilePayload, "PUT", token);
         if (!response.ok) return sendJson(data, response.status);
         const user = data.user || data.customer || data;
+        const updatedUser = mapUser(user);
+        const updatedEmail = String(updatedUser.email || "").trim().toLowerCase();
+        if (body.email !== undefined && updatedEmail) {
+          const connectionString = dbConnection();
+          if (connectionString) {
+            try {
+              const sql = neon(connectionString);
+              await ensureStaffTables(sql);
+              const tokenHash = await digestToken(token);
+              const newSessionKey = "email:" + updatedEmail;
+              await sql.query(
+                "UPDATE rss_account_ledger_active_sessions SET user_id=$1,updated_at=NOW() WHERE token_hash=$2",
+                [newSessionKey, tokenHash]
+              );
+            } catch (error) {
+              console.error("Ledger owner session-key migration failed:", String(error).slice(0, 200));
+              return sendJson({ error: "Profile was updated, but session security could not be synchronized. Please sign in again." }, 503);
+            }
+          }
+        }
         return sendJson({
-          user: mapUser(user),
+          user: updatedUser,
           recoveryKey: data.recovery_key || data.recoveryKey || undefined,
         }, 200);
       }
