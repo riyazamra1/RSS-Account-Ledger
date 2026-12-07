@@ -562,7 +562,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const selectedPaymentBank = banks.find((bank) => bank.id === paymentBankAccountId);
-    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'daybook' ? Number(dbAmount) || 0 : activeTab === 'loans' ? Number(loanAmountReceived) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : Number(expAmount)||0;
+    const paymentAmount = activeTab === 'income' ? Number(incomeAmount) || 0 : activeTab === 'daybook' ? Number(dbAmount) || 0 : activeTab === 'loans' ? Number(loanAmountReceived) || 0 : activeTab === 'sales' ? Number(slAmountPaid) || 0 : activeTab === 'purchases' ? Number(purPaid) || 0 : activeTab === 'salary' ? (empStatus === 'Paid' ? Math.max(0, (Number(empDailyRate)||0)*(Number(empDays)||1)+(Number(empBonus)||0)-(Number(empDeduction)||0)-(Number(empLoanDeductions)||0)) : 0) : Number(expAmount)||0;
     if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && ['Bank Transfer','UPI / Online'].includes(sharedPaymentMode) && banks.length > 0 && !selectedPaymentBank) { window.alert('Select the company bank account.'); return; }
     if (paymentAmount > 0 && ['income','daybook','loans','sales','purchases','salary','expenses'].includes(activeTab) && sharedPaymentMode === 'Cheque') {
       if (isOutgoingChequeTab && paymentChequePartyType === 'Party') {
@@ -759,6 +759,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         onAddSalary(payload);
       }
     } else if (activeTab === 'loans') {
+      if ((Number(loanAmountReceived) || 0) > (Number(loanPrincipal) || 0)) { window.alert('Amount received cannot exceed the sanctioned principal.'); return; }
       const payload: LoanEntry = {
         id: isEditingCurrentTab ? editingRecord!.data.id : `ln-${Date.now()}`,
         disbursementPaymentMode: isEditingCurrentTab ? editingRecord!.data.disbursementPaymentMode : sharedPaymentMode,
