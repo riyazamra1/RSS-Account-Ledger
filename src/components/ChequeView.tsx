@@ -38,7 +38,7 @@ interface ChequeViewProps {
   onQuickAddCheque?: (entry: ChequeEntry) => void;
   onEditCheque?: (entry: ChequeEntry) => void;
   onDeleteCheque: (id: string) => void;
-  onUpdateStatus: (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => void;
+  onUpdateStatus: (id: string, status: 'Cleared' | 'Bounced' | 'Pending', details?: { bounceReasonCategory?: string; bounceReason?: string; resolved?: boolean }) => void;
   onSelectEntity?: (nameOrId: string, type?: EntityType) => void;
   currency: string;
   chequeNumberPrefix?: string;
@@ -66,6 +66,10 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
   const [typeFilter, setTypeFilter] = useState<'all' | 'Received' | 'Issued'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'Cleared' | 'Bounced'>('all');
   const [bankFilter, setBankFilter] = useState<string>('all');
+  const [bounceTarget, setBounceTarget] = useState<ChequeEntry | null>(null);
+  const [bounceCategory, setBounceCategory] = useState('Insufficient funds');
+  const [bounceReason, setBounceReason] = useState('');
+  const bounceReasonCategories = ['Insufficient funds', 'Account closed', 'Payment stopped by drawer', 'Signature mismatch', 'Refer to drawer', 'Account frozen / blocked', 'Stale cheque', 'Post-dated cheque', 'Alteration requires authentication', 'Effects not cleared', 'Technical / bank processing issue', 'Other'];
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -526,14 +530,14 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                             : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {c.status}
+                        {c.status === 'Bounced' ? `Bounced · ${c.bounceResolutionStatus || 'Bounced'}` : c.status}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {c.clearingDate ? formatDate(c.clearingDate) : '-'}
                     </td>
                     <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 max-w-xs truncate" title={c.notes}>
-                      {c.notes || '-'}
+                      {c.status === 'Bounced' ? <span className="block min-w-[180px]" title={[c.bounceReasonCategory, c.bounceReason].filter(Boolean).join(': ')}><span className="font-semibold text-rose-600 dark:text-rose-400">{c.bounceReasonCategory || 'Reason not recorded'}</span>{c.bounceReason ? <span className="block normal-case text-[10px] text-slate-500">{c.bounceReason}</span> : null}{c.notes ? <span className="block text-[10px] text-slate-400">{c.notes}</span> : null}</span> : (c.notes || '-')}
                     </td>
                     <td className="py-2.5 px-2 text-center whitespace-nowrap no-print">
                       <div className="flex items-center justify-center gap-1">
@@ -547,13 +551,20 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
                               Clear
                             </button>
                             <button
-                              onClick={() => onUpdateStatus(c.id, 'Bounced')}
+                              onClick={() => { setBounceTarget(c); setBounceCategory('Insufficient funds'); setBounceReason(''); }}
                               className="px-1.5 py-0.5 text-[10px] font-medium bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 rounded hover:bg-rose-100"
                               title="Mark Bounced"
                             >
                               Bounce
                             </button>
                           </>
+                        )}
+                        {c.status === 'Bounced' && c.bounceResolutionStatus !== 'Resolved' && (
+                          <button
+                            onClick={() => onUpdateStatus(c.id, 'Bounced', { resolved: true })}
+                            className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 rounded hover:bg-emerald-100"
+                            title="Mark bounced cheque as resolved"
+                          >Resolve</button>
                         )}
                         {onEditCheque && (
                           <button
@@ -593,5 +604,15 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
         </div>
       </div>
     </div>
+      {bounceTarget && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="bounce-cheque-title">
+          <form onSubmit={(event) => { event.preventDefault(); if (!bounceCategory) return; onUpdateStatus(bounceTarget.id, 'Bounced', { bounceReasonCategory: bounceCategory, bounceReason: bounceReason.trim() }); setBounceTarget(null); }} className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+            <div><h3 id="bounce-cheque-title" className="text-base font-bold text-slate-900 dark:text-slate-100">Mark Cheque as Bounced</h3><p className="mt-1 text-xs text-slate-500">{bounceTarget.chequeNo} · {bounceTarget.partyName} · {formatCurrency(bounceTarget.amount, currency)}</p></div>
+            <div><label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Bounce reason category *</label><select required value={bounceCategory} onChange={(event) => setBounceCategory(event.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{bounceReasonCategories.map((reason) => <option key={reason} value={reason}>{reason}</option>)}</select></div>
+            <div><label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Additional details (optional)</label><textarea value={bounceReason} onChange={(event) => setBounceReason(event.target.value)} rows={3} maxLength={500} placeholder="Enter bank remarks or further explanation..." className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" /></div>
+            <div className="flex justify-end gap-2"><button type="button" onClick={() => setBounceTarget(null)} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-300">Cancel</button><button type="submit" className="rounded-md bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700">Confirm Bounce</button></div>
+          </form>
+        </div>
+      )}
   );
 };
