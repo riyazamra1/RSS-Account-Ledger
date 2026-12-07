@@ -460,6 +460,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setEmpPaidDate(d.paymentDate || todayStr);
           setEmpMode(d.paymentMode || 'Cash');
         } else if (editingRecord.type === 'loans') {
+          setSharedPaymentMode(d.disbursementPaymentMode || 'Cash');
+          setPaymentBankAccountId(d.disbursementBankAccountId || '');
           setLoanNo(d.loanNo || '');
           setLoanLender(d.lenderName || SRI_LANKA_BANKS[0]);
           setLoanType(d.loanType || 'Business Term Loan');
@@ -639,7 +641,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         } : {}),
         paymentMode: sharedPaymentMode,
         paymentDirection: dbDirection,
-        ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { ...(paymentMetadata.chequeDetails as any), partyName: dbParty || 'Day Book Party', amount: Number(dbAmount) || 0 } } : {}),
+        ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { ...(paymentMetadata.chequeDetails as any), ...(dbDirection === 'Out' ? { usedForParty: dbParty || 'Day Book Party' } : { partyName: dbParty || 'Day Book Party' }), amount: Number(dbAmount) || 0 } } : {}),
         remarks: dbRemarks,
       };
       if (isEditingCurrentTab && onUpdateDayBook) {
@@ -1599,7 +1601,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   />
                   <datalist id="rss-purchase-category-suggestions">
                     {categoryOptions.map((item) => (
-                      <option key={item} value={item} />
+                      <option key={item} value={item.replace(/^General\\s+/i, '')} />
                     ))}
                   </datalist>
                   <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
