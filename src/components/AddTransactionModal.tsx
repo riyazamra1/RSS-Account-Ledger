@@ -1682,21 +1682,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     className="w-full px-3 py-1.5 font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
                 </div>
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Payment Mode
-                  </label>
-                  <select
-                    value={sharedPaymentMode}
-                    onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setPurMode(v); }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="UPI / Online">UPI / Online</option>
-                  </select>
-                </div>
               </div>
             </div>
           )}
@@ -1857,21 +1842,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     onChange={(e) => setEmpPaidDate(e.target.value)}
                     className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
                   />
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Payment Mode
-                  </label>
-                  <select
-                    value={sharedPaymentMode}
-                    onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setEmpMode(v); }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="UPI / Online">UPI / Online</option>
-                    <option value="Cheque">Cheque</option>
-                  </select>
                 </div>
               </div>
 
@@ -2406,20 +2376,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                       <option key={`cu-${c.name}`} value={c.name} />
                     ))}
                   </datalist>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Payment Mode
-                  </label>
-                  <select
-                    value={sharedPaymentMode}
-                    onChange={(e) => { const v=e.target.value as PaymentMode; setSharedPaymentMode(v); setExpMode(v); }}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="UPI / Online">UPI / Online</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                  </select>
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
