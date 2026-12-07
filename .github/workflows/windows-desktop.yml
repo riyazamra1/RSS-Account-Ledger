@@ -1,12 +1,12 @@
 # Windows x64 build; repository name normalized for Windows checkout.
 name: Windows Desktop Build
 
-# Windows builds are paused while the web application is being completed.
 # Run manually only when the user explicitly requests a desktop build.
 on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: read
 
 jobs:
@@ -20,6 +20,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: ledger-source
+
+      - name: Free space from older Windows build artifacts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $response = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?per_page=100" | ConvertFrom-Json
+          $oldArtifacts = @($response.artifacts |
+            Where-Object { $_.name -eq "RSS-Account-Ledger-Windows-x64" } |
+            Sort-Object created_at -Descending |
+            Select-Object -Skip 1)
+
+          foreach ($artifact in $oldArtifacts) {
+            Write-Host "Deleting older Windows artifact $($artifact.id), size $($artifact.size_in_bytes) bytes"
+            gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($artifact.id)"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to delete artifact $($artifact.id)"
+            }
+          }
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
