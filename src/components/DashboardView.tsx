@@ -155,9 +155,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalCashOut = dayBook.reduce((acc, d) => acc + d.cashOut, 0);
   const currentCash = company.openingCash + totalCashIn - totalCashOut;
 
-  const totalBankIn = dayBook.reduce((acc, d) => acc + d.bankIn, 0);
-  const totalBankOut = dayBook.reduce((acc, d) => acc + d.bankOut, 0);
-  const includedBankAccountBalance = banks.filter((bank) => bank.includeInMainBalance !== false).reduce((total, bank) => total + (Number(bank.openingBalance) || 0), 0);
+  const includedBanks = banks.filter((bank) => bank.includeInMainBalance !== false);
+  const includedBankIds = new Set(includedBanks.map((bank) => bank.id));
+  const includedBankTransactions = dayBook.filter((entry) => !entry.bankAccountId || includedBankIds.has(entry.bankAccountId));
+  const totalBankIn = includedBankTransactions.reduce((acc, entry) => acc + (Number(entry.bankIn) || 0), 0);
+  const totalBankOut = includedBankTransactions.reduce((acc, entry) => acc + (Number(entry.bankOut) || 0), 0);
+  const includedBankAccountBalance = includedBanks.reduce((total, bank) => total + (Number(bank.openingBalance) || 0), 0);
   const openingBankBalance = banks.length > 0 ? includedBankAccountBalance : Number(company.openingBank) || 0;
   const dashboardBankBalance = openingBankBalance + totalBankIn - totalBankOut;
   const currentBank = dashboardBankBalance;
