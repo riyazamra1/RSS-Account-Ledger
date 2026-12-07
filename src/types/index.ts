@@ -147,6 +147,8 @@ export interface DayBookEntry {
   bankAccountId?: string;
   bankAccountName?: string;
   paymentMode?: PaymentMode;
+  /** Direction of the transaction; used to classify cheque receipts vs issued cheques. */
+  paymentDirection?: 'In' | 'Out';
   chequeDetails?: ChequePaymentDetails;
   remarks: string;
   transactionDetails?: string;
