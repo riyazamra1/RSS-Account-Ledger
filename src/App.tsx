@@ -1591,15 +1591,18 @@ export default function App() {
     showToast(`EMI payment of ${emiAmount} recorded for ${item.lenderName} via ${details.paymentMode}.`);
   };
 
-  const handleUpdateChequeStatus = (id: string, status: 'Cleared' | 'Bounced' | 'Pending') => {
+  const handleUpdateChequeStatus = (id: string, status: 'Cleared' | 'Bounced' | 'Pending', details?: { bounceReasonCategory?: string; bounceReason?: string; resolved?: boolean }) => {
     const item = cheques.find((c) => c.id === id);
     if (!item) return;
 
     const todayStr = new Date().toISOString().slice(0, 10);
     setCheques((prev) =>
-      prev.map((c) =>
-        c.id === id ? { ...c, status, clearingDate: status === 'Cleared' ? todayStr : undefined } : c
-      )
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        if (details?.resolved) return { ...c, status: 'Bounced', bounceResolutionStatus: 'Resolved', resolvedDate: todayStr };
+        if (status === 'Bounced') return { ...c, status, bouncedDate: todayStr, bounceReasonCategory: details?.bounceReasonCategory || c.bounceReasonCategory, bounceReason: details?.bounceReason || '', bounceResolutionStatus: 'Bounced', resolvedDate: undefined, clearingDate: undefined };
+        return { ...c, status, clearingDate: status === 'Cleared' ? todayStr : undefined };
+      })
     );
 
     // If cheque cleared, post into Day Book
