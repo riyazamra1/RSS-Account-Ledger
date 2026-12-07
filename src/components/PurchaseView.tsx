@@ -169,7 +169,7 @@ export const PurchaseView: React.FC<PurchaseViewProps> = ({
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                    {p.category}
+                    {p.category?.replace(/^General\s+/i, '') || '—'}
                   </td>
                   <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 max-w-xs truncate" title={p.itemsDescription}>
                     {p.itemsDescription}
