@@ -570,7 +570,7 @@ export default {
         if (!owner) return null;
         const ownerSessionKey = "email:" + String(owner.user.email || "").trim().toLowerCase();
         const active = await sql.query("SELECT token_hash, expires_at FROM rss_account_ledger_active_sessions WHERE user_id = $1 LIMIT 1", [ownerSessionKey]);
-        if (active[0] && (active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now())) return null;
+        if (!active[0] || active[0].token_hash !== tokenHash || new Date(active[0].expires_at).getTime() <= Date.now()) return null;
         return owner;
       };
 
