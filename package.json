@@ -29,6 +29,14 @@
       "preload.cjs",
       "package.json"
     ],
+    "fileAssociations": [
+      {
+        "ext": "rssbackup",
+        "name": "RSS Account Ledger Backup",
+        "description": "Encrypted RSS Account Ledger backup file",
+        "role": "Editor"
+      }
+    ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -74,7 +82,7 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.4.0",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   }
