@@ -248,6 +248,8 @@ export interface LoanEntry {
     | 'Working Capital / OD'
     | 'Personal / Partner Advance';
   principalAmount: number;
+  /** Actual amount received from the lender; may be lower than the sanctioned principal. */
+  amountReceived?: number;
   interestRateAnnual: number; // e.g. 9.5%
   tenureMonths: number;
   monthlyEMI: number;
