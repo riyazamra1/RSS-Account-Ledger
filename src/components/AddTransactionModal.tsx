@@ -503,6 +503,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setPaymentChequeDate(todayStr); setPaymentChequePartyType('Party'); setPaymentPartyChequeId('');
       setDbCustomPartyMode(false);
       setDbBankAccountId(banks[0]?.id || '');
+      setDbDirection('In');
+      setDbAmount(0);
+      setDbCashIn(0); setDbCashOut(0); setDbBankIn(0); setDbBankOut(0);
       setSlCustomCustomerMode(false);
       setPurCustomSupplierMode(false);
       setChqCustomPartyMode(false);
