@@ -154,7 +154,7 @@ export const DayBookView: React.FC<DayBookViewProps> = ({
       cashOut: qPaymentMode === 'Cash' && !incoming ? amount : 0,
       bankIn: isBank && incoming ? amount : 0, bankOut: isBank && !incoming ? amount : 0,
       ...(selectedQuickBank && (isBank || qPaymentMode === 'Cheque') ? { bankAccountId: selectedQuickBank.id, bankAccountName: `${selectedQuickBank.bankName} - ${selectedQuickBank.accountName}` } : {}),
-      paymentMode: qPaymentMode, ...(chequeDetails ? { chequeDetails } : {}),
+      paymentMode: qPaymentMode, paymentDirection: incoming ? 'In' : 'Out', ...(chequeDetails ? { chequeDetails } : {}),
       remarks: qRemarks.trim() || 'Daily Day Book entry',
     });
     const matchNum = qVoucher.match(/^(.*?)(\d+)$/);
