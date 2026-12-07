@@ -603,7 +603,6 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
           </table>
         </div>
       </div>
-    </div>
       {bounceTarget && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="bounce-cheque-title">
           <form onSubmit={(event) => { event.preventDefault(); if (!bounceCategory) return; onUpdateStatus(bounceTarget.id, 'Bounced', { bounceReasonCategory: bounceCategory, bounceReason: bounceReason.trim() }); setBounceTarget(null); }} className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
@@ -614,5 +613,6 @@ export const ChequeView: React.FC<ChequeViewProps> = ({
           </form>
         </div>
       )}
+    </div>
   );
 };
