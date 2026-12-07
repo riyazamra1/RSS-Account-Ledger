@@ -1268,6 +1268,31 @@ export default function App() {
   };
 
   const handleAddLoan = (entry: LoanEntry) => {
+    const disbursementMode = entry.disbursementPaymentMode || 'Cash';
+    const bankDisbursement = disbursementMode === 'Bank Transfer' || disbursementMode === 'UPI / Online';
+
+    if (entry.principalAmount > 0 && disbursementMode === 'Cheque') {
+      registerPaymentCheque(entry.disbursementChequeDetails, 'Received', entry.principalAmount, entry.loanNo);
+    } else if (entry.principalAmount > 0) {
+      const dbEntry: DayBookEntry = {
+        id: `db-loan-received-${entry.id}`,
+        date: entry.startDate || new Date().toISOString().slice(0, 10),
+        voucherNo: `LOAN-${entry.loanNo}`,
+        particulars: `Loan funds received (${entry.loanType})`,
+        partyName: entry.lenderName,
+        accountType: 'Loan',
+        cashIn: disbursementMode === 'Cash' ? entry.principalAmount : 0,
+        cashOut: 0,
+        bankIn: bankDisbursement ? entry.principalAmount : 0,
+        bankOut: 0,
+        ...(entry.disbursementBankAccountId ? { bankAccountId: entry.disbursementBankAccountId } : {}),
+        paymentMode: disbursementMode,
+        remarks: `Loan disbursement received via ${disbursementMode}`,
+        transactionDetails: `Loan Received · ${entry.loanType}`,
+      };
+      setDayBook((prev) => [...prev, dbEntry]);
+    }
+
     setLoans((prev) => [...prev, entry]);
     if (entry.totalPaid > 0) {
       const dbEntry: DayBookEntry = {
