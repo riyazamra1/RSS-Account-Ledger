@@ -638,6 +638,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           bankAccountName: `${selectedBankAccount.bankName} - ${selectedBankAccount.accountName}`,
         } : {}),
         paymentMode: sharedPaymentMode,
+        paymentDirection: dbDirection,
         ...(sharedPaymentMode === 'Cheque' ? { chequeDetails: { ...(paymentMetadata.chequeDetails as any), partyName: dbParty || 'Day Book Party', amount: Number(dbAmount) || 0 } } : {}),
         remarks: dbRemarks,
       };
@@ -756,9 +757,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     } else if (activeTab === 'loans') {
       const payload: LoanEntry = {
         id: isEditingCurrentTab ? editingRecord!.data.id : `ln-${Date.now()}`,
-        disbursementPaymentMode: sharedPaymentMode,
-        ...(paymentBankForTransaction ? { disbursementBankAccountId: paymentBankForTransaction.id } : {}),
-        ...(sharedPaymentMode === 'Cheque' ? { disbursementChequeDetails: { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanPrincipal) || 0 } } : {}),
+        disbursementPaymentMode: isEditingCurrentTab ? editingRecord!.data.disbursementPaymentMode : sharedPaymentMode,
+        ...((isEditingCurrentTab ? editingRecord!.data.disbursementBankAccountId : paymentBankForTransaction?.id) ? { disbursementBankAccountId: isEditingCurrentTab ? editingRecord!.data.disbursementBankAccountId : paymentBankForTransaction!.id } : {}),
+        ...((isEditingCurrentTab ? editingRecord!.data.disbursementChequeDetails : sharedPaymentMode === 'Cheque' ? { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanPrincipal) || 0 } : undefined) ? { disbursementChequeDetails: isEditingCurrentTab ? editingRecord!.data.disbursementChequeDetails : { ...(paymentMetadata.chequeDetails as any), partyName: loanLender, partyType: 'Party', amount: Number(loanPrincipal) || 0 } } : {}),
         loanNo,
         lenderName: loanLender || SRI_LANKA_BANKS[0],
         loanType,
