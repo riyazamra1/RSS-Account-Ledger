@@ -1600,7 +1600,7 @@ export default function App() {
   const handleRecordEMIPayment = (loanId: string, emiAmount: number, details: { paymentMode: PaymentMode; bankAccountId?: string; chequeDetails?: ChequePaymentDetails; paymentDate: string }) => {
     const item = loans.find((loan) => loan.id === loanId);
     if (!item || emiAmount <= 0) return;
-    if ((details.paymentMode === 'Bank Transfer' || details.paymentMode === 'UPI / Online') && !details.bankAccountId) { showToast('Select a saved company bank account before recording this EMI.'); return; }
+    if ((details.paymentMode === 'Bank Transfer' || details.paymentMode === 'UPI / Online') && (!details.bankAccountId || !banks.some((bank) => bank.id === details.bankAccountId))) { showToast('Select a valid saved company bank account before recording this EMI.'); return; }
     setLoans((prev) => prev.map((loan) => loan.id === loanId ? { ...loan, totalPaid: loan.totalPaid + emiAmount, remainingPrincipal: Math.max(0, loan.remainingPrincipal - emiAmount * 0.7) } : loan));
     const bankPayment = details.paymentMode === 'Bank Transfer' || details.paymentMode === 'UPI / Online';
     const voucherNo = `EMI-${item.loanNo}-${Date.now().toString().slice(-5)}`;
