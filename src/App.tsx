@@ -155,6 +155,8 @@ export default function App() {
   const workspacePollInFlightRef = useRef(false);
   const staffDirectoryPollInFlightRef = useRef(false);
   const lastWorkspaceDataSnapshotRef = useRef<string | null>(null);
+  const pendingSyncInFlightRef = useRef(false);
+  const [workspaceHydratedTenant, setWorkspaceHydratedTenant] = useState<string | null>(null);
   const [tenantUsers, setTenantUsers] = useState<UserAccount[]>(() => getStoredUsers());
   const [legacyImportAvailable, setLegacyImportAvailable] = useState(false);
 
@@ -789,6 +791,34 @@ export default function App() {
     if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
     void saveRssCoreWorkspaceKey(currentUser.tenantId, 'currency_v2', currency);
   }, [currentUser, currency]);
+  // Retry locally queued cloud writes while this tenant is authenticated. A failed
+  // save must not remain stranded on one browser until the next logout/login.
+  useEffect(() => {
+    const tid = currentUser?.tenantId;
+    if (!tid || workspaceHydratedTenant !== tid) return;
+    let cancelled = false;
+    const retryPendingWrites = async () => {
+      if (cancelled || !navigator.onLine || pendingSyncInFlightRef.current) return;
+      if (getTenantPendingWorkspaceKeys(tid).length === 0) return;
+      pendingSyncInFlightRef.current = true;
+      try {
+        await flushTenantPendingWorkspaceKeys(tid);
+      } catch (error) {
+        console.warn('Queued cloud workspace writes are still pending:', error);
+      } finally {
+        pendingSyncInFlightRef.current = false;
+      }
+    };
+    void retryPendingWrites();
+    const interval = window.setInterval(() => { void retryPendingWrites(); }, 5000);
+    window.addEventListener('online', retryPendingWrites);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('online', retryPendingWrites);
+    };
+  }, [currentUser?.tenantId, workspaceHydratedTenant]);
+
   // Shared company workspace sync: poll Neon every second while the tab is active.
   // Keep polling even while an entry/settings dialog is open, but defer applying a
   // remote snapshot until the dialog closes so an in-progress form is not disrupted.
@@ -797,7 +827,7 @@ export default function App() {
     const tid = currentUser?.tenantId;
     if (!tid) return;
     const pollWorkspace = async () => {
-      if (document.visibilityState !== 'visible' || workspacePollInFlightRef.current) return;
+      if (workspaceHydratedTenant !== tid || document.visibilityState !== 'visible' || workspacePollInFlightRef.current) return;
       workspacePollInFlightRef.current = true;
       try {
         const latest = await fetchRssCoreWorkspace(tid);
@@ -840,7 +870,7 @@ export default function App() {
       window.removeEventListener('focus', refreshOnFocus);
       document.removeEventListener('visibilitychange', refreshOnFocus);
     };
-  }, [currentUser?.tenantId, isAddModalOpen, isCompanySettingsOpen, hydrateWorkspaceData]);
+  }, [currentUser?.tenantId, workspaceHydratedTenant, isAddModalOpen, isCompanySettingsOpen, hydrateWorkspaceData]);
 
   // Staff login directory has its own endpoint; keep it on the same one-second
   // cadence and protect it from overlapping requests as well.
@@ -1930,6 +1960,7 @@ export default function App() {
   // Auth Lifecycle: Login / Register -> Hydrate isolated RSS Core customer workspace
   const handleAuthSuccess = async (user: UserAccount) => {
     hydratedTenantRef.current = null;
+    setWorkspaceHydratedTenant(null);
     lastServerUpdatedAtRef.current = null;
     lastWorkspaceDataSnapshotRef.current = null;
     setActiveDriveTenant(user.tenantId);
@@ -2111,6 +2142,7 @@ export default function App() {
     }
 
     hydratedTenantRef.current = user.tenantId;
+    setWorkspaceHydratedTenant(user.tenantId);
     logActivity(
       'LOGIN',
       'Users',
@@ -2162,6 +2194,7 @@ export default function App() {
       );
     }
     hydratedTenantRef.current = null;
+    setWorkspaceHydratedTenant(null);
     lastServerUpdatedAtRef.current = null;
     lastWorkspaceDataSnapshotRef.current = null;
     logoutCurrentUser();
