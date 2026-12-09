@@ -114,6 +114,7 @@ import {
   saveRssCoreWorkspaceSnapshot,
   saveRssCoreWorkspaceKey,
   getTenantPendingWorkspaceKeys,
+  clearPendingWorkspaceKey,
   syncTenantPendingWorkspaceKeys,
   flushTenantPendingWorkspaceKeys,
   fetchRssCoreUserSheetOrder,
@@ -729,6 +730,13 @@ export default function App() {
   // Persist changes strictly to the authenticated customer's isolated RSS Core workspace
   useEffect(() => {
     if (!currentUser || hydratedTenantRef.current !== currentUser.tenantId) return;
+    // Company profile is Admin-only. Non-admin hydration can create a fallback
+    // profile object, so never submit it as a company edit or leave a forbidden
+    // company key queued (that pending marker would block incoming workspace sync).
+    if (!currentUser.isWorkspaceOwner && currentUser.role !== 'Admin') {
+      clearPendingWorkspaceKey(currentUser.tenantId, 'company');
+      return;
+    }
     void saveRssCoreWorkspaceKey(currentUser.tenantId, 'company', company);
   }, [currentUser, company]);
   useEffect(() => {
