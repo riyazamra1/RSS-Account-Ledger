@@ -2205,6 +2205,21 @@ export default function App() {
       setSheetOrder(localUserSheetOrder);
     }
 
+    // Establish the polling comparison baseline from the latest authoritative Neon
+    // snapshot before realtime polling starts. Without this, the first poll after
+    // login can treat a remote update as a baseline (rather than a change) and
+    // leave this client stale until another write occurs.
+    try {
+      const baseline = await fetchRssCoreWorkspace(user.tenantId);
+      if (baseline?.tenantId === user.tenantId && baseline.data) {
+        lastWorkspaceDataSnapshotRef.current = JSON.stringify(baseline.data);
+        if (baseline.updatedAt) lastServerUpdatedAtRef.current = baseline.updatedAt;
+      }
+    } catch (error) {
+      // The poll loop can establish a baseline on its first successful fetch.
+      console.warn('Realtime workspace baseline could not be initialized during login:', error);
+    }
+
     hydratedTenantRef.current = user.tenantId;
     setWorkspaceHydratedTenant(user.tenantId);
     logActivity(
