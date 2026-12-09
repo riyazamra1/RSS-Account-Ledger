@@ -748,6 +748,7 @@ export default {
           assetPath === "/api/rss-core/workspace/reset" ||
           assetPath === "/api/rss-core/workspace/initialize" ||
           assetPath.startsWith("/api/rss-core/workspace/key/") ||
+          assetPath === "/api/rss-core/workspace/events" ||
           assetPath === "/api/rss-core/user-preferences/sheet-order") {
         return handleWorkspace();
       }
