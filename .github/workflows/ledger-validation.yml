@@ -11,6 +11,7 @@ on:
       - "package-lock.json"
       - "vite.config.ts"
       - "worker.js"
+      - "wrangler.jsonc"
       - ".github/workflows/ledger-validation.yml"
 
 permissions:
@@ -34,6 +35,9 @@ jobs:
         run: npm run lint
       - name: Validate Cloudflare Worker JavaScript syntax
         run: node --check worker.js
+      - name: Validate Cloudflare Durable Object configuration
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const config = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8')); const binding = config.durable_objects?.bindings?.find((item) => item.name === 'WORKSPACE_SYNC_HUB' && item.class_name === 'WorkspaceSyncHub'); const migration = config.migrations?.find((item) => item.new_sqlite_classes?.includes('WorkspaceSyncHub')); if (!binding || !migration) throw new Error('WorkspaceSyncHub binding or SQLite migration is missing');"
       - name: Build web application only
         run: npm run build
         env:
