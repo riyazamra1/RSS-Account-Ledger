@@ -3,6 +3,14 @@
   "name": "rss-account-ledger",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "WORKSPACE_SYNC_HUB", "class_name": "WorkspaceSyncHub" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["WorkspaceSyncHub"] }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
