@@ -86,7 +86,7 @@ function markWorkspaceKeyPending(tenantId: string, key: string): void {
   }
 }
 
-function clearWorkspaceKeyPending(tenantId: string, key: string): void {
+export function clearPendingWorkspaceKey(tenantId: string, key: string): void {
   try {
     const keys = readPendingWorkspaceKeys(tenantId).filter((item) => item !== key);
     const storageKey = `${TENANT_STORAGE_PREFIX}${tenantId}__pending_sync`;
@@ -263,7 +263,7 @@ export async function saveRssCoreWorkspaceSnapshot(
   // Clear only keys that still match this snapshot; newer edits remain queued.
   for (const [key, value] of Object.entries(data)) {
     const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
-    if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
+    if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearPendingWorkspaceKey(tenantId, key);
   }
 }
 
@@ -305,7 +305,7 @@ export async function saveRssCoreWorkspaceKey(
           throw new Error([result.error || `Neon save for ${key} was not verified (HTTP ${res.status}).`, result.diagnosticCode, result.diagnostic].filter(Boolean).join(' — '));
         }
         const latestLocalValue = loadTenantLocalStorage<unknown>(tenantId, key, undefined);
-        if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearWorkspaceKeyPending(tenantId, key);
+        if (JSON.stringify(latestLocalValue) === JSON.stringify(value)) clearPendingWorkspaceKey(tenantId, key);
         return;
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
