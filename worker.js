@@ -586,6 +586,26 @@ export default {
           const principal = await getPrincipal(sql, token);
           if (!principal) return sendJson({ error: "Your session is invalid or expired. Please sign in again." }, 401);
           const customerId = principal.customerId;
+          const publishWorkspaceUpdate = async (updatedAt, key) => {
+            try {
+              if (!env.WORKSPACE_SYNC_HUB) return;
+              const id = env.WORKSPACE_SYNC_HUB.idFromName("tenant:" + customerId);
+              const hub = env.WORKSPACE_SYNC_HUB.get(id);
+              await hub.fetch("https://workspace-sync.internal/publish", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ type: "workspace-updated", updatedAt: updatedAt ? new Date(updatedAt).toISOString() : new Date().toISOString(), key: key || "workspace" }),
+              });
+            } catch (error) {
+              // Neon remains authoritative. A missed notification is recovered by the one-second client fallback.
+              console.warn("Workspace realtime notification failed:", String(error).slice(0, 180));
+            }
+          };
+          if (request.method === "GET" && assetPath === "/api/rss-core/workspace/events") {
+            if (!env.WORKSPACE_SYNC_HUB) return sendJson({ error: "Realtime sync is temporarily unavailable." }, 503);
+            const id = env.WORKSPACE_SYNC_HUB.idFromName("tenant:" + customerId);
+            return env.WORKSPACE_SYNC_HUB.get(id).fetch("https://workspace-sync.internal/subscribe");
+          }
           if (request.method === "GET" && assetPath === "/api/rss-core/workspace") {
             const rows = await sql.query("SELECT data, updated_at FROM rss_account_ledger_workspaces WHERE customer_id = $1 LIMIT 1", [customerId]);
             const row = rows[0];
@@ -606,6 +626,7 @@ export default {
               "INSERT INTO rss_account_ledger_workspaces (customer_id, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (customer_id) DO NOTHING RETURNING updated_at",
               [customerId, payload]
             );
+            if (rows.length > 0) await publishWorkspaceUpdate(rows[0].updated_at, "workspace");
             return sendJson({ ok: true, created: rows.length > 0 }, 200);
           }
           if (request.method === "PUT" && assetPath === "/api/rss-core/workspace") {
@@ -645,6 +666,7 @@ export default {
               [customerId, payload]
             );
             if (!rows?.[0]?.updated_at || !rows?.[0]?.data) throw new Error("Neon did not return the saved workspace row");
+            await publishWorkspaceUpdate(rows[0].updated_at, "workspace");
             return sendJson({ ok: true, verified: true, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
           if (request.method === "PUT" && assetPath.startsWith("/api/rss-core/workspace/key/")) {
@@ -676,6 +698,7 @@ export default {
             if (!rows?.[0]?.updated_at || !rows?.[0]?.data || !Object.prototype.hasOwnProperty.call(rows[0].data, key)) {
               throw new Error("Neon did not confirm the saved workspace key: " + key);
             }
+            await publishWorkspaceUpdate(rows[0].updated_at, key);
             return sendJson({ ok: true, verified: true, key, updatedAt: new Date(rows[0].updated_at).toISOString() }, 200);
           }
           if (assetPath === "/api/rss-core/user-preferences/sheet-order") {
@@ -706,6 +729,7 @@ export default {
           if (request.method === "POST" && assetPath === "/api/rss-core/workspace/reset") {
             if (!principal.owner && principal.role !== "Admin") return sendJson({ error: "Only an Admin can reset the workspace." }, 403);
             await sql.query("DELETE FROM rss_account_ledger_workspaces WHERE customer_id = $1", [customerId]);
+            await publishWorkspaceUpdate(new Date().toISOString(), "workspace");
             return sendJson({ ok: true }, 200);
           }
           return sendJson({ error: "Workspace endpoint not found." }, 404);
@@ -724,6 +748,7 @@ export default {
           assetPath === "/api/rss-core/workspace/reset" ||
           assetPath === "/api/rss-core/workspace/initialize" ||
           assetPath.startsWith("/api/rss-core/workspace/key/") ||
+          assetPath === "/api/rss-core/workspace/events" ||
           assetPath === "/api/rss-core/user-preferences/sheet-order") {
         return handleWorkspace();
       }
@@ -1166,4 +1191,66 @@ export default {
 
     return assetResponse;
   },
+
 };
+
+export class WorkspaceSyncHub {
+  constructor(state) {
+    this.state = state;
+    this.subscribers = new Set();
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/subscribe" && request.method === "GET") {
+      let subscriber;
+      let heartbeat;
+      const stream = new ReadableStream({
+        start: (controller) => {
+          subscriber = controller;
+          this.subscribers.add(controller);
+          controller.enqueue(new TextEncoder().encode("event: ready\ndata: {}\n\n"));
+          heartbeat = setInterval(() => {
+            try {
+              controller.enqueue(new TextEncoder().encode(": keep-alive\n\n"));
+            } catch {
+              clearInterval(heartbeat);
+              this.subscribers.delete(controller);
+            }
+          }, 20000);
+        },
+        cancel: () => {
+          if (heartbeat) clearInterval(heartbeat);
+          if (subscriber) this.subscribers.delete(subscriber);
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-store, no-transform",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
+
+    if (url.pathname === "/publish" && request.method === "POST") {
+      const payload = await request.json().catch(() => ({}));
+      const message = "event: workspace-updated\ndata: " + JSON.stringify({
+        type: "workspace-updated",
+        updatedAt: payload.updatedAt || new Date().toISOString(),
+        key: payload.key || "workspace",
+      }) + "\n\n";
+      const encoded = new TextEncoder().encode(message);
+      for (const subscriber of [...this.subscribers]) {
+        try {
+          subscriber.enqueue(encoded);
+        } catch {
+          this.subscribers.delete(subscriber);
+        }
+      }
+      return Response.json({ ok: true, subscribers: this.subscribers.size });
+    }
+
+    return new Response("Not found", { status: 404 });
+  }
+}

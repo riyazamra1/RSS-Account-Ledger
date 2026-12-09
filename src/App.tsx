@@ -861,11 +861,60 @@ export default function App() {
         workspacePollInFlightRef.current = false;
       }
     };
+    // Durable Object SSE pushes a tenant-scoped event immediately after Neon confirms a write.
+    // The one-second poll remains as a recovery path if the realtime stream disconnects.
+    const realtimeController = new AbortController();
+    const connectRealtime = async () => {
+      while (!realtimeController.signal.aborted) {
+        try {
+          const token = getAuthToken();
+          if (!token) break;
+          const response = await fetch('/accounts/ledger/api/rss-core/workspace/events', {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: 'text/event-stream',
+              'Cache-Control': 'no-cache',
+            },
+            cache: 'no-store',
+            signal: realtimeController.signal,
+          });
+          if (!response.ok || !response.body) {
+            throw new Error(`Realtime workspace stream unavailable (HTTP ${response.status}).`);
+          }
+          void pollWorkspace();
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          while (!realtimeController.signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let boundary = buffer.indexOf('\n\n');
+            while (boundary >= 0) {
+              const event = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              if (event.includes('event: workspace-updated')) void pollWorkspace();
+              boundary = buffer.indexOf('\n\n');
+            }
+          }
+        } catch (error) {
+          if (!realtimeController.signal.aborted) {
+            console.warn('Realtime workspace stream disconnected; retrying:', error);
+          }
+        }
+        if (!realtimeController.signal.aborted) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        }
+      }
+    };
+    void connectRealtime();
+
     const interval = setInterval(() => { void pollWorkspace(); }, 1000);
     const refreshOnFocus = () => { void pollWorkspace(); };
     window.addEventListener('focus', refreshOnFocus);
     document.addEventListener('visibilitychange', refreshOnFocus);
     return () => {
+      realtimeController.abort();
       clearInterval(interval);
       window.removeEventListener('focus', refreshOnFocus);
       document.removeEventListener('visibilitychange', refreshOnFocus);
