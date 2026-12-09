@@ -2087,7 +2087,14 @@ export default function App() {
     }
     if (remote && remote.tenantId === user.tenantId && remote.data) {
       lastServerUpdatedAtRef.current = remote.updatedAt;
-      const pendingLocalKeys = getTenantPendingWorkspaceKeys(user.tenantId);
+      // Company profile edits are Admin-only. Drop a stale queued company key for
+      // non-admin users before replaying local recovery data; otherwise the retry
+      // loop resubmits that forbidden key and keeps raising the Neon permission toast.
+      const isAdminForWorkspace = Boolean(user.isWorkspaceOwner || user.role === 'Admin');
+      if (!isAdminForWorkspace) clearPendingWorkspaceKey(user.tenantId, 'company');
+      const pendingLocalKeys = getTenantPendingWorkspaceKeys(user.tenantId).filter(
+        (key) => isAdminForWorkspace || key !== 'company'
+      );
       if (pendingLocalKeys.length > 0) {
         // Replay only locally marked, unconfirmed writes over an older cloud snapshot.
         const recoveredData = { ...remote.data };
