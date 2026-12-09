@@ -833,13 +833,23 @@ export default function App() {
         const latest = await fetchRssCoreWorkspace(tid);
         if (latest && latest.tenantId === tid && currentUserRef.current?.tenantId === tid && latest.data) {
           const snapshot = JSON.stringify(latest.data);
-          const dataChanged = lastWorkspaceDataSnapshotRef.current !== null && snapshot !== lastWorkspaceDataSnapshotRef.current;
-          const timestampChanged = Boolean(latest.updatedAt && latest.updatedAt !== lastServerUpdatedAtRef.current);
-          const hasRemoteChanges = dataChanged || timestampChanged;
+          // A changed server timestamp alone is not a data change. Another workspace
+          // key may have been saved while the record lists are still unchanged.
+          const dataChanged =
+            lastWorkspaceDataSnapshotRef.current !== null &&
+            snapshot !== lastWorkspaceDataSnapshotRef.current;
+          const hasPendingLocalWrites = getTenantPendingWorkspaceKeys(tid).length > 0;
 
-          // Do not mark a changed snapshot as consumed while a user is editing.
-          // The next one-second poll applies it automatically after the dialog closes.
-          if (hasRemoteChanges && !isAddModalOpen && !isCompanySettingsOpen) {
+          // Never replace the local workspace while any local cloud write is pending.
+          // Keep the old snapshot baseline in that case so the next poll can apply
+          // remote changes after the queued write is confirmed by Neon.
+          // The same deferral applies while a transaction/settings modal is open.
+          if (
+            dataChanged &&
+            !hasPendingLocalWrites &&
+            !isAddModalOpen &&
+            !isCompanySettingsOpen
+          ) {
             hydrateWorkspaceData(
               latest.data,
               currentUserRef.current.businessName || currentUserRef.current.fullName,
@@ -847,7 +857,12 @@ export default function App() {
             );
             lastWorkspaceDataSnapshotRef.current = snapshot;
             if (latest.updatedAt) lastServerUpdatedAtRef.current = latest.updatedAt;
-          } else if (!hasRemoteChanges || (!isAddModalOpen && !isCompanySettingsOpen)) {
+          } else if (
+            !dataChanged &&
+            !isAddModalOpen &&
+            !isCompanySettingsOpen
+          ) {
+            // Timestamp-only changes update the checkpoint but never hydrate arrays.
             lastWorkspaceDataSnapshotRef.current = snapshot;
             if (latest.updatedAt) lastServerUpdatedAtRef.current = latest.updatedAt;
           }
