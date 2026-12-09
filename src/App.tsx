@@ -889,12 +889,12 @@ export default function App() {
             const { done, value } = await reader.read();
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
-            let boundary = buffer.indexOf('\\n\\n');
+            let boundary = buffer.indexOf('\n\n');
             while (boundary >= 0) {
               const event = buffer.slice(0, boundary);
               buffer = buffer.slice(boundary + 2);
               if (event.includes('event: workspace-updated')) void pollWorkspace();
-              boundary = buffer.indexOf('\\n\\n');
+              boundary = buffer.indexOf('\n\n');
             }
           }
         } catch (error) {
