@@ -18,6 +18,9 @@ import {
   DayBookEntry,
   SalesEntry,
   PurchaseEntry,
+  CustomerMaster,
+  StaffMember,
+  ChequeEntry,
   StaffSalaryEntry,
   DailyExpenseEntry,
   SheetTab,
@@ -59,6 +62,9 @@ interface ReportsViewProps {
   company: CompanyProfile;
   dayBook: DayBookEntry[];
   sales: SalesEntry[];
+  customers: CustomerMaster[];
+  staffList: StaffMember[];
+  cheques: ChequeEntry[];
   purchases?: PurchaseEntry[];
   salary?: StaffSalaryEntry[];
   expenses: DailyExpenseEntry[];
@@ -229,6 +235,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   company,
   dayBook,
   sales,
+  customers,
+  staffList,
+  cheques,
   purchases = [],
   salary = [],
   expenses,
@@ -244,6 +253,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [range, setRange] = useState<RangeFilter>('all');
   const [chartMode, setChartMode] = useState<ChartViewMode>('combined');
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
+  const [selectedSalesRep, setSelectedSalesRep] = useState('all');
 
   const [localFrom, setLocalFrom] = useState(globalDateRange?.from || '');
   const [localTo, setLocalTo] = useState(globalDateRange?.to || '');
@@ -436,6 +446,46 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           { id: 'all', label: 'All' },
         ];
 
+  const salesRepOptions = useMemo(() => [
+    ...staffList
+      .filter((staff) => /sales\s*rep|sales\s*representative/i.test(staff.designation.trim()))
+      .map((staff) => staff.employeeName)
+      .filter((name, index, list) => list.findIndex((item) => item.toLowerCase() === name.toLowerCase()) === index)
+      .sort((a, b) => a.localeCompare(b)),
+    'Company',
+  ], [staffList]);
+
+  const salesRepReport = useMemo(() => {
+    const assignedCustomers = customers.filter((customer) =>
+      selectedSalesRep === 'all'
+        ? Boolean(customer.salesRep)
+        : (customer.salesRep || '').trim().toLowerCase() === selectedSalesRep.trim().toLowerCase()
+    );
+    const customerNameKeys = new Set(assignedCustomers.map((customer) => customer.name.trim().toLowerCase()));
+    const repInvoices = filteredSales.filter((invoice) => customerNameKeys.has(invoice.customerName.trim().toLowerCase()));
+    const repPayments = filteredDayBook.filter((entry) =>
+      customerNameKeys.has((entry.partyName || '').trim().toLowerCase()) &&
+      (entry.accountType === 'Customer Receipt' || entry.accountType === 'Sales')
+    );
+    const repCheques = cheques.filter((cheque) =>
+      customerNameKeys.has((cheque.partyName || '').trim().toLowerCase()) &&
+      matchesDateString(cheque.issueDate, globalDateRange)
+    );
+    return {
+      customers: assignedCustomers,
+      invoices: repInvoices,
+      payments: repPayments,
+      cheques: repCheques,
+      salesTotal: repInvoices.reduce((sum, invoice) => sum + invoice.totalAmount, 0),
+      paidOnInvoices: repInvoices.reduce((sum, invoice) => sum + invoice.amountPaid, 0),
+      outstanding: repInvoices.reduce((sum, invoice) => sum + invoice.balanceDue, 0),
+      receiptTotal: repPayments.reduce((sum, entry) => sum + entry.cashIn + entry.bankIn, 0),
+      chequeTotal: repCheques.reduce((sum, cheque) => sum + cheque.amount, 0),
+      bouncedTotal: repCheques.filter((cheque) => cheque.status === 'Bounced' || cheque.bounceResolutionStatus === 'Bounced')
+        .reduce((sum, cheque) => sum + cheque.amount, 0),
+    };
+  }, [selectedSalesRep, staffList, customers, filteredSales, filteredDayBook, cheques, globalDateRange]);
+
   if (visiblePeriodData.length === 0) {
     return (
       <div className="space-y-4">
@@ -502,6 +552,45 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Sales Rep-wise detailed report */}
+      <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Sales Rep-wise Complete Report</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Invoices, receipts, customer cheques and bounced/returned cheques for customers assigned to the selected Sales Rep.</p>
+          </div>
+          <select value={selectedSalesRep} onChange={(e) => setSelectedSalesRep(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+            <option value="all">All Sales Reps</option>
+            {salesRepOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          {[
+            ['Customers', String(salesRepReport.customers.length)],
+            ['Total Sales', formatCurrency(salesRepReport.salesTotal, currency)],
+            ['Invoice Payments', formatCurrency(salesRepReport.paidOnInvoices, currency)],
+            ['Customer Receipts', formatCurrency(salesRepReport.receiptTotal, currency)],
+            ['Outstanding', formatCurrency(salesRepReport.outstanding, currency)],
+          ].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-100 dark:border-slate-700 p-3"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">{value}</div></div>)}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><div className="text-xs font-semibold text-slate-600 dark:text-slate-300">Cheque Summary</div><div className="mt-1 text-sm">Cheque total: <b>{formatCurrency(salesRepReport.chequeTotal, currency)}</b> · Count: <b>{salesRepReport.cheques.length}</b></div><div className="text-sm text-rose-600">Bounced / returned: <b>{formatCurrency(salesRepReport.bouncedTotal, currency)}</b> · Count: <b>{salesRepReport.cheques.filter((ch) => ch.status === 'Bounced' || ch.bounceResolutionStatus === 'Bounced').length}</b></div></div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3"><div className="text-xs font-semibold text-slate-600 dark:text-slate-300">Customer List</div><div className="mt-1 text-sm">{salesRepReport.customers.map((customer) => customer.name).join(', ') || 'No customers assigned'}</div></div>
+        </div>
+        <div className="overflow-x-auto">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-2">Sales Invoices</h3>
+          <table className="w-full text-xs border-collapse"><thead><tr className="bg-slate-50 dark:bg-slate-800 text-left"><th className="p-2">Date</th><th className="p-2">Invoice</th><th className="p-2">Customer</th><th className="p-2 text-right">Total</th><th className="p-2 text-right">Paid</th><th className="p-2 text-right">Due</th><th className="p-2">Status</th></tr></thead><tbody>{salesRepReport.invoices.map((invoice) => <tr key={invoice.id} className="border-b border-slate-100 dark:border-slate-800"><td className="p-2">{invoice.date}</td><td className="p-2">{invoice.invoiceNo}</td><td className="p-2">{invoice.customerName}</td><td className="p-2 text-right">{formatCurrency(invoice.totalAmount,currency)}</td><td className="p-2 text-right">{formatCurrency(invoice.amountPaid,currency)}</td><td className="p-2 text-right">{formatCurrency(invoice.balanceDue,currency)}</td><td className="p-2">{invoice.paymentStatus}</td></tr>)}</tbody></table>
+        </div>
+        <div className="overflow-x-auto">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-2">Payments / Receipts</h3>
+          <table className="w-full text-xs border-collapse"><thead><tr className="bg-slate-50 dark:bg-slate-800 text-left"><th className="p-2">Date</th><th className="p-2">Voucher</th><th className="p-2">Customer</th><th className="p-2">Mode</th><th className="p-2 text-right">Cash In</th><th className="p-2 text-right">Bank In</th><th className="p-2">Cheque Details</th></tr></thead><tbody>{salesRepReport.payments.map((entry) => <tr key={entry.id} className="border-b border-slate-100 dark:border-slate-800"><td className="p-2">{entry.date}</td><td className="p-2">{entry.voucherNo}</td><td className="p-2">{entry.partyName}</td><td className="p-2">{entry.paymentMode || '-'}</td><td className="p-2 text-right">{formatCurrency(entry.cashIn,currency)}</td><td className="p-2 text-right">{formatCurrency(entry.bankIn,currency)}</td><td className="p-2">{entry.chequeDetails?.chequeNo || '-'}</td></tr>)}</tbody></table>
+        </div>
+        <div className="overflow-x-auto">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-2">Customer Cheques & Returned Cheques</h3>
+          <table className="w-full text-xs border-collapse"><thead><tr className="bg-slate-50 dark:bg-slate-800 text-left"><th className="p-2">Issue Date</th><th className="p-2">Cheque No.</th><th className="p-2">Customer / Party</th><th className="p-2">Type</th><th className="p-2 text-right">Amount</th><th className="p-2">Status</th><th className="p-2">Bounce Reason</th><th className="p-2">Resolution</th></tr></thead><tbody>{salesRepReport.cheques.map((cheque) => <tr key={cheque.id} className="border-b border-slate-100 dark:border-slate-800"><td className="p-2">{cheque.issueDate}</td><td className="p-2">{cheque.chequeNo}</td><td className="p-2">{cheque.partyName}</td><td className="p-2">{cheque.type}</td><td className="p-2 text-right">{formatCurrency(cheque.amount,currency)}</td><td className="p-2">{cheque.status}</td><td className="p-2">{cheque.bounceReasonCategory || cheque.bounceReason || '-'}</td><td className="p-2">{cheque.bounceResolutionStatus || '-'}</td></tr>)}</tbody></table>
+        </div>
+      </section>
+
       {/* Custom Date Range Filter Panel */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
