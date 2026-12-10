@@ -278,14 +278,20 @@ export const StaffView: React.FC<StaffViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Role / Designation</label>
-                <input
-                  type="text"
+                <select
                   required
-                  placeholder="e.g. Accountant, Driver, Supervisor"
                   value={formData.designation}
                   onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                />
+                >
+                  {formData.designation && !['Staff', 'Sales Rep', 'Accountant', 'Manager'].includes(formData.designation) && (
+                    <option value={formData.designation}>{formData.designation}</option>
+                  )}
+                  <option value="Staff">Staff</option>
+                  <option value="Sales Rep">Sales Rep</option>
+                  <option value="Accountant">Accountant</option>
+                  <option value="Manager">Manager</option>
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Salary / Daily Wage Rate ({currencySymbol})</label>
