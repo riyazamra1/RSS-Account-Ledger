@@ -2839,6 +2839,7 @@ export default function App() {
         {activeTab === 'customers' && (
           <CustomersView
             customers={customers}
+            staffList={staffList}
             cheques={cheques}
             onAddCustomer={handleAddCustomer}
             onUpdateCustomer={handleUpdateCustomer}

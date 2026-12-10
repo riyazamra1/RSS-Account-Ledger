@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { CustomerMaster, ChequeEntry } from '../types';
+import { CustomerMaster, ChequeEntry, StaffMember } from '../types';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { DEFAULT_APP_LOGO_URL } from './RSSLogo';
 import {
@@ -72,6 +72,7 @@ function isSafeImageSrc(url?: string): boolean {
 
 interface CustomersViewProps {
   customers: CustomerMaster[];
+  staffList: StaffMember[];
   cheques?: ChequeEntry[];
   onAddCustomer: (customer: CustomerMaster) => void;
   onUpdateCustomer: (customer: CustomerMaster) => void;
@@ -85,6 +86,7 @@ interface CustomersViewProps {
 
 export const CustomersView: React.FC<CustomersViewProps> = ({
   customers,
+  staffList,
   cheques = [],
   onAddCustomer,
   onUpdateCustomer,
@@ -111,6 +113,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     address: '',
     email: '',
     notes: '',
+    salesRep: '',
     profileImageUrl: '',
   });
 
@@ -164,6 +167,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       address: '',
       email: '',
       notes: '',
+      salesRep: '',
       profileImageUrl: '',
     });
     setIsModalOpen(true);
@@ -179,6 +183,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       address: cust.address || '',
       email: cust.email || '',
       notes: cust.notes || '',
+      salesRep: cust.salesRep || '',
       profileImageUrl: cust.profileImageUrl || '',
     });
     setIsModalOpen(true);
@@ -341,6 +346,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <th className="py-3.5 px-4">Customer Name</th>
                 <th className="py-3.5 px-4">Mobile Number</th>
                 <th className="py-3.5 px-4">Customer Cheques</th>
+                <th className="py-3.5 px-4">Sales Rep</th>
                 <th className="py-3.5 px-4">Address / Email</th>
                 <th className="py-3.5 px-4">Notes</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
@@ -349,7 +355,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               {filteredCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
+                  <td colSpan={9} className="text-center py-12 text-slate-400">
                     <Users className="w-12 h-12 mx-auto mb-3 opacity-30" />
                     <p className="font-medium">No customer records found</p>
                     <p className="text-xs text-slate-400 mt-1">
@@ -433,6 +439,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                             <span className="text-xs text-slate-400">No cheques yet</span>
                           )}
                         </td>
+                        <td className="py-3.5 px-4 text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {cust.salesRep || <span className="text-slate-400">-</span>}
+                        </td>
                         <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 max-w-xs">
                           <div className="space-y-0.5 text-xs">
                             {cust.address && (
@@ -483,7 +492,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                       {/* Nested Customer Cheques Table Directly Under Each Customer */}
                       {expanded && (
                         <tr className="bg-slate-50/90 dark:bg-slate-950/60">
-                          <td colSpan={8} className="px-6 py-3 border-b border-slate-200 dark:border-slate-800">
+                          <td colSpan={9} className="px-6 py-3 border-b border-slate-200 dark:border-slate-800">
                             <div className="pl-4 border-l-2 border-emerald-500 space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200">
@@ -863,6 +872,26 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase mb-1">
+                  Sales Rep
+                </label>
+                <select
+                  value={formData.salesRep}
+                  onChange={(e) => setFormData({ ...formData, salesRep: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                >
+                  <option value="">Select Sales Rep (optional)</option>
+                  {staffList
+                    .filter((staff) => /sales\s*rep|sales\s*representative/i.test(staff.designation.trim()))
+                    .sort((a, b) => a.employeeName.localeCompare(b.employeeName))
+                    .map((staff) => (
+                      <option key={staff.id} value={staff.employeeName}>
+                        {staff.employeeName}
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase mb-1">
