@@ -96,6 +96,7 @@ export interface CustomerMaster {
   address?: string;
   email?: string;
   notes?: string;
+  salesRep?: string;
   profileImageUrl?: string;
 }
 
