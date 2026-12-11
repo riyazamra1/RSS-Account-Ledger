@@ -1,0 +1,76 @@
+name: Encrypt Ledger Source at Rest
+
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: "Space-separated repository paths to encrypt (review carefully)"
+        required: true
+        type: string
+        default: "src server.ts worker.js electron.cjs preload.cjs vite.config.ts index.html"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ledger-source-encryption
+  cancel-in-progress: false
+
+jobs:
+  encrypt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate key and requested paths
+        env:
+          RSS_LEDGER_SOURCE_KEY: ${{ secrets.RSS_LEDGER_SOURCE_KEY }}
+          ENCRYPT_PATHS: ${{ inputs.paths }}
+        run: |
+          node --input-type=module -e 'const k=Buffer.from(process.env.RSS_LEDGER_SOURCE_KEY ?? "", "base64"); if(k.length!==32) { console.error("RSS_LEDGER_SOURCE_KEY must decode to exactly 32 bytes."); process.exit(1); }'
+          if [ -z "$ENCRYPT_PATHS" ]; then
+            echo "::error::Provide at least one path."
+            exit 1
+          fi
+          for path in $ENCRYPT_PATHS; do
+            case "$path" in
+              .rss-encrypted|.rss-encrypted/*|.git|.git/*|.github|.github/*|scripts|scripts/*|node_modules|node_modules/*)
+                echo "::error::Refusing to encrypt protected workflow, encryption tooling, or dependency path: $path"
+                exit 1
+                ;;
+            esac
+            if [ ! -e "$path" ]; then
+              echo "::error::Requested path does not exist: $path"
+              exit 1
+            fi
+          done
+
+      - name: Encrypt selected source files
+        env:
+          RSS_LEDGER_SOURCE_KEY: ${{ secrets.RSS_LEDGER_SOURCE_KEY }}
+          ENCRYPT_PATHS: ${{ inputs.paths }}
+        run: |
+          read -r -a paths <<< "$ENCRYPT_PATHS"
+          node scripts/encrypt-source.mjs "${paths[@]}"
+
+      - name: Verify encryption output and commit
+        run: |
+          test -s .rss-encrypted/index.enc
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes were produced."
+            exit 1
+          fi
+          git commit -m "Encrypt selected Ledger source files at rest"
+          git push origin main
