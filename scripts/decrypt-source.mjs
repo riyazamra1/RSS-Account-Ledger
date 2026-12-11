@@ -1,7 +1,7 @@
 /** Restore AES-256-GCM source files encrypted by scripts/encrypt-source.mjs. */
 import { createDecipheriv } from "node:crypto";
 import { readFile, writeFile, mkdir, access } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, relative, isAbsolute, sep } from "node:path";
 
 const root = resolve(process.cwd());
 const encryptedRoot = resolve(root, ".rss-encrypted");
@@ -24,8 +24,15 @@ if (index.version !== 1 || index.algorithm !== "AES-256-GCM" || !Array.isArray(i
   throw new Error("Encrypted source index has unsupported format.");
 }
 for (const entry of index.entries) {
+  if (typeof entry.path !== "string" || typeof entry.blob !== "string" ||
+      entry.blob.includes("/") || entry.blob.includes("\\") || entry.blob === "." || entry.blob === "..") {
+    throw new Error("Encrypted index contains an invalid path or blob name.");
+  }
   const output = resolve(root, entry.path);
-  if (!output.startsWith(root + "/")) throw new Error("Encrypted index contains a path outside repository root.");
+  const relativeOutput = relative(root, output);
+  if (!relativeOutput || relativeOutput.startsWith(".." + sep) || relativeOutput === ".." || isAbsolute(relativeOutput)) {
+    throw new Error("Encrypted index contains a path outside repository root.");
+  }
   const ciphertext = await readFile(resolve(encryptedRoot, entry.blob));
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(entry.iv, "base64"));
   decipher.setAAD(Buffer.from(entry.path, "utf8"));
