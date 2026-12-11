@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+/** Restore AES-256-GCM source files encrypted by scripts/encrypt-source.mjs. */
+import { createDecipheriv } from "node:crypto";
+import { readFile, writeFile, mkdir, access } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+const key = Buffer.from(process.env.RSS_LEDGER_SOURCE_KEY ?? "", "base64");
+if (key.length !== 32) {
+  console.error("RSS_LEDGER_SOURCE_KEY must be a base64-encoded 32-byte AES key.");
+  process.exit(1);
+}
+const root = resolve(process.cwd());
+const encryptedRoot = resolve(root, ".rss-encrypted");
+try { await access(resolve(encryptedRoot, "index.enc")); }
+catch {
+  console.log("No encrypted source bundle found; working tree is already in plaintext build form.");
+  process.exit(0);
+}
+const envelope = JSON.parse(await readFile(resolve(encryptedRoot, "index.enc"), "utf8"));
+const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
+decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
+const indexBytes = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]);
+const index = JSON.parse(indexBytes.toString("utf8"));
+if (index.version !== 1 || index.algorithm !== "AES-256-GCM" || !Array.isArray(index.entries)) {
+  throw new Error("Encrypted source index has unsupported format.");
+}
+for (const entry of index.entries) {
+  const output = resolve(root, entry.path);
+  if (!output.startsWith(root + "/")) throw new Error("Encrypted index contains a path outside repository root.");
+  const ciphertext = await readFile(resolve(encryptedRoot, entry.blob));
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(entry.iv, "base64"));
+  decipher.setAAD(Buffer.from(entry.path, "utf8"));
+  decipher.setAuthTag(Buffer.from(entry.tag, "base64"));
+  const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  await mkdir(dirname(output), { recursive: true });
+  await writeFile(output, plaintext);
+}
+console.log(`Decrypted ${index.entries.length} source file(s) for the build.`);
