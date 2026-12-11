@@ -1,20 +1,19 @@
-#!/usr/bin/env node
 /** Restore AES-256-GCM source files encrypted by scripts/encrypt-source.mjs. */
 import { createDecipheriv } from "node:crypto";
 import { readFile, writeFile, mkdir, access } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-const key = Buffer.from(process.env.RSS_LEDGER_SOURCE_KEY ?? "", "base64");
-if (key.length !== 32) {
-  console.error("RSS_LEDGER_SOURCE_KEY must be a base64-encoded 32-byte AES key.");
-  process.exit(1);
-}
 const root = resolve(process.cwd());
 const encryptedRoot = resolve(root, ".rss-encrypted");
 try { await access(resolve(encryptedRoot, "index.enc")); }
 catch {
   console.log("No encrypted source bundle found; working tree is already in plaintext build form.");
   process.exit(0);
+}
+const key = Buffer.from(process.env.RSS_LEDGER_SOURCE_KEY ?? "", "base64");
+if (key.length !== 32) {
+  console.error("Encrypted Ledger sources detected, but RSS_LEDGER_SOURCE_KEY is missing or invalid. Configure this GitHub Actions secret.");
+  process.exit(1);
 }
 const envelope = JSON.parse(await readFile(resolve(encryptedRoot, "index.enc"), "utf8"));
 const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
