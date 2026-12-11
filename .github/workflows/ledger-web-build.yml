@@ -7,6 +7,8 @@ on:
     paths:
       - "src/**"
       - "public/**"
+      - ".rss-encrypted/**"
+      - "scripts/decrypt-source.mjs"
       - "index.html"
       - "firebase-applet-config.json"
       - "package.json"
@@ -34,6 +36,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Restore encrypted Ledger source (no-op until source encryption is enabled)
+        env:
+          RSS_LEDGER_SOURCE_KEY: ${{ secrets.RSS_LEDGER_SOURCE_KEY }}
+        run: node scripts/decrypt-source.mjs
       - run: npm install --no-audit --no-fund
       - name: TypeScript check
         run: npm run lint
@@ -91,8 +97,6 @@ jobs:
             head -c 1200 /tmp/rssledger-legacy.html
             exit 1
           fi
-          # The branded customer hostname is optional until its Cloudflare zone is active.
-          # A reachable hostname must serve the correct Ledger app shell.
           if curl -fsS --max-time 10 https://rssledger.shop/daybook -o /tmp/rssledger-customer.html; then
             if ! grep -q '/accounts/ledger/assets/' /tmp/rssledger-customer.html; then
               echo "::error::rssledger.shop/daybook responded, but did not serve the expected Ledger app shell."
