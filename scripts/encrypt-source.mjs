@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 /**
- * Encrypt selected Ledger source files for storage in a public Git repository.
+ * Encrypt Ledger repository files for storage in a public Git repository.
  * Uses Node's built-in AES-256-GCM. Never commit RSS_LEDGER_SOURCE_KEY.
  *
  * Usage:
- *   RSS_LEDGER_SOURCE_KEY=<base64-32-byte-key> node scripts/encrypt-source.mjs src server.ts worker.js
+ *   RSS_LEDGER_SOURCE_KEY=<base64-32-byte-key> node scripts/encrypt-source.mjs --all-tracked
+ *   RSS_LEDGER_SOURCE_KEY=<base64-32-byte-key> node scripts/encrypt-source.mjs src server.ts
+ *
+ * GitHub Actions workflows and the scripts needed to decrypt/build are intentionally
+ * left readable because GitHub must parse workflows and the runner needs the decryptor.
  */
 import { createCipheriv, randomBytes, createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile, mkdir, rm, lstat, readdir } from "node:fs/promises";
 import { resolve, relative, sep } from "node:path";
 
@@ -18,26 +23,41 @@ if (key.length !== 32) {
 }
 const root = resolve(process.cwd());
 const encryptedRoot = resolve(root, ".rss-encrypted");
-if (process.argv.length < 3) {
-  console.error("Pass one or more source file paths/directories to encrypt.");
+const protectedRoots = new Set([".git", ".github", "scripts", ".rss-encrypted", "node_modules"]);
+const args = process.argv.slice(2);
+if (!args.length) {
+  console.error("Pass --all-tracked or one or more source paths/directories.");
   process.exit(1);
 }
+let requested;
+if (args.length === 1 && args[0] === "--all-tracked") {
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root }).toString("utf8");
+  requested = tracked.split("\0").filter(Boolean).filter(path => {
+    const first = path.split("/")[0];
+    return !protectedRoots.has(first);
+  });
+  if (!requested.length) throw new Error("No eligible tracked repository files found.");
+} else {
+  if (args.includes("--all-tracked")) throw new Error("--all-tracked must be used by itself.");
+  requested = args;
+}
+
 const files = [];
 async function collect(path) {
   const absolute = resolve(root, path);
   const rel = relative(root, absolute);
-  if (rel.startsWith(".." + sep) || rel === ".." || (rel && !rel)) throw new Error("Path escapes repository root.");
+  if (rel.startsWith(".." + sep) || rel === ".." || !rel) throw new Error("Path escapes repository root or points to repository root.");
+  const first = rel.split(sep)[0];
+  if (protectedRoots.has(first)) throw new Error(`Refusing to encrypt protected infrastructure path: ${path}`);
   const info = await lstat(absolute);
   if (info.isSymbolicLink()) throw new Error(`Refusing to follow symlink: ${path}`);
   if (info.isDirectory()) {
-    if (absolute === encryptedRoot || absolute.startsWith(encryptedRoot + sep)) return;
     for (const name of await readdir(absolute)) await collect(resolve(absolute, name));
   } else if (info.isFile()) {
-    if (absolute.startsWith(encryptedRoot + sep)) return;
     files.push(absolute);
   }
 }
-for (const item of process.argv.slice(2)) await collect(item);
+for (const item of requested) await collect(item);
 if (!files.length) throw new Error("No regular files found to encrypt.");
 
 const entries = [];
@@ -61,4 +81,4 @@ await writeFile(resolve(encryptedRoot, "index.enc"), JSON.stringify({
   iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: indexEncrypted.toString("base64")
 }));
 for (const file of files) await rm(file, { force: true });
-console.log(`Encrypted ${entries.length} file(s) into .rss-encrypted/. Source originals removed.`);
+console.log(`Encrypted ${entries.length} tracked/project file(s) into .rss-encrypted/. Plaintext originals removed.`);
