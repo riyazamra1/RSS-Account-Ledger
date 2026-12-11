@@ -2727,9 +2727,6 @@ export default function App() {
             company={company}
             dayBook={dayBook}
             sales={sales}
-            customers={customers}
-            staffList={staffList}
-            cheques={cheques}
             purchases={purchases}
             salary={salary}
             loans={loans}
@@ -2751,6 +2748,9 @@ export default function App() {
             company={company}
             dayBook={dayBook}
             sales={sales}
+            customers={customers}
+            staffList={staffList}
+            cheques={cheques}
             purchases={purchases}
             salary={salary}
             expenses={expenses}
