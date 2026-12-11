@@ -45,6 +45,13 @@ jobs:
         with:
           node-version: 24
 
+      - name: Restore encrypted Ledger source (no-op until source encryption is enabled)
+        working-directory: ledger-source
+        shell: pwsh
+        env:
+          RSS_LEDGER_SOURCE_KEY: ${{ secrets.RSS_LEDGER_SOURCE_KEY }}
+        run: node scripts/decrypt-source.mjs
+
       - name: Install dependencies
         working-directory: ledger-source
         run: npm install --no-audit --no-fund
