@@ -7,8 +7,8 @@
  *   RSS_LEDGER_SOURCE_KEY=<base64-32-byte-key> node scripts/encrypt-source.mjs src server.ts worker.js
  */
 import { createCipheriv, randomBytes, createHash } from "node:crypto";
-import { readFile, writeFile, mkdir, rm, stat } from "node:fs/promises";
-import { dirname, resolve, relative, sep } from "node:path";
+import { readFile, writeFile, mkdir, rm, lstat, readdir } from "node:fs/promises";
+import { resolve, relative, sep } from "node:path";
 
 const keyText = process.env.RSS_LEDGER_SOURCE_KEY ?? "";
 const key = Buffer.from(keyText, "base64");
@@ -25,11 +25,13 @@ if (process.argv.length < 3) {
 const files = [];
 async function collect(path) {
   const absolute = resolve(root, path);
-  if (!absolute.startsWith(root + sep) && absolute !== root) throw new Error("Path escapes repository root.");
-  const info = await stat(absolute);
+  const rel = relative(root, absolute);
+  if (rel.startsWith(".." + sep) || rel === ".." || (rel && !rel)) throw new Error("Path escapes repository root.");
+  const info = await lstat(absolute);
+  if (info.isSymbolicLink()) throw new Error(`Refusing to follow symlink: ${path}`);
   if (info.isDirectory()) {
-    const { readdir } = await import("node:fs/promises");
-    for (const name of await readdir(absolute)) await collect(relative(root, resolve(absolute, name)));
+    if (absolute === encryptedRoot || absolute.startsWith(encryptedRoot + sep)) return;
+    for (const name of await readdir(absolute)) await collect(resolve(absolute, name));
   } else if (info.isFile()) {
     if (absolute.startsWith(encryptedRoot + sep)) return;
     files.push(absolute);
